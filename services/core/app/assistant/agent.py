@@ -1,0 +1,249 @@
+"""Compliance assistant: retrieved passages + factory-data tools + Claude (via langchain-anthropic).
+
+Grounding rules, enforced in code and not only in the prompt:
+  * every answer must cite at least one source: a passage [D#] or a tool result [T#];
+    an answer with no valid citation becomes "not found in your documents"
+  * every number in the answer must appear in a cited tool result, a passage or
+    the question (allowing rounding and kg<->t, kWh<->MWh, share<->% conversions);
+    otherwise the model gets one chance to fix it, then the answer is withheld
+  * the model never sees another factory's data: tools and search run as the user
+
+Newer Claude models do not take a temperature parameter, so determinism comes
+from these checks rather than from sampling settings.
+"""
+from __future__ import annotations
+
+import json
+import os
+import re
+from collections.abc import Iterator
+from dataclasses import dataclass, field
+from datetime import datetime
+from zoneinfo import ZoneInfo
+
+from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, SystemMessage, ToolMessage
+
+from ..config import get_settings
+from .store import NotConfigured, PgVectorStore, get_embeddings
+from .tools import build_tools
+
+MAX_TOOL_ROUNDS = 5
+NOT_FOUND = "NOT_FOUND"
+NOT_FOUND_TEXT = {
+    "en": "Not found in your documents. I could not find a source for this in your documents or your factory's data.",
+    "bn": "আপনার নথিতে পাওয়া যায়নি। আপনার নথি বা কারখানার তথ্যে এর কোনো উৎস খুঁজে পাইনি।",
+}
+UNVERIFIED_TEXT = {
+    "en": "I could not give an answer whose figures all come from your data and documents, so I have not answered.",
+    "bn": "সব সংখ্যা আপনার তথ্য ও নথি থেকে নেওয়া এমন উত্তর দিতে পারিনি, তাই উত্তর দিইনি।",
+}
+BANGLA = re.compile(r"[ঀ-৿]")
+LABEL = re.compile(r"\[(D|T)(\d+)\]")
+NUMBER = re.compile(r"(?<![\w.])-?\d[\d,]*(?:\.\d+)?")
+SCALES = (1, 1e-3, 1e3, 100, 1e-2)       # same unit, kg->t / kWh->MWh, t->kg, share->%, %->share
+
+SYSTEM = """You are GreenThread's compliance assistant for the garment factory "{factory}" in {country}. \
+Today is {today} ({tz}). You help plant managers and compliance officers with emissions reporting, \
+buyer requirements and energy use.
+
+Rules:
+1. Use only the document passages below (labelled [D1], [D2], ...) and the results of your tools \
+(each result starts with its label, [T1], [T2], ...). Do not use outside knowledge.
+2. End every sentence that states a fact with the label(s) of its source, e.g. "... [D2]" or "... [T1]".
+3. Every number must be copied from a tool result or a passage (rounding is fine). Do not do arithmetic \
+yourself: the tools return totals.
+4. For this factory's energy, emissions, recommendations, orders or schedules, call a tool. "Last week" \
+means the seven local days before today.
+5. If the passages and tools do not answer the question, reply with exactly NOT_FOUND and nothing else.
+6. Answer in the language of the question (Bangla or English), briefly.
+
+Document passages:
+{passages}"""
+
+
+def language_of(text: str) -> str:
+    return "bn" if BANGLA.search(text) else "en"
+
+
+def to_ascii_digits(s: str) -> str:
+    return s.translate(str.maketrans("০১২৩৪৫৬৭৮৯", "0123456789"))
+
+
+def numbers_in(text: str) -> list[float]:
+    out = []
+    for m in NUMBER.findall(to_ascii_digits(text)):
+        try:
+            out.append(float(m.replace(",", "")))
+        except ValueError:
+            pass
+    return out
+
+
+def unverified_numbers(answer: str, context: str) -> list[str]:
+    """Numbers in the answer that no source supports. Small integers (0-10, e.g.
+    "Scope 3", list counts) are exempt; citation labels and list markers are ignored."""
+    body = LABEL.sub(" ", to_ascii_digits(answer))
+    body = re.sub(r"(?m)^\s*\d+[.)]\s", " ", body)
+    known = numbers_in(context)
+    bad = []
+    for raw in NUMBER.findall(body):
+        try:
+            a = float(raw.replace(",", ""))
+        except ValueError:
+            continue
+        if a.is_integer() and 0 <= a <= 10:
+            continue
+        decimals = len(raw.split(".")[1]) if "." in raw else 0
+        tol = max(0.5 * 10 ** -decimals, 1e-9)
+        ok = any(abs(a - c * s) <= max(tol, 0.005 * abs(c * s)) for c in known for s in SCALES)
+        if not ok:
+            bad.append(raw)
+    return bad
+
+
+def text_of(msg: BaseMessage) -> str:
+    c = msg.content
+    if isinstance(c, str):
+        return c
+    return "".join(b.get("text", "") for b in c if isinstance(b, dict) and b.get("type") == "text")
+
+
+def get_chat_model():
+    """Claude through langchain-anthropic. Credentials come from ANTHROPIC_API_KEY."""
+    if not os.environ.get("ANTHROPIC_API_KEY"):
+        raise NotConfigured("ANTHROPIC_API_KEY is not set")
+    from langchain_anthropic import ChatAnthropic
+
+    return ChatAnthropic(model=get_settings().assistant_model, max_tokens=4096, max_retries=2, timeout=120)
+
+
+@dataclass
+class Sources:
+    passages: list[dict] = field(default_factory=list)      # D1..Dn
+    tool_results: list[dict] = field(default_factory=list)  # T1..Tn
+
+    def add_passages(self, scored) -> list[dict]:
+        s = get_settings()
+        new = []
+        seen = {p["chunk_id"] for p in self.passages}
+        for doc, sim in scored:
+            if sim < s.retrieval_min_similarity or doc.metadata["chunk_id"] in seen:
+                continue
+            item = {"label": f"D{len(self.passages) + 1}", "type": "document", "similarity": round(sim, 3),
+                    "text": doc.page_content, **{k: doc.metadata.get(k) for k in
+                                                ("chunk_id", "document_id", "chunk_index", "title", "source_url", "page", "doc_type")}}
+            self.passages.append(item)
+            seen.add(item["chunk_id"])
+            new.append(item)
+        return new
+
+    def passages_block(self) -> str:
+        if not self.passages:
+            return "(no passage matched this question)"
+        blocks = []
+        for p in self.passages:
+            where = f", page {p['page']}" if p.get("page") else ""
+            blocks.append(f"[{p['label']}] {p['title']}{where}:\n{p['text']}")
+        return "\n\n".join(blocks)
+
+    def context_text(self) -> str:
+        return "\n".join([p["text"] for p in self.passages] + [t["result"] for t in self.tool_results])
+
+    def labels(self) -> set[str]:
+        return {p["label"] for p in self.passages} | {t["label"] for t in self.tool_results}
+
+    def citation(self, label: str) -> dict | None:
+        for p in self.passages:
+            if p["label"] == label:
+                return {k: v for k, v in p.items() if k != "text"} | {"excerpt": p["text"][:400]}
+        for t in self.tool_results:
+            if t["label"] == label:
+                return {"label": label, "type": "tool", "tool": t["tool"], "args": t["args"],
+                        "source": json.loads(t["result"]).get("source")}
+        return None
+
+
+def run(conn, user: dict, factory: dict, question: str, history: list[dict] | None = None,
+        model=None, embeddings=None) -> Iterator[tuple[str, dict]]:
+    """Answer one question. Yields (event, data): status, sources, tool, answer."""
+    lang = language_of(question)
+    tz = factory["timezone"]
+    src = Sources()
+
+    yield "status", {"step": "searching_documents"}
+    try:
+        store = PgVectorStore(conn, embeddings or get_embeddings(), factory_id=factory["id"], user=user)
+        found = src.add_passages(store.similarity_search_with_score(question, k=get_settings().retrieval_k))
+    except NotConfigured:
+        store, found = None, []
+    yield "sources", {"passages": [{k: v for k, v in p.items() if k != "text"} for p in found]}
+
+    tools = {t.name: t for t in build_tools(conn, user, factory["id"], tz)}
+    llm = (model or get_chat_model()).bind_tools(list(tools.values()))
+    today = datetime.now(ZoneInfo(tz)).date().isoformat()
+
+    def system() -> SystemMessage:
+        return SystemMessage(SYSTEM.format(factory=factory["name"], country=factory.get("country", "BD"), today=today, tz=tz,
+                                           passages=src.passages_block()))
+
+    convo: list[BaseMessage] = []
+    for h in (history or [])[-6:]:
+        convo.append(HumanMessage(h["content"]) if h["role"] == "user" else AIMessage(h["content"]))
+    convo.append(HumanMessage(question))
+
+    def agent_turn() -> Iterator[tuple[str, dict]]:
+        """Tool loop; yields tool events and returns the final text (None if it never settles)."""
+        for _ in range(MAX_TOOL_ROUNDS):
+            ai = llm.invoke([system(), *convo])
+            convo.append(ai)
+            if not ai.tool_calls:
+                return text_of(ai).strip()
+            for tc in ai.tool_calls:
+                yield "tool", {"name": tc["name"], "args": tc["args"]}
+                tool = tools.get(tc["name"])
+                if tool is None:
+                    result = json.dumps({"error": f"unknown tool {tc['name']}"})
+                else:
+                    try:
+                        result = tool.invoke(tc["args"])
+                    except Exception as e:  # noqa: BLE001 - report tool errors to the model
+                        result = json.dumps({"error": str(e)[:300]})
+                label = f"T{len(src.tool_results) + 1}"
+                src.tool_results.append({"label": label, "tool": tc["name"], "args": tc["args"], "result": result})
+                convo.append(ToolMessage(f"[{label}] {result}", tool_call_id=tc["id"]))
+        return None
+
+    answer = yield from agent_turn()
+
+    outcome, unverified = "ok", []
+    for attempt in range(2):
+        if answer is None or answer.strip().upper().startswith(NOT_FOUND):
+            outcome = "not_found"
+            break
+        cited = [f"{k}{n}" for k, n in LABEL.findall(answer)]
+        valid = [c for c in cited if c in src.labels()]
+        if not valid:
+            outcome = "not_found"
+            break
+        unverified = unverified_numbers(answer, src.context_text() + "\n" + question + "\n" + today)
+        if not unverified:
+            outcome = "ok"
+            break
+        outcome = "unverified"
+        if attempt == 0:
+            convo.append(HumanMessage(
+                f"These figures are not in the tool results or passages: {', '.join(unverified)}. Rewrite the answer "
+                "using only figures from the labelled sources (call a tool if you need a total), or reply NOT_FOUND."))
+            answer = yield from agent_turn()
+
+    if outcome == "ok":
+        # drop labels that point at nothing
+        text = LABEL.sub(lambda m: m.group(0) if f"{m.group(1)}{m.group(2)}" in src.labels() else "", answer).strip()
+        labels = list(dict.fromkeys(f"{k}{n}" for k, n in LABEL.findall(text)))
+        citations = [c for c in (src.citation(lb) for lb in labels) if c]
+    else:
+        text = (UNVERIFIED_TEXT if outcome == "unverified" else NOT_FOUND_TEXT)[lang]
+        citations = []
+    yield "answer", {"text": text, "citations": citations, "not_found": outcome != "ok", "outcome": outcome,
+                     "unverified_numbers": unverified if outcome == "unverified" else [], "language": lang,
+                     "tool_calls": [{"label": t["label"], "tool": t["tool"], "args": t["args"]} for t in src.tool_results]}

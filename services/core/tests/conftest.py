@@ -20,9 +20,20 @@ DB_URL = ADMIN_URL.rsplit("/", 1)[0] + "/" + DB_NAME
 os.environ["DATABASE_URL"] = DB_URL
 os.environ["CORE_API_KEY"] = "test-core-key"
 os.environ["BILL_LLM"] = "off"
+os.environ["EMBEDDINGS_PROVIDER"] = "hashing"          # offline embeddings for tests
+os.environ["SUPABASE_JWT_SECRET"] = "test-jwt-secret-with-at-least-32-bytes"
+os.environ.pop("ANTHROPIC_API_KEY", None)
+os.environ.pop("OPENAI_API_KEY", None)
 os.environ.setdefault("LOCAL_STORAGE_DIR", str(Path(__file__).parent / ".storage"))
 
 FACTORY = "f0000000-0000-4000-8000-000000000001"
+FACTORY_B = "f0000000-0000-4000-8000-0000000000b2"
+USERS = {   # name -> (id, factory, role)
+    "admin": ("c1000000-0000-4000-8000-000000000001", FACTORY, "factory_admin"),
+    "energy": ("c1000000-0000-4000-8000-000000000002", FACTORY, "energy_manager"),
+    "merch": ("c1000000-0000-4000-8000-000000000003", FACTORY, "merchandiser"),
+    "admin_b": ("c1000000-0000-4000-8000-000000000004", FACTORY_B, "factory_admin"),
+}
 
 
 def _build_db() -> None:
@@ -34,6 +45,10 @@ def _build_db() -> None:
     with psycopg.connect(DB_URL, autocommit=True) as c:
         for f in files:
             c.execute(f.read_text())
+        c.execute("insert into public.factories (id, name, country, city) values (%s, 'Factory B', 'BD', 'Savar')", (FACTORY_B,))
+        for name, (uid, fid, role) in USERS.items():
+            c.execute("insert into auth.users (id, email) values (%s, %s)", (uid, f"{name}@test"))
+            c.execute("insert into public.factory_members (user_id, factory_id, role) values (%s, %s, %s)", (uid, fid, role))
 
 
 @pytest.fixture(scope="session", autouse=True)
@@ -68,3 +83,20 @@ def client(database):
 @pytest.fixture
 def headers():
     return {"X-Core-Key": "test-core-key"}
+
+
+def token_for(name: str, minutes: int = 60) -> str:
+    import time
+
+    import jwt
+
+    uid = USERS[name][0]
+    return jwt.encode({"sub": uid, "role": "authenticated", "aud": "authenticated", "email": f"{name}@test",
+                       "exp": int(time.time()) + minutes * 60}, os.environ["SUPABASE_JWT_SECRET"], algorithm="HS256")
+
+
+@pytest.fixture
+def user_headers(headers):
+    def make(name: str) -> dict:
+        return {**headers, "Authorization": f"Bearer {token_for(name)}"}
+    return make

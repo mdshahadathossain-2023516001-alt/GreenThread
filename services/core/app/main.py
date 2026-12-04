@@ -13,9 +13,10 @@ from datetime import date, datetime, timedelta, timezone
 from datetime import date as date_type
 from typing import Literal
 
+import httpx
 from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, Request, UploadFile
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field, ValidationError
 from psycopg.rows import dict_row
 
@@ -28,6 +29,7 @@ from .ingestion.mqtt import MqttSubscriber, handle_messages
 from .ingestion.readings import rollup_touched
 from .ml import anomalies, forecast, recommendations, registry
 from .optimize import scheduler
+from .assistant import agent as assistant_agent, auth as assistant_auth, store as kb_store
 from .security import require_core_key
 
 log = logging.getLogger("greenthread.core")
@@ -195,6 +197,130 @@ def post_schedule(body: ScheduleIn, conn=Depends(get_conn)):
 @app.post("/jobs/verify-schedules", dependencies=internal)
 def job_verify_schedules(conn=Depends(get_conn)):
     return {"verified": scheduler.verify_schedules(conn)}
+
+
+# ---------------------------------------------------------------------------
+# Compliance assistant
+# ---------------------------------------------------------------------------
+KB_TYPES = {"application/pdf": "pdf", "text/plain": "txt", "text/markdown": "md", "text/html": "html"}
+FACTORY_ROLES = ["factory_admin", "energy_manager", "merchandiser", "auditor"]
+
+
+def _sse(event: str, data) -> bytes:
+    return f"event: {event}\ndata: {json.dumps(data, default=str, ensure_ascii=False)}\n\n".encode()
+
+
+@app.post("/assistant/documents", dependencies=internal, status_code=201)
+async def post_kb_document(title: str = Form(..., min_length=1, max_length=300),
+                           doc_type: Literal["standard", "regulation", "buyer_code", "internal"] = Form("internal"),
+                           language: Literal["en", "bn"] = Form("en"), factory_id: str | None = Form(default=None),
+                           source_url: str | None = Form(default=None), url: str | None = Form(default=None),
+                           file: UploadFile | None = File(default=None),
+                           user: dict | None = Depends(assistant_auth.optional_user), conn=Depends(get_conn)):
+    """Upload and index a document. A factory_admin adds documents for their factory;
+    shared public documents (no factory_id) are added by the platform (core key, no user)."""
+    if factory_id:
+        if not user:
+            raise err(401, "unauthorized", "a factory_admin access token is required")
+        if not assistant_auth.is_member(conn, user, factory_id, ["factory_admin"]):
+            raise err(403, "forbidden", "only a factory_admin can add documents")
+    elif user:
+        raise err(403, "forbidden", "only the platform adds shared documents")
+    if bool(file) == bool(url):
+        raise err(422, "validation_failed", "send a file or a url")
+    try:
+        if url:
+            docs, data, ctype = kb_store.load_url(url)
+            source_url = source_url or url
+        else:
+            data = await file.read()
+            ctype = (file.content_type or "").split(";")[0]
+            if len(data) > 20 * 1024 * 1024:
+                raise err(413, "too_large", "documents are limited to 20 MB")
+            if ctype not in KB_TYPES:
+                raise err(415, "unsupported_type", "upload a PDF, text, Markdown or HTML file")
+            if ctype == "application/pdf":
+                docs = kb_store.load_pdf(data, file.filename or title)
+            elif ctype == "text/html":
+                docs = [kb_store.Document(page_content=kb_store.html_text(data.decode("utf-8", "replace")),
+                                          metadata={"source": file.filename})]
+            else:
+                docs = kb_store.load_text(data, file.filename or title)
+        out = kb_store.index_document(conn, factory_id=factory_id, title=title, doc_type=doc_type, language=language,
+                                      source_url=source_url, docs=docs, storage_path=None,
+                                      uploaded_by=user["sub"] if user else None)
+    except kb_store.NotConfigured as e:
+        raise err(503, "not_configured", str(e)) from e
+    except (ValueError, httpx.HTTPError) as e:
+        raise err(422, "cannot_load", str(e)[:300]) from e
+    ext = KB_TYPES.get(ctype, "bin")
+    path = f"{factory_id or 'shared'}/{out['document_id']}.{ext}"
+    storage.put("kb", path, data, ctype or "application/octet-stream")
+    conn.execute("update public.kb_documents set storage_path = %s where id = %s", (path, out["document_id"]))
+    return {**out, "storage_path": path}
+
+
+class AskIn(BaseModel):
+    factory_id: str
+    question: str = Field(min_length=2, max_length=2000)
+    thread_id: str | None = None
+
+
+@app.post("/assistant/ask", dependencies=internal)
+def post_ask(body: AskIn, user: dict = Depends(assistant_auth.current_user)):
+    """Question in, answer with citations out, streamed as server-sent events:
+    thread, status, sources, tool, token..., done."""
+    with connection() as conn:
+        if not assistant_auth.is_member(conn, user, body.factory_id, FACTORY_ROLES):
+            raise err(404, "not_found", "factory not found")
+        factory = conn.execute("select id::text, name, country, timezone from public.factories where id = %s",
+                               (body.factory_id,)).fetchone()
+        history = []
+        if body.thread_id:
+            t = conn.execute("select id from public.assistant_threads where id = %s and user_id = %s and factory_id = %s",
+                             (body.thread_id, user["sub"], body.factory_id)).fetchone()
+            if not t:
+                raise err(404, "not_found", "conversation not found")
+            history = conn.execute("select role, content from public.assistant_messages where thread_id = %s "
+                                   "order by created_at", (body.thread_id,)).fetchall()
+    try:
+        model = assistant_agent.get_chat_model()
+    except kb_store.NotConfigured as e:
+        raise err(503, "not_configured", str(e)) from e
+
+    def stream():
+        with connection() as conn:
+            lang = assistant_agent.language_of(body.question)
+            thread_id = body.thread_id or conn.execute(
+                "insert into public.assistant_threads (factory_id, user_id, title, language) values (%s, %s, %s, %s) returning id::text",
+                (body.factory_id, user["sub"], body.question[:80], lang)).fetchone()["id"]
+            conn.execute("insert into public.assistant_messages (thread_id, factory_id, role, content) values (%s, %s, 'user', %s)",
+                         (thread_id, body.factory_id, body.question))
+            conn.commit()
+            yield _sse("thread", {"thread_id": thread_id})
+            try:
+                for event, data in assistant_agent.run(conn, user, factory, body.question, history, model=model):
+                    if event != "answer":
+                        yield _sse(event, data)
+                        continue
+                    words = data["text"].split(" ")
+                    for i in range(0, len(words), 8):
+                        yield _sse("token", {"text": " ".join(words[i:i + 8]) + (" " if i + 8 < len(words) else "")})
+                    msg = conn.execute(
+                        """insert into public.assistant_messages (thread_id, factory_id, role, content, citations, tool_calls, not_found)
+                           values (%s, %s, 'assistant', %s, %s::jsonb, %s::jsonb, %s) returning id::text""",
+                        (thread_id, body.factory_id, data["text"], json.dumps(data["citations"], default=str),
+                         json.dumps(data["tool_calls"], default=str), data["not_found"])).fetchone()["id"]
+                    conn.execute("update public.assistant_threads set updated_at = now() where id = %s", (thread_id,))
+                    conn.commit()
+                    yield _sse("done", {**data, "thread_id": thread_id, "message_id": msg})
+            except Exception:  # noqa: BLE001 - report, do not leak internals
+                conn.rollback()
+                log.exception("assistant failed")
+                yield _sse("error", {"code": "assistant_failed", "message": "the assistant could not answer; try again"})
+
+    return StreamingResponse(stream(), media_type="text/event-stream",
+                             headers={"cache-control": "no-store", "x-accel-buffering": "no"})
 
 
 # ---------------------------------------------------------------------------

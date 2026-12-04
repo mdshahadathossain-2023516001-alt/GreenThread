@@ -32,3 +32,28 @@ export async function callCore(path: string, init: { json?: unknown; form?: Form
   }
   return data as Record<string, unknown>;
 }
+
+/** Raw call that forwards the user's access token (assistant endpoints check it). */
+export async function coreFetch(path: string, init: { body: BodyInit; contentType?: string; userToken: string; timeoutMs?: number }) {
+  const base = process.env.CORE_URL;
+  const key = process.env.CORE_API_KEY;
+  if (!base || !key) throw new ApiError(503, "core_unavailable", "the assistant service is not configured");
+  const headers: Record<string, string> = { "x-core-key": key, authorization: `Bearer ${init.userToken}` };
+  if (init.contentType) headers["content-type"] = init.contentType;
+  try {
+    return await fetch(new URL(path, base), {
+      method: "POST",
+      headers,
+      body: init.body,
+      signal: AbortSignal.timeout(init.timeoutMs ?? 180_000),
+    });
+  } catch {
+    throw new ApiError(503, "core_unavailable", "the assistant service did not respond");
+  }
+}
+
+export async function coreError(res: Response): Promise<ApiError> {
+  const data = (await res.json().catch(() => null)) as { error?: { code?: string; message?: string } } | null;
+  return new ApiError(res.status >= 500 && res.status !== 503 ? 502 : res.status, data?.error?.code ?? "core_error",
+    data?.error?.message ?? `service returned ${res.status}`);
+}

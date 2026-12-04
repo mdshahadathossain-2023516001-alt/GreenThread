@@ -17,7 +17,18 @@ class Settings:
     # shared secret for calls from the Next.js server and pg_cron (header X-Core-Key)
     core_api_key: str = field(default_factory=lambda: os.environ.get("CORE_API_KEY", ""))
     supabase_url: str = field(default_factory=lambda: os.environ.get("SUPABASE_URL", "").rstrip("/"))
-    supabase_service_key: str = field(default_factory=lambda: os.environ.get("SUPABASE_SERVICE_ROLE_KEY", ""))
+    supabase_service_key: str = field(default_factory=lambda: os.environ.get("SUPABASE_SERVICE_ROLE_KEY")
+                                      or os.environ.get("SUPABASE_SERVICE_KEY", ""))
+    # verifying users' Supabase access tokens (assistant endpoints): the project's JWT
+    # secret for HS256 tokens, else the JWKS published at {SUPABASE_URL}/auth/v1/.well-known/jwks.json
+    supabase_jwt_secret: str = field(default_factory=lambda: os.environ.get("SUPABASE_JWT_SECRET", ""))
+    # compliance assistant
+    assistant_model: str = field(default_factory=lambda: os.environ.get("ASSISTANT_MODEL", "claude-opus-5-5"))
+    embedding_model: str = field(default_factory=lambda: os.environ.get("EMBEDDING_MODEL", "text-embedding-3-small"))
+    # "openai" in production; "hashing" = offline token-hashing embeddings for tests and local dev only
+    embeddings_provider: str = field(default_factory=lambda: os.environ.get("EMBEDDINGS_PROVIDER", "openai"))
+    retrieval_k: int = 6
+    retrieval_min_similarity: float = field(default_factory=lambda: _float("RETRIEVAL_MIN_SIMILARITY", 0.3))
     # used when Supabase Storage is not configured (local dev, tests)
     local_storage_dir: str = field(default_factory=lambda: os.environ.get("LOCAL_STORAGE_DIR", ".data/storage"))
     bill_model: str = field(default_factory=lambda: os.environ.get("BILL_MODEL", "claude-opus-5-5"))

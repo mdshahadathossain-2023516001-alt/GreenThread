@@ -206,3 +206,19 @@ export const FlexibleLoadInput = z
   .refine((l) => minutes(l.deadline) > minutes(l.earliest_start), { message: "deadline must be after earliest start", path: ["deadline"] });
 
 export const FlexibleLoadPatch = z.object(flexibleLoadFields).partial();
+
+// ---------------------------------------------------------------------------
+// Add-on phase C: compliance assistant
+// ---------------------------------------------------------------------------
+export const AskQuestion = z.object({
+  question: z.string().trim().min(2).max(2000),
+  thread_id: Id.optional(),
+});
+
+export const KbDocumentInput = z.object({
+  title: z.string().trim().min(1).max(300),
+  doc_type: z.enum(["standard", "regulation", "buyer_code", "internal"]).default("buyer_code"),
+  language: z.enum(["en", "bn"]).default("en"),
+  source_url: z.url({ protocol: /^https$/ }).optional(),
+  url: z.url({ protocol: /^https$/ }).optional(),
+});

@@ -1,0 +1,15 @@
+{
+  "_note": "Shared public documents for the compliance assistant. URLs checked on 2026-12-04. The plan asked for the Commission's textile DPP page and an ISO 14064-1 summary; the textile page found is the EU textiles strategy (which sets out the textile DPP), and iso.org blocks automated downloads, so a public encyclopedia summary is used for ISO 14064. Replace either when a better public source is available.",
+  "documents": [
+    {"title": "GHG Protocol Corporate Accounting and Reporting Standard (revised edition)", "doc_type": "standard",
+     "url": "https://ghgprotocol.org/sites/default/files/standards/ghg-protocol-revised.pdf"},
+    {"title": "GHG Protocol Product Life Cycle Accounting and Reporting Standard", "doc_type": "standard",
+     "url": "https://ghgprotocol.org/sites/default/files/standards/Product-Life-Cycle-Accounting-Reporting-Standard_041613.pdf"},
+    {"title": "Regulation (EU) 2024/1781 Ecodesign for Sustainable Products Regulation (ESPR)", "doc_type": "regulation",
+     "url": "https://eur-lex.europa.eu/legal-content/EN/TXT/HTML/?uri=OJ:L_202401781"},
+    {"title": "EU Strategy for Sustainable and Circular Textiles (European Commission)", "doc_type": "regulation",
+     "url": "https://environment.ec.europa.eu/strategy/textiles-strategy_en"},
+    {"title": "ISO 14064 (summary)", "doc_type": "standard",
+     "url": "https://en.wikipedia.org/wiki/ISO_14064"}
+  ]
+}
