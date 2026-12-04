@@ -484,6 +484,60 @@ export type Database = {
         };
         Relationships: [];
       };
+      flexible_loads: {
+        Row: {
+          id: string;
+          factory_id: string;
+          line_id: string | null;
+          name: string;
+          power_kw: number;
+          duration_min: number;
+          earliest_start: string;
+          deadline: string;
+          usual_start: string;
+          machine_id: string | null;
+          can_split: boolean;
+          after_load_id: string | null;
+          active: boolean;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          factory_id: string;
+          line_id?: string | null;
+          name: string;
+          power_kw: number;
+          duration_min: number;
+          earliest_start?: string;
+          deadline?: string;
+          usual_start: string;
+          machine_id?: string | null;
+          can_split?: boolean;
+          after_load_id?: string | null;
+          active?: boolean;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          factory_id?: string;
+          line_id?: string | null;
+          name?: string;
+          power_kw?: number;
+          duration_min?: number;
+          earliest_start?: string;
+          deadline?: string;
+          usual_start?: string;
+          machine_id?: string | null;
+          can_split?: boolean;
+          after_load_id?: string | null;
+          active?: boolean;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
       forecasts: {
         Row: {
           factory_id: string;
@@ -1000,6 +1054,129 @@ export type Database = {
         };
         Relationships: [];
       };
+      schedule_jobs: {
+        Row: {
+          id: string;
+          schedule_id: string;
+          factory_id: string;
+          load_id: string | null;
+          name: string;
+          power_kw: number;
+          start_at: string;
+          end_at: string;
+          usual_start_at: string | null;
+          moved: boolean;
+        };
+        Insert: {
+          id?: string;
+          schedule_id: string;
+          factory_id: string;
+          load_id?: string | null;
+          name: string;
+          power_kw: number;
+          start_at: string;
+          end_at: string;
+          usual_start_at?: string | null;
+          moved?: boolean;
+        };
+        Update: {
+          id?: string;
+          schedule_id?: string;
+          factory_id?: string;
+          load_id?: string | null;
+          name?: string;
+          power_kw?: number;
+          start_at?: string;
+          end_at?: string;
+          usual_start_at?: string | null;
+          moved?: boolean;
+        };
+        Relationships: [];
+      };
+      schedules: {
+        Row: {
+          id: string;
+          factory_id: string;
+          date: string;
+          status: Database["public"]["Enums"]["schedule_status"];
+          solver_status: string;
+          reason: string | null;
+          tariff_id: string | null;
+          forecast_model_id: string | null;
+          peak_weight: number;
+          slot_minutes: number;
+          peak_kw_before: number | null;
+          peak_kw_after: number | null;
+          cost_bdt_before: number | null;
+          cost_bdt_after: number | null;
+          kg_co2e_before: number | null;
+          kg_co2e_after: number | null;
+          profile: Json;
+          decided_by: string | null;
+          decided_at: string | null;
+          decision_reason: string | null;
+          actual_peak_kw: number | null;
+          verified_at: string | null;
+          savings_confirmed: boolean | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          factory_id: string;
+          date: string;
+          status?: Database["public"]["Enums"]["schedule_status"];
+          solver_status: string;
+          reason?: string | null;
+          tariff_id?: string | null;
+          forecast_model_id?: string | null;
+          peak_weight?: number;
+          slot_minutes?: number;
+          peak_kw_before?: number | null;
+          peak_kw_after?: number | null;
+          cost_bdt_before?: number | null;
+          cost_bdt_after?: number | null;
+          kg_co2e_before?: number | null;
+          kg_co2e_after?: number | null;
+          profile?: Json;
+          decided_by?: string | null;
+          decided_at?: string | null;
+          decision_reason?: string | null;
+          actual_peak_kw?: number | null;
+          verified_at?: string | null;
+          savings_confirmed?: boolean | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          factory_id?: string;
+          date?: string;
+          status?: Database["public"]["Enums"]["schedule_status"];
+          solver_status?: string;
+          reason?: string | null;
+          tariff_id?: string | null;
+          forecast_model_id?: string | null;
+          peak_weight?: number;
+          slot_minutes?: number;
+          peak_kw_before?: number | null;
+          peak_kw_after?: number | null;
+          cost_bdt_before?: number | null;
+          cost_bdt_after?: number | null;
+          kg_co2e_before?: number | null;
+          kg_co2e_after?: number | null;
+          profile?: Json;
+          decided_by?: string | null;
+          decided_at?: string | null;
+          decision_reason?: string | null;
+          actual_peak_kw?: number | null;
+          verified_at?: string | null;
+          savings_confirmed?: boolean | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
       signing_keys: {
         Row: {
           key_id: string;
@@ -1021,6 +1198,48 @@ export type Database = {
           public_key?: string;
           created_at?: string;
           retired_at?: string | null;
+        };
+        Relationships: [];
+      };
+      tariffs: {
+        Row: {
+          id: string;
+          factory_id: string;
+          name: string;
+          peak_start: string;
+          peak_end: string;
+          peak_bdt_per_kwh: number;
+          offpeak_bdt_per_kwh: number;
+          demand_charge_bdt_per_kw: number;
+          valid_from: string;
+          active: boolean;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          factory_id: string;
+          name: string;
+          peak_start?: string;
+          peak_end?: string;
+          peak_bdt_per_kwh: number;
+          offpeak_bdt_per_kwh: number;
+          demand_charge_bdt_per_kw?: number;
+          valid_from?: string;
+          active?: boolean;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          factory_id?: string;
+          name?: string;
+          peak_start?: string;
+          peak_end?: string;
+          peak_bdt_per_kwh?: number;
+          offpeak_bdt_per_kwh?: number;
+          demand_charge_bdt_per_kw?: number;
+          valid_from?: string;
+          active?: boolean;
+          created_at?: string;
         };
         Relationships: [];
       };
@@ -1060,6 +1279,7 @@ export type Database = {
       passport_status: "draft" | "published" | "superseded";
       reading_quality: "raw" | "filled" | "estimated";
       recommendation_status: "open" | "done" | "rejected";
+      schedule_status: "draft" | "accepted" | "rejected";
     };
     CompositeTypes: { [_ in never]: never };
   };

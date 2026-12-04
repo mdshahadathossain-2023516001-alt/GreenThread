@@ -149,3 +149,60 @@ export type RegisterMeter = z.infer<typeof RegisterMeter>;
 export type CreateOrder = z.infer<typeof CreateOrder>;
 export type Allocation = z.infer<typeof Allocation>;
 export type EmissionsQuery = z.infer<typeof EmissionsQuery>;
+
+// ---------------------------------------------------------------------------
+// Add-on phase B: scheduler, tariffs, flexible loads
+// ---------------------------------------------------------------------------
+const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
+const TimeOfDay = z.string().regex(HHMM, "use HH:MM");
+const Deadline = z.string().regex(/^(([01]\d|2[0-3]):[0-5]\d|24:00)$/, "use HH:MM (24:00 = end of day)");
+const minutes = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
+
+export const ScheduleQuery = z.object({
+  date: z.iso.date().optional(),
+  limit: z.coerce.number().int().min(1).max(60).default(14),
+});
+
+export const BuildSchedule = z.object({
+  date: z.iso.date().optional(),
+  peak_weight: z.number().min(0).max(100).default(1),
+});
+
+export const DecideSchedule = z
+  .object({ status: z.enum(["accepted", "rejected"]), reason: z.string().trim().max(500).optional() })
+  .refine((v) => v.status !== "rejected" || (v.reason && v.reason.length >= 3), {
+    message: "say why the plan is rejected",
+    path: ["reason"],
+  });
+
+export const TariffInput = z
+  .object({
+    name: z.string().trim().min(1).max(120),
+    peak_start: TimeOfDay.default("17:00"),
+    peak_end: TimeOfDay.default("23:00"),
+    peak_bdt_per_kwh: z.number().min(0).max(1000),
+    offpeak_bdt_per_kwh: z.number().min(0).max(1000),
+    demand_charge_bdt_per_kw: z.number().min(0).max(100000).default(0),
+    valid_from: z.iso.date().optional(),
+  })
+  .refine((t) => t.peak_start !== t.peak_end, { message: "peak window is empty", path: ["peak_end"] });
+
+const flexibleLoadFields = {
+  name: z.string().trim().min(1).max(100),
+  line_id: Id.nullish(),
+  power_kw: z.number().positive().max(10000),
+  duration_min: z.number().int().positive().max(1440).refine((m) => m % 15 === 0, "use multiples of 15 minutes"),
+  earliest_start: TimeOfDay.default("00:00"),
+  deadline: Deadline.default("24:00"),
+  usual_start: TimeOfDay,
+  machine_id: z.string().trim().max(100).nullish(),
+  can_split: z.boolean().default(false),
+  after_load_id: Id.nullish(),
+  active: z.boolean().default(true),
+};
+
+export const FlexibleLoadInput = z
+  .object(flexibleLoadFields)
+  .refine((l) => minutes(l.deadline) > minutes(l.earliest_start), { message: "deadline must be after earliest start", path: ["deadline"] });
+
+export const FlexibleLoadPatch = z.object(flexibleLoadFields).partial();

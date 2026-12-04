@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { PDFDocument } from "pdf-lib";
 import { importPrivateKey, signPassport, toBase64Url, verifyPassport } from "@greenthread/passport";
-import { CreateOrder, EmissionsQuery, InviteMember, RegisterMeter, SetAllocations, UpdateRecommendation } from "@greenthread/schema";
+import { CreateOrder, DecideSchedule, EmissionsQuery, FlexibleLoadInput, InviteMember, RegisterMeter, SetAllocations, TariffInput, UpdateRecommendation } from "@greenthread/schema";
 import { ApiError, afterCursorFilter, decodeCursor, encodeCursor, errorResponse, fromPostgrest, page } from "../lib/http.ts";
 import { dppJson, pdfSafe, reportPdf, type PassportRow } from "../lib/report.ts";
 
@@ -135,4 +135,16 @@ test("report.json carries the signed payload and verification links", () => {
 test("pdfSafe keeps text drawable with standard fonts", () => {
   assert.equal(pdfSafe("CO₂e – “ok”"), 'CO2e - "ok"');
   assert.equal(pdfSafe("বাংলা"), "?????");
+});
+
+test("scheduler inputs: windows, 15-minute durations, decisions", () => {
+  const load = { name: "Washer", power_kw: 45, duration_min: 90, usual_start: "10:00", earliest_start: "05:00", deadline: "16:00" };
+  assert.equal(FlexibleLoadInput.safeParse(load).success, true);
+  assert.equal(FlexibleLoadInput.parse({ ...load, deadline: undefined }).deadline, "24:00", "default: end of day");
+  assert.equal(FlexibleLoadInput.safeParse({ ...load, duration_min: 50 }).success, false, "multiples of 15");
+  assert.equal(FlexibleLoadInput.safeParse({ ...load, deadline: "04:00" }).success, false, "deadline after earliest start");
+  assert.equal(FlexibleLoadInput.safeParse({ ...load, usual_start: "25:00" }).success, false);
+  assert.equal(TariffInput.safeParse({ name: "T", peak_bdt_per_kwh: 14, offpeak_bdt_per_kwh: 10, peak_start: "18:00", peak_end: "18:00" }).success, false);
+  assert.equal(DecideSchedule.safeParse({ status: "rejected" }).success, false, "rejection needs a reason");
+  assert.equal(DecideSchedule.safeParse({ status: "accepted" }).success, true);
 });

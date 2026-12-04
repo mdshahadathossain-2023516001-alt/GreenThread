@@ -10,6 +10,7 @@ import json
 import logging
 from contextlib import asynccontextmanager
 from datetime import date, datetime, timedelta, timezone
+from datetime import date as date_type
 from typing import Literal
 
 from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, Request, UploadFile
@@ -26,6 +27,7 @@ from .ingestion.csv_ingest import CsvMapping, ingest_csv, record_run
 from .ingestion.mqtt import MqttSubscriber, handle_messages
 from .ingestion.readings import rollup_touched
 from .ml import anomalies, forecast, recommendations, registry
+from .optimize import scheduler
 from .security import require_core_key
 
 log = logging.getLogger("greenthread.core")
@@ -176,6 +178,26 @@ def post_extract_bill(body: ExtractBillIn, conn=Depends(get_conn)):
 
 
 # ---------------------------------------------------------------------------
+# Peak-load scheduler
+# ---------------------------------------------------------------------------
+class ScheduleIn(BaseModel):
+    factory_id: str
+    date: date_type | None = None          # local day to plan; default tomorrow
+    peak_weight: float = Field(default=1.0, ge=0, le=100)
+
+
+@app.post("/optimize/schedule", dependencies=internal)
+def post_schedule(body: ScheduleIn, conn=Depends(get_conn)):
+    """Build the day's plan for one factory and save it as a draft."""
+    return scheduler.build_schedule(conn, body.factory_id, body.date, body.peak_weight)
+
+
+@app.post("/jobs/verify-schedules", dependencies=internal)
+def job_verify_schedules(conn=Depends(get_conn)):
+    return {"verified": scheduler.verify_schedules(conn)}
+
+
+# ---------------------------------------------------------------------------
 # Ingestion
 # ---------------------------------------------------------------------------
 @app.post("/ingest/csv", dependencies=internal)
@@ -260,11 +282,18 @@ def job_nightly():
                 r = recommendations.generate(conn, fid)
                 conn.commit()
                 summary[fid] = {"forecast_rows": f["rows_written"], "anomalies": a["count"], "recommendations": r["count"]}
+                # after the forecasts: tomorrow's peak-load plan, for factories with flexible loads
+                s = scheduler.build_schedule(conn, fid)
+                conn.commit()
+                summary[fid]["schedule"] = s.get("status")
             except Exception as e:  # noqa: BLE001 - one factory must not stop the others
                 conn.rollback()
                 log.exception("nightly job failed for %s", fid)
                 summary[fid] = {"error": str(e)}
-    return {"factories": summary}
+    with connection() as conn:
+        verified = scheduler.verify_schedules(conn)
+        conn.commit()
+    return {"factories": summary, "schedules_verified": len(verified)}
 
 
 @app.post("/jobs/retrain", dependencies=internal)

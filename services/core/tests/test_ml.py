@@ -62,6 +62,7 @@ def test_nightly_job(client, headers):
     assert r.status_code == 200, r.text
     s = r.json()["factories"][FACTORY]
     assert "error" not in s and s["forecast_rows"] == 168 * 7 and s["recommendations"] >= 5
+    assert s["schedule"] in ("optimal", "feasible")       # tomorrow's peak-load plan
 
 
 def test_export_passports(client, headers):

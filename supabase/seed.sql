@@ -130,3 +130,30 @@ begin
     end if;
   end loop;
 end $$;
+
+-- ---------------------------------------------------------------------------
+-- Scheduler demo (add-on phase B): an example tariff and six flexible loads
+-- whose usual start times sit on the midday peak. Replace the tariff figures
+-- with the factory's own bill (BERC industrial tariffs: peak 17:00-23:00).
+-- ---------------------------------------------------------------------------
+insert into public.tariffs (id, factory_id, name, peak_start, peak_end, peak_bdt_per_kwh, offpeak_bdt_per_kwh,
+                            demand_charge_bdt_per_kw, valid_from) values
+  ('7a000000-0000-4000-8000-000000000001', 'f0000000-0000-4000-8000-000000000001',
+   'Example 11 kV industrial tariff (replace with your bill)', '17:00', '23:00', 14.0, 10.5, 90, '2026-01-01')
+on conflict do nothing;
+
+insert into public.flexible_loads (id, factory_id, line_id, name, power_kw, duration_min, earliest_start, deadline,
+                                   usual_start, machine_id, can_split, after_load_id) values
+  ('7b000000-0000-4000-8000-000000000001', 'f0000000-0000-4000-8000-000000000001', '10000000-0000-4000-8000-000000000004',
+   'Washing batch A', 45, 90, '05:00', '16:00', '10:00', 'washer-1', false, null),
+  ('7b000000-0000-4000-8000-000000000002', 'f0000000-0000-4000-8000-000000000001', '10000000-0000-4000-8000-000000000004',
+   'Washing batch B', 45, 90, '05:00', '20:00', '12:00', 'washer-1', false, null),
+  ('7b000000-0000-4000-8000-000000000003', 'f0000000-0000-4000-8000-000000000001', '10000000-0000-4000-8000-000000000004',
+   'Tumble dryer (after batch A)', 30, 120, '06:00', '22:00', '11:30', 'dryer-1', false, '7b000000-0000-4000-8000-000000000001'),
+  ('7b000000-0000-4000-8000-000000000004', 'f0000000-0000-4000-8000-000000000001', '10000000-0000-4000-8000-000000000006',
+   'Boiler feed-water pumps', 18, 120, '04:00', '09:00', '06:00', 'boiler-1', false, null),
+  ('7b000000-0000-4000-8000-000000000005', 'f0000000-0000-4000-8000-000000000001', '10000000-0000-4000-8000-000000000006',
+   'Compressor receiver top-up', 22, 60, '00:00', '24:00', '11:00', 'compressor-2', true, null),
+  ('7b000000-0000-4000-8000-000000000006', 'f0000000-0000-4000-8000-000000000001', '10000000-0000-4000-8000-000000000005',
+   'Steam iron bank pre-heat', 15, 45, '06:00', '08:30', '07:30', 'irons', false, null)
+on conflict do nothing;
