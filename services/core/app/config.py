@@ -1,0 +1,35 @@
+"""Settings from environment variables (12-factor; secrets come from the host's secret store)."""
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass, field
+from functools import lru_cache
+
+
+def _float(name: str, default: float) -> float:
+    v = os.environ.get(name)
+    return float(v) if v else default
+
+
+@dataclass(frozen=True)
+class Settings:
+    database_url: str = field(default_factory=lambda: os.environ.get("DATABASE_URL", ""))
+    # shared secret for calls from the Next.js server and pg_cron (header X-Core-Key)
+    core_api_key: str = field(default_factory=lambda: os.environ.get("CORE_API_KEY", ""))
+    supabase_url: str = field(default_factory=lambda: os.environ.get("SUPABASE_URL", "").rstrip("/"))
+    supabase_service_key: str = field(default_factory=lambda: os.environ.get("SUPABASE_SERVICE_ROLE_KEY", ""))
+    # used when Supabase Storage is not configured (local dev, tests)
+    local_storage_dir: str = field(default_factory=lambda: os.environ.get("LOCAL_STORAGE_DIR", ".data/storage"))
+    bill_model: str = field(default_factory=lambda: os.environ.get("BILL_MODEL", "claude-opus-5-5"))
+    bill_auto_approve: float = field(default_factory=lambda: _float("BILL_AUTO_APPROVE", 0.9))
+    mqtt_url: str = field(default_factory=lambda: os.environ.get("MQTT_URL", ""))
+    late_data_days: int = 7
+    interpolate_max_minutes: int = 60
+    model_fill_max_minutes: int = 24 * 60
+    min_days_for_factory_model: int = 30
+    sentry_dsn: str = field(default_factory=lambda: os.environ.get("SENTRY_DSN", ""))
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()

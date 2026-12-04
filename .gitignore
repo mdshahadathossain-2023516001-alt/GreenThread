@@ -14,3 +14,4 @@ services/core/.data/
 .DS_Store
 coverage/
 dist/
+.storage/

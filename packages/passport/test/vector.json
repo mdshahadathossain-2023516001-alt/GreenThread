@@ -1,0 +1,28 @@
+{
+  "payload": {
+    "schema": "greenthread.passport/1",
+    "z_last": [
+      3,
+      2.5,
+      0,
+      1e-7,
+      0.00001,
+      123456789012,
+      1e+21,
+      100,
+      0.1
+    ],
+    "a_first": {
+      "b": "line\nbreak \"quoted\" \u0001 ünïcødé € 𝄞",
+      "a": null,
+      "c": true
+    },
+    "emissions": {
+      "kg_co2e_total": 61.38,
+      "kg_co2e_per_piece": 0.12276
+    },
+    "é": "key sorted by UTF-16",
+    "A": 1
+  },
+  "expected_canonical": "{\"A\":1,\"a_first\":{\"a\":null,\"b\":\"line\\nbreak \\\"quoted\\\" \\u0001 ünïcødé € 𝄞\",\"c\":true},\"emissions\":{\"kg_co2e_per_piece\":0.12276,\"kg_co2e_total\":61.38},\"schema\":\"greenthread.passport/1\",\"z_last\":[3,2.5,0,1e-7,0.00001,123456789012,1e+21,100,0.1],\"é\":\"key sorted by UTF-16\"}"
+}

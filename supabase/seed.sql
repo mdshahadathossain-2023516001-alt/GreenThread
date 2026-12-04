@@ -45,7 +45,7 @@ on conflict do nothing;
 -- ---------------------------------------------------------------------------
 insert into public.factories (id, name, country, city, mib_id, timezone, settings) values
   ('f0000000-0000-4000-8000-000000000001', 'Demo Knit Composite Ltd', 'BD', 'Gazipur', 'BD-DEMO-0001', 'Asia/Dhaka',
-   '{"tariff_bdt_per_kwh": 12.5, "gas_bdt_per_m3": 30, "diesel_bdt_per_l": 110, "working_hours": [8, 20]}')
+   '{"tariff_bdt_per_kwh": 12.5, "gas_bdt_per_m3": 30, "diesel_bdt_per_l": 110, "working_hours": [8, 22]}')
 on conflict do nothing;
 
 insert into public.lines (id, factory_id, name, type) values
