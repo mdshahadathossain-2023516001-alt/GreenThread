@@ -1,0 +1,151 @@
+// Shared API contracts: database types generated from Postgres (database.types.ts)
+// plus the Zod schemas the /api/v1 routes validate request bodies with.
+import { z } from "zod";
+
+export type { Database, Json, Tables, Enums } from "./database.types.ts";
+
+// z.guid(): any 8-4-4-4-12 hex id (seed and test ids are not all RFC 4122 v4).
+export const Id = z.guid();
+
+export const MEMBER_ROLES = ["factory_admin", "energy_manager", "merchandiser", "auditor"] as const;
+export const LINE_TYPES = ["cutting", "sewing", "washing", "finishing", "utility"] as const;
+export const ENERGY_SOURCES = ["grid_electricity", "diesel", "natural_gas", "lpg", "solar", "steam"] as const;
+export const METER_UNITS = ["kWh", "m3", "L", "kg"] as const;
+export const GROUPS = ["line", "source", "day", "hour", "month"] as const;
+
+export const Pagination = z.object({
+  limit: z.coerce.number().int().min(1).max(200).default(50),
+  cursor: z.string().max(200).optional(),
+});
+
+export const CreateFactory = z.object({
+  name: z.string().trim().min(2).max(200),
+  country: z.string().length(2).default("BD"),
+  city: z.string().trim().max(100).optional(),
+  mib_id: z.string().trim().max(50).optional(),
+  timezone: z.string().max(64).default("Asia/Dhaka"),
+});
+
+export const InviteMember = z
+  .object({
+    email: z.email(),
+    role: z.enum(MEMBER_ROLES),
+    valid_until: z.iso.datetime({ offset: true }).optional(),
+  })
+  .refine((v) => v.role !== "auditor" || v.valid_until, {
+    message: "auditor access needs an end date (valid_until)",
+    path: ["valid_until"],
+  });
+
+export const CreateLine = z.object({
+  name: z.string().trim().min(1).max(100),
+  type: z.enum(LINE_TYPES),
+});
+
+export const RegisterMeter = z
+  .object({
+    name: z.string().trim().min(1).max(100),
+    energy_source: z.enum(ENERGY_SOURCES),
+    unit: z.enum(METER_UNITS),
+    line_id: Id.nullish(),
+    device_id: z.string().trim().max(100).nullish(),
+    max_per_minute: z.number().positive().max(1e6).default(1000),
+  })
+  .refine(
+    (m) => ({ grid_electricity: "kWh", solar: "kWh", natural_gas: "m3", diesel: "L", lpg: "L", steam: "kg" })[m.energy_source] === m.unit,
+    { message: "unit does not match the energy source", path: ["unit"] },
+  );
+
+export const CsvMapping = z
+  .object({
+    timestamp_column: z.string().min(1),
+    value_column: z.string().min(1),
+    meter_id: Id.optional(),
+    meter_column: z.string().optional(),
+    unit: z.enum(["kWh", "Wh", "MWh", "m3", "ft3", "L", "gal", "kg"]).optional(),
+    timestamp_format: z.string().max(64).optional(),
+    timezone: z.string().max(64).optional(),
+    cumulative: z.boolean().default(false),
+    interval_minutes: z.number().int().min(1).max(1440).optional(),
+  })
+  .refine((m) => m.meter_id || m.meter_column, { message: "give meter_id or meter_column", path: ["meter_id"] });
+
+export const ReviewBill = z.object({
+  status: z.enum(["approved", "rejected", "pending_review"]),
+  provider: z.string().max(100).nullish(),
+  period_start: z.iso.date().optional(),
+  period_end: z.iso.date().optional(),
+  energy_source: z.enum(ENERGY_SOURCES).optional(),
+  quantity: z.number().positive().optional(),
+  unit: z.enum(METER_UNITS).optional(),
+  cost_bdt: z.number().nonnegative().nullish(),
+});
+
+export const EmissionsQuery = z
+  .object({
+    from: z.iso.datetime({ offset: true }).or(z.iso.date()),
+    to: z.iso.datetime({ offset: true }).or(z.iso.date()),
+    group: z
+      .string()
+      .default("day")
+      .transform((s) => s.split(",").map((g) => g.trim()).filter(Boolean))
+      .pipe(z.array(z.enum(GROUPS)).min(1)),
+  })
+  .refine((q) => new Date(q.from) < new Date(q.to), { message: "from must be before to", path: ["to"] })
+  .refine((q) => new Date(q.to).getTime() - new Date(q.from).getTime() <= 400 * 86400_000, {
+    message: "ranges are limited to 400 days",
+    path: ["to"],
+  });
+
+export const UpdateRecommendation = z
+  .object({
+    status: z.enum(["done", "rejected"]),
+    reason: z.string().trim().max(1000).optional(),
+  })
+  .refine((v) => v.status !== "rejected" || (v.reason && v.reason.length >= 3), {
+    message: "a reason is required when rejecting",
+    path: ["reason"],
+  });
+
+export const CreateOrder = z
+  .object({
+    po_number: z.string().trim().min(1).max(100),
+    product: z.string().trim().min(1).max(300),
+    pieces: z.number().int().positive().max(100_000_000),
+    start_date: z.iso.date(),
+    end_date: z.iso.date(),
+    buyer_org_id: Id.nullish(),
+  })
+  .refine((o) => o.start_date <= o.end_date, { message: "end_date is before start_date", path: ["end_date"] });
+
+export const Allocation = z
+  .object({
+    line_id: Id,
+    period_start: z.iso.datetime({ offset: true }),
+    period_end: z.iso.datetime({ offset: true }),
+    machine_hours: z.number().positive().max(1e7),
+  })
+  .refine((a) => new Date(a.period_start) < new Date(a.period_end), {
+    message: "period_end must be after period_start",
+    path: ["period_end"],
+  });
+
+export const SetAllocations = z.object({ allocations: z.array(Allocation).min(1).max(500) });
+
+export const Publish = z.object({ reason: z.string().trim().max(500).optional() });
+
+export const Share = z.object({
+  buyer_org_id: Id,
+  action: z.enum(["grant", "revoke"]).default("grant"),
+});
+
+export const CreateBuyerOrg = z.object({
+  name: z.string().trim().min(2).max(200),
+  country: z.string().length(2).optional(),
+});
+
+export type CreateFactory = z.infer<typeof CreateFactory>;
+export type RegisterMeter = z.infer<typeof RegisterMeter>;
+export type CreateOrder = z.infer<typeof CreateOrder>;
+export type Allocation = z.infer<typeof Allocation>;
+export type EmissionsQuery = z.infer<typeof EmissionsQuery>;

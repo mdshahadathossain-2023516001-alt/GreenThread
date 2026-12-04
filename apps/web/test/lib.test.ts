@@ -1,0 +1,138 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { PDFDocument } from "pdf-lib";
+import { importPrivateKey, signPassport, toBase64Url, verifyPassport } from "@greenthread/passport";
+import { CreateOrder, EmissionsQuery, InviteMember, RegisterMeter, SetAllocations, UpdateRecommendation } from "@greenthread/schema";
+import { ApiError, afterCursorFilter, decodeCursor, encodeCursor, errorResponse, fromPostgrest, page } from "../lib/http.ts";
+import { dppJson, pdfSafe, reportPdf, type PassportRow } from "../lib/report.ts";
+
+const payload = {
+  schema: "greenthread.passport/1",
+  method_version: "gt-alloc-1.0",
+  order: { id: "00000000-0000-4000-8000-0000000000a1", po_number: "PO-2026-0001", product: "Crew-neck T-shirt", pieces: 40000 },
+  factory: { id: "f0000000-0000-4000-8000-000000000001", name: "Demo Knit Composite Ltd", city: "Gazipur", country: "BD", mib_id: "BD-DEMO-0001" },
+  period: { start: "2026-11-03T18:00:00+00:00", end: "2026-11-18T18:00:00+00:00" },
+  allocations: [{ line_name: "Sewing 1", line_type: "sewing", share: 0.55, machine_hours: 2684.7 }],
+  energy_by_source: [{ energy_source: "grid_electricity", unit: "kWh", energy: 12127.3488, kg_co2e: 7518.9563 }],
+  emissions: { kg_co2e_total: 12588.6216, kg_co2e_per_piece: 0.314716, kg_co2e_lines: 5031.97, kg_co2e_shared: 7556.66, shared_output_share: 0.405 },
+  data_quality: { score: 100, metered_share: 0.9992, filled_share: 0.0008, estimated_share: 0 },
+  emission_factors: [{ energy_source: "grid_electricity", country: "BD", kg_co2e_per_unit: 0.62, unit: "kWh", source_name: "Bangladesh grid" }],
+  warnings: [],
+};
+
+async function keypair() {
+  const kp = (await crypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"])) as CryptoKeyPair;
+  const pkcs8 = new Uint8Array(await crypto.subtle.exportKey("pkcs8", kp.privateKey));
+  const raw = new Uint8Array(await crypto.subtle.exportKey("raw", kp.publicKey));
+  return { privateKey: await importPrivateKey(toBase64Url(pkcs8)), publicKey: toBase64Url(raw) };
+}
+
+test("published passport verifies; one changed byte does not", async () => {
+  const { privateKey, publicKey } = await keypair();
+  const signed = await signPassport(payload, privateKey);
+  const ok = await verifyPassport({ payload, sha256: signed.sha256, signature: signed.signature, publicKey });
+  assert.equal(ok.verified, true);
+
+  // change one character of the stored JSON (0.314716 -> 0.314717)
+  const tampered = JSON.parse(JSON.stringify(payload).replace("0.314716", "0.314717"));
+  const bad = await verifyPassport({ payload: tampered, sha256: signed.sha256, signature: signed.signature, publicKey });
+  assert.equal(bad.verified, false);
+  assert.equal(bad.hashMatches, false);
+
+  // a signature from another key fails even when the hash matches
+  const other = await keypair();
+  const wrongKey = await verifyPassport({ payload, sha256: signed.sha256, signature: signed.signature, publicKey: other.publicKey });
+  assert.equal(wrongKey.hashMatches, true);
+  assert.equal(wrongKey.verified, false);
+});
+
+test("PostgREST errors map to HTTP errors without leaking SQL", () => {
+  assert.equal(fromPostgrest({ code: "42501", message: 'new row violates row-level security policy for table "orders"' }).status, 403);
+  assert.equal(fromPostgrest({ code: "42501", message: 'new row violates row-level security policy for table "orders"' }).message, "you do not have access to this");
+  assert.equal(fromPostgrest({ code: "42501", message: "only a factory_admin can invite members" }).message, "only a factory_admin can invite members");
+  assert.equal(fromPostgrest({ code: "PGRST116" }, "bill not found").status, 404);
+  assert.equal(fromPostgrest({ code: "23505", message: 'duplicate key value violates unique constraint "x"' }).status, 409);
+  const ck = fromPostgrest({ code: "23514", message: 'new row for relation "bills" violates check constraint "bills_approved_complete"' });
+  assert.equal(ck.status, 422);
+  assert.doesNotMatch(ck.message, /bills_approved_complete/);
+  assert.equal(fromPostgrest({ code: "XX000", message: "boom at line 3" }).status, 500);
+});
+
+test("error responses use {error:{code,message}} and set Retry-After on 429", async () => {
+  const e = Object.assign(new ApiError(429, "rate_limited", "limit is 60 writes per minute"), { retryAfter: 12 });
+  const r = errorResponse(e);
+  assert.equal(r.status, 429);
+  assert.equal(r.headers.get("retry-after"), "12");
+  assert.deepEqual(await r.json(), { error: { code: "rate_limited", message: "limit is 60 writes per minute" } });
+  const crash = errorResponse(new Error("secret detail"));
+  assert.equal(crash.status, 500);
+  assert.doesNotMatch(JSON.stringify(await crash.json()), /secret detail/);
+});
+
+test("cursor pagination round-trips and rejects junk", () => {
+  const id = "00000000-0000-4000-8000-0000000000a1";
+  const c = encodeCursor("2026-11-01T00:00:00+00:00", id);
+  assert.deepEqual(decodeCursor(c), { value: "2026-11-01T00:00:00+00:00", id });
+  assert.throws(() => decodeCursor("not-a-cursor"), (e: ApiError) => e.status === 400);
+  assert.throws(() => decodeCursor(Buffer.from(JSON.stringify(["x", "1) or (true"])).toString("base64url")));
+  assert.equal(
+    afterCursorFilter("created_at", "desc", { value: "2026-11-01", id }),
+    `created_at.lt."2026-11-01",and(created_at.eq."2026-11-01",id.lt.${id})`,
+  );
+  const rows = [1, 2, 3].map((i) => ({ id: `0000000${i}-0000-4000-8000-000000000000`, n: i }));
+  const p = page(rows, 2, "n");
+  assert.equal(p.data.length, 2);
+  assert.deepEqual(decodeCursor(p.next_cursor!), { value: 2, id: rows[1].id });
+  assert.equal(page(rows, 5, "n").next_cursor, null);
+});
+
+test("request schemas enforce the API rules", () => {
+  assert.equal(InviteMember.safeParse({ email: "a@b.co", role: "auditor" }).success, false, "auditors need valid_until");
+  assert.equal(InviteMember.safeParse({ email: "a@b.co", role: "auditor", valid_until: "2027-01-01T00:00:00Z" }).success, true);
+  assert.equal(RegisterMeter.safeParse({ name: "Boiler", energy_source: "natural_gas", unit: "kWh" }).success, false);
+  assert.equal(RegisterMeter.safeParse({ name: "Boiler", energy_source: "natural_gas", unit: "m3" }).success, true);
+  assert.equal(UpdateRecommendation.safeParse({ status: "rejected" }).success, false, "reject needs a reason");
+  assert.equal(UpdateRecommendation.safeParse({ status: "done" }).success, true);
+  assert.equal(CreateOrder.safeParse({ po_number: "1", product: "x", pieces: 5, start_date: "2026-02-01", end_date: "2026-01-01" }).success, false);
+  assert.equal(
+    SetAllocations.safeParse({ allocations: [{ line_id: "10000000-0000-4000-8000-000000000002", period_start: "2026-11-02T00:00:00Z", period_end: "2026-11-01T00:00:00Z", machine_hours: 1 }] }).success,
+    false,
+  );
+  const q = EmissionsQuery.parse({ from: "2026-09-01", to: "2026-12-01", group: "line,source,day" });
+  assert.deepEqual(q.group, ["line", "source", "day"]);
+  assert.equal(EmissionsQuery.safeParse({ from: "2026-09-01", to: "2026-12-01", group: "line,week" }).success, false);
+  assert.equal(EmissionsQuery.safeParse({ from: "2020-01-01", to: "2026-12-01" }).success, false, "range cap");
+});
+
+const row = (status: PassportRow["status"]): PassportRow => ({
+  id: "p1", order_id: payload.order.id, factory_id: payload.factory.id, version: 2, status, payload,
+  sha256: status === "draft" ? null : "ab".repeat(32), signature: status === "draft" ? null : "sig", key_id: "gt-2026-12",
+  public_slug: status === "draft" ? null : "AbCdEfGhIjKlMnOp", published_at: status === "draft" ? null : "2026-12-01T10:00:00Z",
+  superseded_at: status === "superseded" ? "2026-12-02T10:00:00Z" : null, superseded_reason: status === "superseded" ? "late meter data" : null,
+});
+
+test("report.pdf is a valid one-page PDF for published, superseded and draft passports", async () => {
+  process.env.PUBLIC_SITE_URL = "https://greenthread.example";
+  for (const s of ["published", "superseded", "draft"] as const) {
+    const bytes = await reportPdf(row(s));
+    assert.equal(Buffer.from(bytes.slice(0, 5)).toString(), "%PDF-");
+    const doc = await PDFDocument.load(bytes);
+    assert.equal(doc.getPageCount(), 1);
+    assert.match(doc.getTitle() ?? "", /PO-2026-0001/);
+  }
+});
+
+test("report.json carries the signed payload and verification links", () => {
+  process.env.PUBLIC_SITE_URL = "https://greenthread.example";
+  const j = dppJson(row("published"));
+  assert.equal(j.carbon_footprint.kg_co2e_per_unit, 0.314716);
+  assert.equal(j.verification.verify_url, "https://greenthread.example/p/AbCdEfGhIjKlMnOp");
+  assert.equal(j.verification.public_key_url, "https://greenthread.example/.well-known/greenthread-key");
+  assert.deepEqual(j.passport.payload, payload);
+  assert.equal(dppJson(row("draft")).verification.verified_by_signature, false);
+});
+
+test("pdfSafe keeps text drawable with standard fonts", () => {
+  assert.equal(pdfSafe("CO₂e – “ok”"), 'CO2e - "ok"');
+  assert.equal(pdfSafe("বাংলা"), "?????");
+});

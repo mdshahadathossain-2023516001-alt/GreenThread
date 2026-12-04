@@ -1,0 +1,12 @@
+{
+  "name": "greenthread",
+  "private": true,
+  "workspaces": ["apps/*", "packages/*"],
+  "scripts": {
+    "dev": "npm run dev -w @greenthread/web",
+    "build": "npm run build -w @greenthread/web",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "test": "npm test --workspaces --if-present"
+  },
+  "engines": { "node": ">=22.18" }
+}
