@@ -5,8 +5,9 @@ Rules
   idle_compressor       the same on utility lines (compressed air leaks, compressors left loaded)
   idle_machines         production lines drawing load on the weekly holiday (Friday)
   load_per_piece_spike  daily kWh per piece above 1.3x the line's 14-day median
-Model
+Models
   isolation_forest      unusual days on (kWh, kWh/piece, off-hours share) per line
+  machine_fault_risk    AI4I-trained XGBoost classifier on machine condition readings, when sent
 
 Disable rules per factory with settings.disabled_anomaly_rules = ["night_load", ...].
 """
@@ -18,14 +19,13 @@ from datetime import datetime, timedelta, timezone
 import numpy as np
 import pandas as pd
 
-from . import data
+from . import data, features
 
-RULES = ["night_load", "idle_compressor", "idle_machines", "load_per_piece_spike", "isolation_forest"]
+RULES = ["night_load", "idle_compressor", "idle_machines", "load_per_piece_spike", "isolation_forest", "machine_fault_risk"]
 
 
 def _off_hours(local: pd.DatetimeIndex, working: tuple[int, int]) -> np.ndarray:
-    h0, h1 = working
-    return (local.hour < h0) | (local.hour >= h1) | (local.day_of_week == 4)
+    return features.off_hours(local, working)
 
 
 def off_hours_events(hourly: pd.DataFrame, line_types: dict[str, str], tz: str, working=(8, 22),
@@ -77,20 +77,7 @@ def off_hours_events(hourly: pd.DataFrame, line_types: dict[str, str], tz: str, 
 
 
 def daily_line_stats(hourly: pd.DataFrame, prod: pd.DataFrame, tz: str, working=(8, 22)) -> pd.DataFrame:
-    h = hourly.copy()
-    local = pd.DatetimeIndex(h["hour"]).tz_convert(tz)
-    h["date"] = local.date
-    h["off"] = _off_hours(local, working)
-    d = h.groupby(["line", "date"]).agg(kwh=("kwh", "sum"), off_kwh=("kwh", lambda x: x[h.loc[x.index, "off"]].sum()),
-                                        hours=("kwh", "size")).reset_index()
-    d = d[d["hours"] >= 20]   # skip partial days
-    if not prod.empty:
-        d = d.merge(prod[["line", "date", "pieces"]], on=["line", "date"], how="left")
-    else:
-        d["pieces"] = np.nan
-    d["kwh_per_piece"] = d["kwh"] / d["pieces"].where(d["pieces"] > 0)
-    d["off_share"] = d["off_kwh"] / d["kwh"].where(d["kwh"] > 0)
-    return d
+    return features.daily(hourly, prod, tz, working)
 
 
 def per_piece_events(daily: pd.DataFrame, ratio: float = 1.3) -> list[dict]:
@@ -146,7 +133,39 @@ def isolation_events(daily: pd.DataFrame, contamination: float = 0.02) -> list[d
     return out
 
 
-def detect(conn, factory_id: str, start: datetime | None = None, end: datetime | None = None, persist: bool = True) -> dict:
+def fault_events(conn, factory_id: str, readings: list[dict]) -> tuple[list[dict], dict]:
+    """Score machine condition readings with the AI4I fault classifier."""
+    from . import fault
+
+    loaded = fault.load(conn)
+    if loaded is None:
+        return [], {"status": "not_trained", "message": "run scripts/pretrain_models.py to train the fault classifier"}
+    booster, meta = loaded
+    meter_ids = list({r["meter_id"] for r in readings})
+    rows = conn.execute("select id::text as id, line_id::text as line_id from public.meters where factory_id = %s and id = any(%s::uuid[])",
+                        (factory_id, meter_ids)).fetchall()
+    line_of = {r["id"] if isinstance(r, dict) else r[0]: (r["line_id"] if isinstance(r, dict) else r[1]) for r in rows}
+    known = [r for r in readings if r["meter_id"] in line_of]
+    if not known:
+        return [], {"status": "ok", "model_id": meta["model_id"], "scored": 0}
+    probs = fault.score(booster, known)
+    events = []
+    for r, p in zip(known, probs):
+        if p < meta.get("threshold", fault.RISK_THRESHOLD):
+            continue
+        ts = r["ts"] if isinstance(r["ts"], datetime) else datetime.fromisoformat(str(r["ts"]))
+        events.append({"line": line_of[r["meter_id"]] or data.SHARED, "kind": "machine_fault_risk", "start_ts": ts,
+                       "end_ts": ts + timedelta(hours=1), "score": float(p), "excess_kwh": None,
+                       "evidence": {"failure_probability": round(float(p), 3), "meter_id": r["meter_id"],
+                                    "model_id": meta["model_id"],
+                                    "reading": {k: r.get(k) for k in ("type", "air_temp_k", "process_temp_k", "rpm",
+                                                                      "torque_nm", "tool_wear_min")}}})
+    return events, {"status": "ok", "model_id": meta["model_id"], "scored": len(known),
+                    "max_failure_probability": round(float(probs.max()), 3)}
+
+
+def detect(conn, factory_id: str, start: datetime | None = None, end: datetime | None = None, persist: bool = True,
+           machine_readings: list[dict] | None = None) -> dict:
     end = end or datetime.now(timezone.utc).replace(minute=0, second=0, microsecond=0)
     start = start or end - timedelta(days=30)
     f = data.factory(conn, factory_id)
@@ -155,10 +174,9 @@ def detect(conn, factory_id: str, start: datetime | None = None, end: datetime |
     working = tuple(settings.get("working_hours", [8, 22]))
     line_types = {lid: l["type"] for lid, l in data.lines(conn, factory_id).items()}
     # 14 extra days of history for baselines
-    hourly = data.hourly_kwh(conn, factory_id, start - timedelta(days=14), end)
+    hourly, prod = features.load_inputs(conn, factory_id, start - timedelta(days=14), end)
     if hourly.empty:
         return {"events": [], "count": 0}
-    prod = data.production_daily(conn, factory_id, (start - timedelta(days=15)).date(), end.date())
 
     events = []
     events += [e for e in off_hours_events(hourly, line_types, f["timezone"], working) if e["kind"] not in disabled]
@@ -168,6 +186,17 @@ def detect(conn, factory_id: str, start: datetime | None = None, end: datetime |
     if "isolation_forest" not in disabled:
         events += isolation_events(daily)
     events = [e for e in events if e["end_ts"] > start]
+
+    fault_info = None
+    if machine_readings and "machine_fault_risk" not in disabled:
+        risky, fault_info = fault_events(conn, factory_id, machine_readings)
+        worst: dict[str, float] = {}
+        for e in risky:
+            worst[e["line"]] = max(worst.get(e["line"], 0.0), e["score"])
+        for e in events:      # failure probability feeds the evidence of energy anomalies on that line
+            if e["line"] in worst:
+                e["evidence"]["fault_probability"] = round(worst[e["line"]], 3)
+        events += risky
 
     if persist and events:
         with conn.cursor() as cur:
@@ -182,5 +211,5 @@ def detect(conn, factory_id: str, start: datetime | None = None, end: datetime |
     counts: dict[str, int] = {}
     for e in events:
         counts[e["kind"]] = counts.get(e["kind"], 0) + 1
-    return {"count": len(events), "by_kind": counts, "window": [start.isoformat(), end.isoformat()],
+    return {"count": len(events), "by_kind": counts, "window": [start.isoformat(), end.isoformat()], "fault_model": fault_info,
             "events": [{**e, "start_ts": e["start_ts"].isoformat(), "end_ts": e["end_ts"].isoformat()} for e in events]}

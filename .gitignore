@@ -16,3 +16,4 @@ coverage/
 dist/
 .storage/
 *.tsbuildinfo
+data/external/

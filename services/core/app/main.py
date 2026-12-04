@@ -25,7 +25,7 @@ from .ingestion import bills, gaps
 from .ingestion.csv_ingest import CsvMapping, ingest_csv, record_run
 from .ingestion.mqtt import MqttSubscriber, handle_messages
 from .ingestion.readings import rollup_touched
-from .ml import anomalies, forecast, recommendations
+from .ml import anomalies, forecast, recommendations, registry
 from .security import require_core_key
 
 log = logging.getLogger("greenthread.core")
@@ -104,15 +104,28 @@ def post_forecast(body: ForecastIn, conn=Depends(get_conn)):
     return forecast.forecast(conn, body.factory_id, body.horizon, get_settings().min_days_for_factory_model)
 
 
+class MachineReading(BaseModel):
+    meter_id: str
+    ts: datetime
+    type: Literal["L", "M", "H"] = "M"
+    air_temp_k: float = Field(ge=250, le=400)
+    process_temp_k: float = Field(ge=250, le=450)
+    rpm: float = Field(ge=0, le=10000)
+    torque_nm: float = Field(ge=0, le=500)
+    tool_wear_min: float = Field(ge=0, le=10000)
+
+
 class AnomaliesIn(BaseModel):
     factory_id: str
     start: datetime | None = None
     end: datetime | None = None
+    machine_readings: list[MachineReading] | None = Field(default=None, max_length=5000)
 
 
 @app.post("/anomalies", dependencies=internal)
 def post_anomalies(body: AnomaliesIn, conn=Depends(get_conn)):
-    return anomalies.detect(conn, body.factory_id, body.start, body.end)
+    readings = [r.model_dump() for r in body.machine_readings] if body.machine_readings else None
+    return anomalies.detect(conn, body.factory_id, body.start, body.end, machine_readings=readings)
 
 
 class FactoryIn(BaseModel):
@@ -258,8 +271,10 @@ def job_nightly():
 def job_retrain():
     out = {}
     with connection() as conn:
-        out["global"] = forecast.train(conn, None)
-        conn.commit()
+        # the global model is pre-trained by scripts/pretrain_models.py; only build one here if none exists
+        if not forecast._usable(registry.latest(conn, None, "forecast", own_only=True)):
+            out["global"] = forecast.train(conn, None)
+            conn.commit()
         for fid in _factories_with_data(conn):
             span = conn.execute("select extract(epoch from max(hour) - min(hour)) / 86400 as d from public.emissions_hourly "
                                 "where factory_id = %s and basis = 'meter'", (fid,)).fetchone()["d"] or 0

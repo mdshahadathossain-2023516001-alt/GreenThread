@@ -1,102 +1,79 @@
-"""Hourly kWh forecast per line.
+"""Hourly kWh forecast per line with XGBoost.
 
-Baseline: seasonal naive (same hour last week). Main model: LightGBM (falls
-back to scikit-learn's HistGradientBoosting if LightGBM is unavailable) on
-hour, weekday, Friday/weekend, shift, last week's value, the line's recent
-level and planned production (last week's pieces for that weekday, the best
-proxy until a production plan is uploaded). A temperature column is used
-when present in factory settings' weather feed (not in the MVP).
-
-After 30 days of a factory's data it gets its own model; before that the
-global model (trained on all factories, target scaled per line) is used.
+Model      xgboost.XGBRegressor, reg:squarederror, 500 trees, depth 6, learning
+           rate 0.05, early stopping after 50 rounds without improvement.
+Features   features.DAY_AHEAD (calendar, Bangladesh holidays, planned pieces,
+           lags of 24 h and 168 h, the 24 h mean ending a day earlier). The
+           target and history features are divided by the line's level, so one
+           pooled model serves lines and factories of any size.
+Validation time-based: the last 14 days are held out, the 7 days before them
+           drive early stopping. Never a random split.
+Metric     MAPE of daily kWh on the hold-out (target < 10 % day-ahead) and hourly
+           WAPE. The baseline is the same hour last week; if XGBoost does not beat
+           it on the hold-out, the baseline is what gets served.
+Scope      a global model (pre-trained on the UCI Steel data by
+           scripts/pretrain_models.py, plus every factory in the database); a
+           factory gets its own model, fine-tuned from the global one, once it
+           has 30 days of data.
+Storage    models/{factory_id|global}/forecast/{version}.json plus a row in ml_models.
 """
 from __future__ import annotations
 
+import json
 from datetime import datetime, timedelta, timezone
 
 import numpy as np
 import pandas as pd
+import xgboost as xgb
 
-from . import data, registry
+from . import data, features, registry
 
-FEATURES = ["hour", "weekday", "is_friday", "shift", "lag_168", "lag_24", "level_7d", "pieces_lw"]
-
-
-def _regressor():
-    try:
-        import lightgbm as lgb
-
-        return lgb.LGBMRegressor(n_estimators=300, learning_rate=0.05, num_leaves=31, min_child_samples=10,
-                                 subsample=0.9, colsample_bytree=0.9, verbose=-1), "lightgbm"
-    except Exception:  # noqa: BLE001
-        from sklearn.ensemble import HistGradientBoostingRegressor
-
-        return HistGradientBoostingRegressor(max_iter=300, learning_rate=0.05), "sklearn_hgb"
+ALGORITHM = "xgboost"
+PARAMS = dict(n_estimators=500, max_depth=6, learning_rate=0.05, objective="reg:squarederror", tree_method="hist",
+              subsample=0.9, colsample_bytree=0.9, min_child_weight=5, random_state=0, n_jobs=4)
+EARLY_STOPPING = 50
+HOLDOUT_DAYS = 14
+VALID_DAYS = 7
+FEATURES = features.DAY_AHEAD
 
 
-def build_frame(hourly: pd.DataFrame, prod: pd.DataFrame, tz: str, until: datetime | None = None,
-                horizon_hours: int = 0) -> pd.DataFrame:
-    """One row per line-hour; with horizon_hours, future rows (kwh=NaN) are appended."""
-    frames = []
-    for line, g in hourly.groupby("line"):
-        s = g.set_index("hour")["kwh"].asfreq("1h")
-        end = until or s.index.max() + pd.Timedelta(hours=1)
-        idx = pd.date_range(s.index.min(), end + pd.Timedelta(hours=horizon_hours - 1) if horizon_hours else s.index.max(),
-                            freq="1h", tz="UTC")
-        s = s.reindex(idx)
-        df = pd.DataFrame({"line": line, "hour_ts": idx, "kwh": s.values})
-        local = idx.tz_convert(tz)
-        df["hour"] = local.hour
-        df["weekday"] = local.day_of_week
-        df["is_friday"] = (local.day_of_week == 4).astype(int)
-        df["shift"] = np.select([(local.hour >= 8) & (local.hour < 16), (local.hour >= 16) & (local.hour < 20)], [1, 2], 0)
-        df["lag_168"] = s.shift(168).values
-        df["lag_24"] = s.shift(24).values
-        # level known at forecast time: 7-day mean ending at the origin
-        known = s.copy()
-        if horizon_hours:
-            known[idx >= end] = np.nan
-        lvl = known.rolling(168, min_periods=24).mean().ffill()
-        df["level_7d"] = lvl.values
-        if horizon_hours:  # lag_24 is unknown beyond 24 h; use lag_168 proxy
-            future = idx >= end + pd.Timedelta(hours=24)
-            df.loc[future, "lag_24"] = df.loc[future, "lag_168"]
-        # production last week, same weekday
-        if not prod.empty and line in set(prod["line"]):
-            p = prod[prod["line"] == line].set_index("date")["pieces"]
-            lw_dates = (local - pd.Timedelta(days=7)).date
-            df["pieces_lw"] = [float(p.get(d, 0.0)) for d in lw_dates]
-        else:
-            df["pieces_lw"] = 0.0
-        frames.append(df)
-    return pd.concat(frames, ignore_index=True) if frames else pd.DataFrame()
+class ForecastModel:
+    """XGBoost booster plus what is needed to serve it; or the seasonal-naive baseline."""
 
+    def __init__(self, booster: xgb.Booster | None, meta: dict):
+        self.booster = booster
+        self.meta = meta
 
-def _scale(df: pd.DataFrame) -> pd.Series:
-    s = df["level_7d"].replace(0, np.nan)
-    return s.fillna(df.groupby("line")["kwh"].transform("mean")).fillna(1.0).clip(lower=1e-6)
+    @property
+    def serve(self) -> str:
+        return self.meta.get("serve", "xgboost" if self.booster is not None else "baseline")
 
+    @property
+    def resid_std(self) -> float:
+        return float(self.meta.get("resid_std", 0.15))
 
-class LineModel:
-    """Pooled model across lines; the target is kWh divided by the line's 7-day level."""
-
-    def __init__(self):
-        self.model, self.algorithm = _regressor()
-        self.resid_std = 0.1
-
-    def fit(self, df: pd.DataFrame) -> "LineModel":
-        d = df.dropna(subset=["kwh", "lag_168", "level_7d"])
-        sc = _scale(d)
-        X = d[FEATURES].assign(lag_168=d["lag_168"] / sc, lag_24=d["lag_24"] / sc, level_7d=1.0)
-        y = d["kwh"] / sc
-        self.model.fit(X, y)
-        self.resid_std = float(np.std(y - self.model.predict(X)))
-        return self
+    @staticmethod
+    def baseline(df: pd.DataFrame) -> np.ndarray:
+        """Same hour last week (falling back to yesterday, then the recent mean)."""
+        return df["lag_168"].fillna(df["lag_24"]).fillna(df["roll_24_lag24"]).fillna(0).to_numpy(dtype=float)
 
     def predict(self, df: pd.DataFrame) -> np.ndarray:
-        sc = _scale(df)
-        X = df[FEATURES].assign(lag_168=df["lag_168"] / sc, lag_24=df["lag_24"] / sc, level_7d=1.0).fillna(0)
-        return np.clip(self.model.predict(X) * sc.values, 0, None)
+        if self.serve == "baseline" or self.booster is None:
+            return np.clip(self.baseline(df), 0, None)
+        X = features.matrix(df, self.meta["features"])
+        return np.clip(self.booster.predict(xgb.DMatrix(X)) * features.scale(df).to_numpy(), 0, None)
+
+    def document(self) -> dict:
+        booster = json.loads(bytes(self.booster.save_raw("json"))) if self.booster is not None else None
+        return {"meta": self.meta, "booster": booster}
+
+    @classmethod
+    def from_document(cls, doc: dict) -> "ForecastModel":
+        booster = None
+        if doc.get("booster") is not None:
+            booster = xgb.Booster()
+            booster.load_model(bytearray(json.dumps(doc["booster"]).encode()))
+        return cls(booster, doc["meta"])
 
 
 def wape(y: np.ndarray, yhat: np.ndarray) -> float:
@@ -104,70 +81,157 @@ def wape(y: np.ndarray, yhat: np.ndarray) -> float:
     return float(np.abs(y - yhat).sum() / denom) if denom > 0 else float("nan")
 
 
-def train(conn, factory_id: str | None, days: int = 90) -> dict:
-    """Train on the last `days` days (one factory, or all factories for the global model)."""
+def daily_mape(frame: pd.DataFrame, col: str, tz: str = "Asia/Dhaka") -> float:
+    """MAPE of each factory-day's total kWh (days with full data only)."""
+    d = frame.assign(day=pd.DatetimeIndex(frame["hour_ts"]).tz_convert(tz).date,
+                     factory=frame["line"].str.split(":").str[0])
+    g = d.groupby(["factory", "day"]).agg(y=("kwh", "sum"), p=(col, "sum"), n=("kwh", "size"))
+    g = g[(g["y"] > 0) & (g["n"] >= g["n"].max() * 0.9)]
+    return float((np.abs(g["y"] - g["p"]) / g["y"]).mean()) if len(g) else float("nan")
+
+
+def _rows(df: pd.DataFrame) -> pd.DataFrame:
+    return df[df["kwh"].notna() & df["level"].notna() & df["lag_168"].notna()]
+
+
+def _fit(train: pd.DataFrame, valid: pd.DataFrame, base: xgb.Booster | None) -> tuple[xgb.XGBRegressor, int]:
+    m = xgb.XGBRegressor(**PARAMS, early_stopping_rounds=EARLY_STOPPING)
+    m.fit(features.matrix(train, FEATURES), train["kwh"] / features.scale(train),
+          eval_set=[(features.matrix(valid, FEATURES), valid["kwh"] / features.scale(valid))], xgb_model=base, verbose=False)
+    base_rounds = base.num_boosted_rounds() if base is not None else 0
+    return m, max(1, int(m.best_iteration) + 1 - base_rounds)
+
+
+def fit_and_evaluate(df: pd.DataFrame, base: xgb.Booster | None = None, tz: str = "Asia/Dhaka") -> tuple[ForecastModel, dict]:
+    """Train with a time-based split, compare with the baseline, refit on all data."""
+    rows = _rows(df).copy()
+    if rows.empty:
+        raise LookupError("not enough history to train (needs at least 8 days)")
+    # split each source (factory, or pre-training dataset) at its own end date
+    source = rows["line"].astype(str).str.split(":").str[0]
+    t_end = rows.groupby(source)["hour_ts"].transform("max")
+    t_start = rows.groupby(source)["hour_ts"].transform("min")
+    span_days = float(((t_end - t_start).dt.total_seconds() / 86400).min())
+    full = span_days >= HOLDOUT_DAYS + VALID_DAYS + 7
+    hold_days = HOLDOUT_DAYS if full else max(1, int(span_days * 0.25))
+    valid_days = VALID_DAYS if full else max(1, int(span_days * 0.15))
+    hold_start = t_end - pd.Timedelta(days=hold_days) + pd.Timedelta(hours=1)
+    valid_start = hold_start - pd.Timedelta(days=valid_days)
+    train = rows[rows["hour_ts"] < valid_start]
+    valid = rows[(rows["hour_ts"] >= valid_start) & (rows["hour_ts"] < hold_start)]
+    hold = rows[rows["hour_ts"] >= hold_start].copy()
+
+    candidates = {"scratch": _fit(train, valid, None)}
+    if base is not None:
+        candidates["fine_tuned"] = _fit(train, valid, base)
+
+    def valid_wape(m: xgb.XGBRegressor) -> float:
+        return wape(valid["kwh"].to_numpy(), m.predict(features.matrix(valid, FEATURES)) * features.scale(valid).to_numpy())
+
+    start_from = min(candidates, key=lambda k: valid_wape(candidates[k][0]))
+    model, n_trees = candidates[start_from]
+
+    hold["pred"] = np.clip(model.predict(features.matrix(hold, FEATURES)) * features.scale(hold).to_numpy(), 0, None)
+    hold["base"] = ForecastModel.baseline(hold)
+    y = hold["kwh"].to_numpy()
+    m_wape, b_wape = wape(y, hold["pred"].to_numpy()), wape(y, hold["base"].to_numpy())
+    m_mape, b_mape = daily_mape(hold, "pred", tz), daily_mape(hold, "base", tz)
+    serve = ALGORITHM if m_wape < b_wape else "baseline"
+    resid = (hold["kwh"] - (hold["pred"] if serve == ALGORITHM else hold["base"])) / features.scale(hold)
+
+    final = xgb.XGBRegressor(**{**PARAMS, "n_estimators": n_trees})
+    final.fit(features.matrix(rows, FEATURES), rows["kwh"] / features.scale(rows),
+              xgb_model=base if start_from == "fine_tuned" else None, verbose=False)
+
+    metrics = {
+        "feature_version": features.FEATURE_VERSION, "features": FEATURES, "serve": serve, "start_from": start_from,
+        "mape_daily": round(m_mape, 4), "baseline_mape_daily": round(b_mape, 4),
+        "wape": round(m_wape, 4), "baseline_seasonal_naive_wape": round(b_wape, 4),
+        "trees": n_trees, "holdout_days": hold_days, "valid_days": valid_days,
+        "rows": int(len(rows)), "test_hours": int(len(hold)),
+    }
+    meta = {**metrics, "resid_std": float(np.nanstd(resid)) if len(resid) else 0.15}
+    return ForecastModel(final.get_booster(), meta), metrics
+
+
+def _training_frame(conn, factory_id: str | None, days: int) -> pd.DataFrame:
     end = datetime.now(timezone.utc).replace(minute=0, second=0, microsecond=0)
     start = end - timedelta(days=days)
-    fids = [factory_id] if factory_id else [r[0] if not isinstance(r, dict) else r["id"] for r in
+    fids = [factory_id] if factory_id else [r["id"] if isinstance(r, dict) else r[0] for r in
                                             conn.execute("select id::text as id from public.factories").fetchall()]
     frames = []
     for fid in fids:
-        f = data.factory(conn, fid)
-        hourly = data.hourly_kwh(conn, fid, start, end)
-        if hourly.empty:
+        df = features.factory_frame(conn, fid, start, end)
+        if df.empty:
             continue
-        prod = data.production_daily(conn, fid, (start - timedelta(days=8)).date(), end.date())
-        df = build_frame(hourly, prod, f["timezone"])
-        df["line"] = fid + ":" + df["line"]
+        df["line"] = fid + ":" + df["line"].astype(str)
         frames.append(df)
-    if not frames:
+    return pd.concat(frames, ignore_index=True) if frames else pd.DataFrame()
+
+
+def _global_booster(conn, factory_id: str) -> xgb.Booster | None:
+    """The global model to fine-tune from, unless it already saw this factory's data
+    (its hold-out score would then be flattering)."""
+    row = registry.latest(conn, None, "forecast", own_only=True)
+    if not _usable(row) or factory_id in ((row.get("metrics") or {}).get("sources") or []):
+        return None
+    return ForecastModel.from_document(registry.load_json(row)).booster
+
+
+def train(conn, factory_id: str | None, days: int = 90, extra: pd.DataFrame | None = None,
+          include_factories: bool = True) -> dict:
+    """Train a factory model (fine-tuned from the global one) or the global model (factory_id=None).
+    extra: pre-training frames for the global model (e.g. UCI Steel); include_factories=False
+    pre-trains on those alone, so every factory can later be fine-tuned and evaluated fairly."""
+    df = _training_frame(conn, factory_id, days) if (factory_id or include_factories) else pd.DataFrame()
+    if extra is not None and not extra.empty:
+        df = pd.concat([df, extra], ignore_index=True) if not df.empty else extra
+    if df.empty:
         raise LookupError("no hourly data to train on")
-    df = pd.concat(frames, ignore_index=True)
-    cutoff = df["hour_ts"].max() - pd.Timedelta(days=7)
-    train_df, test_df = df[df["hour_ts"] <= cutoff], df[df["hour_ts"] > cutoff].dropna(subset=["kwh", "lag_168"])
-    model = LineModel().fit(train_df)
-    yhat = model.predict(test_df)
-    test_error = wape(test_df["kwh"].to_numpy(), yhat)
-    baseline = wape(test_df["kwh"].to_numpy(), test_df["lag_168"].to_numpy())
-    model.fit(df)  # refit on everything for serving
-    row = registry.save(conn, factory_id=factory_id, kind="forecast", algorithm=model.algorithm, model=model,
-                        trained_from=df["hour_ts"].min(), trained_to=df["hour_ts"].max(), test_error=test_error,
-                        metrics={"wape": test_error, "baseline_seasonal_naive_wape": baseline,
-                                 "rows": int(len(df)), "test_hours": int(len(test_df))})
-    return {"model_id": row["id"], "version": row["version"], "algorithm": model.algorithm,
-            "test_wape": round(test_error, 4), "baseline_wape": round(baseline, 4)}
+    tz = data.factory(conn, factory_id)["timezone"] if factory_id else "Asia/Dhaka"
+    base = _global_booster(conn, factory_id) if factory_id else None
+    model, metrics = fit_and_evaluate(df, base, tz)
+    metrics["sources"] = sorted(set(df["line"].astype(str).str.split(":").str[0]))
+    trained = _rows(df)["hour_ts"]
+    row = registry.save_json(conn, factory_id=factory_id, kind="forecast", algorithm=ALGORITHM, document=model.document(),
+                             trained_from=trained.min(), trained_to=trained.max(), test_error=metrics["wape"], metrics=metrics)
+    return {"model_id": row["id"], "version": row["version"], "algorithm": ALGORITHM, "serve": metrics["serve"],
+            "start_from": metrics["start_from"], "test_wape": metrics["wape"], "baseline_wape": metrics["baseline_seasonal_naive_wape"],
+            "test_mape_daily": metrics["mape_daily"], "baseline_mape_daily": metrics["baseline_mape_daily"]}
+
+
+def _usable(row: dict | None) -> bool:
+    return bool(row) and row["algorithm"] == ALGORITHM and row["file_path"].endswith(".json") \
+        and (row.get("metrics") or {}).get("feature_version") == features.FEATURE_VERSION
 
 
 def ensure_model(conn, factory_id: str, min_days: int, max_age_days: int = 7) -> dict:
-    """Pick the factory model (train it once 30 days of data exist) or the global one."""
+    """The factory model (trained once 30 days of data exist and refreshed weekly), else the global one."""
     row = registry.latest(conn, factory_id, "forecast")
     span = conn.execute(
         "select extract(epoch from max(hour) - min(hour)) / 86400 as days from public.emissions_hourly where factory_id = %s and basis = 'meter'",
         (factory_id,)).fetchone()
     days = float((span["days"] if isinstance(span, dict) else span[0]) or 0)
-    fresh = row and row["created_at"] > datetime.now(timezone.utc) - timedelta(days=max_age_days)
+    fresh = _usable(row) and row["created_at"] > datetime.now(timezone.utc) - timedelta(days=max_age_days)
     if days >= min_days and (not row or row["factory_id"] != factory_id or not fresh):
         train(conn, factory_id)
-    elif not row:
+    elif not _usable(row):
         train(conn, None)
     return registry.latest(conn, factory_id, "forecast")
 
 
 def forecast(conn, factory_id: str, horizon: str = "day", min_days: int = 30) -> dict:
     hours = {"day": 24, "week": 168}[horizon]
-    f = data.factory(conn, factory_id)
     row = ensure_model(conn, factory_id, min_days)
-    model: LineModel = registry.load(row)
+    model = ForecastModel.from_document(registry.load_json(row))
     now = datetime.now(timezone.utc).replace(minute=0, second=0, microsecond=0)
-    hourly = data.hourly_kwh(conn, factory_id, now - timedelta(days=21), now)
-    if hourly.empty:
+    df = features.factory_frame(conn, factory_id, now - timedelta(days=21), now, until=now, horizon_hours=hours)
+    if df.empty:
         raise LookupError("no recent data for this factory")
-    prod = data.production_daily(conn, factory_id, (now - timedelta(days=30)).date(), now.date())
-    df = build_frame(hourly, prod, f["timezone"], until=now, horizon_hours=hours)
     fut = df[df["hour_ts"] >= now].copy()
     fut["pred"] = model.predict(fut)
-    z = 1.2816 * model.resid_std
-    sc = _scale(fut).values
+    z = 1.2816 * model.resid_std            # 80 % interval
+    sc = features.scale(fut).to_numpy()
     fut["lower"] = np.clip(fut["pred"] - z * sc, 0, None)
     fut["upper"] = fut["pred"] + z * sc
     rows = [(factory_id, None if r.line == data.SHARED else r.line, r.hour_ts.to_pydatetime(), float(r.pred),
@@ -180,6 +244,8 @@ def forecast(conn, factory_id: str, horizon: str = "day", min_days: int = 30) ->
                  set kwh_forecast = excluded.kwh_forecast, kwh_lower = excluded.kwh_lower,
                      kwh_upper = excluded.kwh_upper, model_id = excluded.model_id, created_at = now()""", rows)
     per_line = fut.groupby("line")["pred"].sum().round(2).to_dict()
+    metrics = row.get("metrics") or {}
     return {"model_id": row["id"], "model_scope": "factory" if row["factory_id"] else "global",
-            "algorithm": row["algorithm"], "test_wape": row["test_error"], "hours": hours,
-            "rows_written": len(rows), "kwh_by_line": per_line, "kwh_total": round(float(fut["pred"].sum()), 2)}
+            "algorithm": row["algorithm"], "served": model.serve, "test_wape": row["test_error"],
+            "test_mape_daily": metrics.get("mape_daily"), "hours": hours, "rows_written": len(rows),
+            "kwh_by_line": per_line, "kwh_total": round(float(fut["pred"].sum()), 2)}
