@@ -1,0 +1,222 @@
+# GreenThread backend
+
+Factory energy and emissions tracking for Bangladeshi garment factories, with
+signed carbon passports for buyer orders.
+
+| Part | Where | What it does |
+|---|---|---|
+| Database | `supabase/` | Postgres schema, row-level security, emissions engine, order allocation, passport publishing, cron jobs, storage buckets, seed data |
+| Edge Function | `supabase/functions/sign_passport` | Signs a reviewed draft passport with the Ed25519 private key |
+| Core service | `services/core` | FastAPI: CSV, MQTT/HTTP meter and bill ingestion, gap filling, forecasts, anomalies, recommendations |
+| Web API | `apps/web` | Next.js `/api/v1` routes, public passport page `/p/{slug}`, PDF and JSON reports, `/.well-known/greenthread-key` |
+| Shared code | `packages/schema`, `packages/passport` | Zod request schemas and generated DB types; canonical JSON + Ed25519 passport crypto |
+| Scripts | `scripts/` | 90-day demo data, independent passport verifier, key generator, type generator, SQL test runner |
+
+## How the pieces fit
+
+```
+gateway ──MQTT/HTTP──▶ core ──▶ readings ──rollup_hourly──▶ emissions_hourly ──▶ dashboard (/emissions)
+CSV / bill ──/api/v1──▶ core ─┘        bills ──approve──▶ spread by production ─┘
+                                                            │
+orders + allocations ──allocate_order (gt-alloc-1.0)──▶ draft passport
+draft ──publish──▶ sign_passport (Edge Function) ──▶ published passport ──▶ /p/{slug}, report.pdf, report.json
+```
+
+- **Access.** Every factory row carries `factory_id`; RLS policies use
+  `is_member(factory_id, roles)`. Auditor access ends at `valid_until`. Buyers
+  see only published passports of orders shared with their org (`buyer_access`),
+  and lose access the moment it is revoked.
+- **Keys.** The Next.js app only has the public anon key and runs every query as
+  the signed-in user. The Supabase service-role key lives only in the core
+  service and Edge Functions. The passport private key lives only in the
+  `sign_passport` function's secrets.
+- **Emissions.** Energy × versioned emission factor (Bangladesh grid
+  0.62 kg CO₂e/kWh), with the factor id stored on every hourly row. Late data or
+  a new factor rebuilds the affected days. Bills cover periods without meters and
+  are spread over days by production; their rows are marked *estimated*.
+- **Allocation (gt-alloc-1.0).** An order's share of a line = its machine-hours
+  ÷ the line's logged machine-hours. Shared loads (utilities, lighting, generator)
+  are split by output share. `allocation_check` confirms that orders plus
+  unallocated output add up to 100% of factory emissions.
+- **Passports.** The payload is canonicalised (RFC 8785), hashed (SHA-256) and the
+  hash is signed (Ed25519). Published passports cannot be edited; a new version
+  supersedes the old one, which still verifies and links to the latest.
+- **Audit.** Triggers write every insert, update and delete on business tables to
+  `audit_log` (append-only) with the acting user.
+
+## API (`apps/web`, under `/api/v1`)
+
+All bodies are validated with Zod (`packages/schema`). Errors are
+`{"error": {"code", "message"}}`. Lists take `limit` (≤ 200) and `cursor` and
+return `next_cursor`. Writes are limited to 60 per minute per user (HTTP 429 with
+`Retry-After`). Authenticate with `Authorization: Bearer <Supabase access token>`
+or the Supabase session cookies.
+
+| Method and path | Role | Notes |
+|---|---|---|
+| `POST /factories` | signed in | caller becomes `factory_admin` |
+| `POST /factories/{id}/members` | factory_admin | auditors need `valid_until` |
+| `GET, POST /factories/{id}/lines` | member / factory_admin | |
+| `GET, POST /factories/{id}/meters` | factory_admin | POST returns the gateway token once |
+| `POST /factories/{id}/uploads/csv` | energy_manager | multipart `file` + `mapping` JSON, forwarded to core |
+| `GET, POST /factories/{id}/bills` | energy_manager | POST stores the file and returns extracted fields |
+| `PATCH /bills/{id}` | energy_manager | correct and approve or reject |
+| `GET /factories/{id}/emissions?from&to&group=line,source,day` | factory roles | `group` also takes `hour`, `month` |
+| `GET /factories/{id}/recommendations?status=open` | factory roles | ranked by score |
+| `PATCH /recommendations/{id}` | energy_manager | `done`, or `rejected` with a reason |
+| `GET, POST /factories/{id}/orders` | merchandiser | |
+| `PUT /orders/{id}/allocations` | merchandiser | returns the new draft and the allocation check |
+| `POST /orders/{id}/passports/{version}/publish` | factory_admin | calls `sign_passport` with the user's JWT |
+| `POST /orders/{id}/share` | factory_admin | `{buyer_org_id, action: grant\|revoke}` |
+| `GET /orders/{id}/report.pdf`, `report.json` | factory roles, buyer with access | drafts are marked DRAFT and only factory roles can see them |
+| `GET /buyer/orders` | buyer | orders shared with the buyer's org |
+| `POST /buyer-orgs` | signed in | create a buyer org and join it |
+
+Public: `GET /p/{slug}` (page with Verified / Not verified),
+`GET /p/{slug}/payload.json`, `GET /.well-known/greenthread-key`.
+
+The core service (`services/core`, FastAPI) is internal and checks `X-Core-Key`:
+`/forecast`, `/anomalies`, `/recommendations`, `/fill-gaps`, `/extract-bill`,
+`/ingest/csv`, `/ingest/bill`, `/jobs/*`, `/health`. Gateways post readings to
+`/ingest/readings` with their own token.
+
+## Running it locally
+
+Requirements: Node 22.18+, Python 3.12+, Postgres 15+ (or the Supabase CLI with Docker).
+
+### With the Supabase CLI
+
+```bash
+supabase start
+```
+
+```bash
+supabase db reset
+```
+
+`db reset` applies the migrations and `supabase/seed.sql`, including demo users
+(`admin@`, `energy@`, `merch@`, `auditor@`, `buyer@demo.greenthread.test`, password
+`greenthread-demo`). Then fill in the env files:
+
+```bash
+cp services/core/.env.example services/core/.env
+```
+
+```bash
+cp apps/web/.env.example apps/web/.env.local
+```
+
+```bash
+cp supabase/functions/.env.example supabase/functions/.env
+```
+
+Create a signing key; the script prints the secrets and the SQL that publishes the
+public key:
+
+```bash
+node scripts/gen_signing_key.mjs gt-2026-12
+```
+
+Load 90 days of synthetic meter data (needs the core service's Python packages):
+
+```bash
+cd services/core && python -m venv .venv && .venv/bin/pip install -r requirements-dev.txt
+```
+
+```bash
+DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:54322/postgres services/core/.venv/bin/python scripts/seed_readings.py --days 90
+```
+
+Run the services:
+
+```bash
+cd services/core && .venv/bin/uvicorn app.main:app --port 8000
+```
+
+```bash
+supabase functions serve sign_passport --env-file supabase/functions/.env
+```
+
+```bash
+npm install && npm run dev
+```
+
+For pg_cron to reach the core service, set `app_settings.core_url` and
+`app_settings.core_api_key` in the database.
+
+### Plain Postgres (tests only)
+
+`supabase/tests/shim/supabase_shim.sql` stands in for Supabase's roles and
+`auth` schema, so the schema and its tests run on any Postgres 15+.
+
+## Tests
+
+```bash
+PGHOST=127.0.0.1 PGPORT=5432 PGUSER=postgres ./scripts/test_db.sh
+```
+
+```bash
+cd services/core && TEST_DATABASE_ADMIN_URL=postgresql://postgres@127.0.0.1:5432/postgres .venv/bin/python -m pytest -q tests
+```
+
+```bash
+services/core/.venv/bin/python -m pytest -q scripts/tests
+```
+
+```bash
+npm run typecheck && npm test && npm run build
+```
+
+After changing a migration, regenerate the shared types (CI fails if they are stale):
+
+```bash
+DATABASE_URL=postgresql://postgres@127.0.0.1:5432/your_db services/core/.venv/bin/python scripts/gen_types.py
+```
+
+GitHub Actions (`.github/workflows/ci.yml`) runs all of the above on every pull
+request. `migrations.yml` pushes migrations and deploys `sign_passport` after CI
+passes on `main`, once the `SUPABASE_ACCESS_TOKEN`, `SUPABASE_DB_PASSWORD` and
+`SUPABASE_PROJECT_REF` secrets are set.
+
+## Verifying a passport without trusting the website
+
+```bash
+curl -sO https://<site>/p/<slug>/payload.json
+```
+
+```bash
+python scripts/verify_passport.py payload.json --key-url https://<site>/.well-known/greenthread-key
+```
+
+## Status against the plan's "done when" list
+
+| Check | Status |
+|---|---|
+| SQL isolation tests | Pass: factory B sees nothing of A; an expired auditor sees nothing; buyers see only shared, published passports and nothing after revoke (`01_rls.sql`) |
+| 90 days of dashboard data | `seed_readings.py`: about 1.16 M minute readings, 91 days of hourly emissions, about 239 t CO₂e |
+| CSV and bill land with quality flags | Pass in core tests: raw, filled and estimated rows; bills below 0.9 confidence wait for review |
+| 5 ranked recommendations | The seeded data gives 7 ranked fixes, including the injected compressor leak, night load and Friday running |
+| Two orders sum with unallocated output | Pass: `03_allocation.sql` checks hand-calculated values; `allocation_check` returns ok on the seeded data |
+| One changed byte shows Not verified | Pass in `packages/passport`, `apps/web` and Python verifier tests |
+| Full demo path through the API | Each layer is tested on its own (see below) |
+| Dashboard query under 1 s | About 130 ms for 90 days grouped by line, source and day, under RLS |
+
+## Known limitations
+
+- **Not yet run end to end on a Supabase stack.** The SQL runs on plain Postgres
+  through the shim. The Edge Function has not been executed because Deno was
+  not available. The `/api/v1` routes are typechecked, built and unit tested,
+  but not exercised against a live PostgREST/GoTrue/Storage. Run the demo path
+  once on `supabase start` before relying on it.
+- **Placeholder reference data.** Benchmarks and material factors in `seed.sql`
+  are placeholders. Check them against the Climate TRACE and open LCA sources
+  before a public demo.
+- **Forecasting.** The LightGBM model is about as accurate as a seasonal-naive
+  baseline on the synthetic data (WAPE 0.080 vs 0.081). It needs real factory
+  data before it is worth more than the baseline.
+- **Optional extensions.** TimescaleDB, pg_cron, pg_net and Storage are used when
+  present and skipped otherwise. Supabase no longer offers TimescaleDB on
+  Postgres 17, where `readings` uses a BRIN index instead.
+- **Bill extraction.** Bill extraction uses Claude when Anthropic credentials are
+  configured. Without them a regex extractor runs, capped at 0.5 confidence, so
+  every bill goes to manual review.

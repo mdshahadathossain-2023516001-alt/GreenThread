@@ -99,8 +99,10 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("file")
     ap.add_argument("--public-key", help="base64url raw Ed25519 public key")
-    ap.add_argument("--key-url", default="https://greenthread.app/.well-known/greenthread-key")
+    ap.add_argument("--key-url", help="e.g. https://<site>/.well-known/greenthread-key")
     args = ap.parse_args()
+    if not args.public_key and not args.key_url:
+        ap.error("give --public-key or --key-url")
 
     doc = json.load(open(args.file, encoding="utf-8"))
     key = args.public_key

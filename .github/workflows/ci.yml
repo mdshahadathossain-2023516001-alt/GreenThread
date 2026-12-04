@@ -1,0 +1,98 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  database:
+    name: SQL tests (migrations, RLS, emissions, allocation, passports)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:15
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: "5432"
+      PGUSER: postgres
+      PGPASSWORD: postgres
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install psql client
+        run: sudo apt-get update && sudo apt-get install -y postgresql-client
+      - name: Run SQL tests
+        run: ./scripts/test_db.sh
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Generated types match the migrations
+        run: |
+          pip install "psycopg[binary]>=3.2"
+          createdb types_check
+          psql -q -v ON_ERROR_STOP=1 -d types_check -f supabase/tests/shim/supabase_shim.sql
+          for f in supabase/migrations/*.sql; do psql -q -v ON_ERROR_STOP=1 -d types_check -f "$f"; done
+          DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:5432/types_check python scripts/gen_types.py
+          git diff --exit-code packages/schema/src/database.types.ts || {
+            echo "::error::packages/schema/src/database.types.ts is stale; run scripts/gen_types.py"; exit 1; }
+
+  core:
+    name: Core service (ingestion + ML) and verifier
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:15
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: services/core/requirements*.txt
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install
+        run: pip install -r services/core/requirements-dev.txt
+      - name: Core tests
+        working-directory: services/core
+        env:
+          TEST_DATABASE_ADMIN_URL: postgresql://postgres:postgres@127.0.0.1:5432/postgres
+          BILL_LLM: "off"
+        run: python -m pytest -q tests
+      - name: Passport verifier tests (Node signs, Python verifies)
+        run: python -m pytest -q scripts/tests
+
+  web:
+    name: Web (typecheck, unit tests, build)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - name: Build
+        run: npm run build
+        env:
+          NEXT_TELEMETRY_DISABLED: "1"
