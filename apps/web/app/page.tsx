@@ -1,12 +1,14 @@
-export default function Home() {
+import Link from "next/link";
+import { getT } from "@/lib/i18n/server";
+
+export default async function Home() {
+  const { t } = await getT("common");
   return (
     <main className="wrap">
-      <p className="eyebrow">GreenThread</p>
-      <h1>Factory emissions and verifiable carbon passports</h1>
-      <p className="muted">
-        This deployment serves the GreenThread API under <code>/api/v1</code>, public passport pages under{" "}
-        <code>/p/&lt;slug&gt;</code> and the signing key at <a href="/.well-known/greenthread-key">/.well-known/greenthread-key</a>.
-      </p>
+      <p className="eyebrow">{t("app_name")}</p>
+      <h1>{t("home.title")}</h1>
+      <p className="muted">{t("home.body")}</p>
+      <p><Link href="/app">{t("home.open_app")}</Link></p>
     </main>
   );
 }

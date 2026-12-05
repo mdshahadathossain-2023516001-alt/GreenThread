@@ -41,7 +41,7 @@ export default function OrderDetail() {
         <StatTile label={t("per_piece")} value={f.num(d.totals.kg_co2e_per_piece, 3)} unit={t("common:units.kg_co2e")} />
         <StatTile label={t("total")} value={f.num(d.totals.kg_co2e_total)} unit={t("common:units.kg_co2e")} />
         <StatTile label={t("pieces")} value={f.num(d.order.pieces)} />
-        <StatTile label={t("data_quality")} value={f.num(d.data_quality?.score)} unit="/ 100" />
+        <StatTile label={t("data_quality")} value={f.num(d.data_quality?.score)} unit={`/ ${f.num(100)}`} />
       </div>
       <Card>
         <OrderFootprint rows={d.by_group_and_source} unit={fp.data!.units.kg_co2e} />

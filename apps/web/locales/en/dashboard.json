@@ -26,5 +26,14 @@
   "top_fixes": "Top recommendations",
   "ask_assistant": "Ask the assistant",
   "no_recommendations": "No open recommendations.",
-  "bdt_per_year": "BDT/year"
+  "bdt_per_year": "BDT/year",
+  "rec_titles": {
+    "compressed_air_leak": "Find and fix compressed-air leaks",
+    "idle_machines": "Switch off idle machines on holidays and after shifts",
+    "night_lighting": "Cut lighting and office load outside working hours",
+    "process_energy_spike": "Investigate energy per piece spikes",
+    "boiler_blowdown": "Recover heat from boiler blowdown and tune combustion",
+    "compressor_pressure": "Lower compressed-air pressure by 1 bar",
+    "power_factor": "Check power factor correction"
+  }
 }

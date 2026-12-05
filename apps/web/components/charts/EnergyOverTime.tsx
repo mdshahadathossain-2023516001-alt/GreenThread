@@ -18,28 +18,35 @@ export function EnergyOverTime({ rows }: { rows: EmissionRow[] }) {
   const { t } = useTranslation("dashboard");
   const f = useFormat();
   const [metric, setMetric] = useState<"kg_co2e" | "kwh">("kg_co2e");
-  const { data, lines, colors } = useMemo(() => {
+  // series are keyed by line id ("shared" for loads without a line) so colours
+  // follow the line, not its translated label
+  const { data, lines, colors, label } = useMemo(() => {
     const byDay = new Map<string, Record<string, number | string>>();
-    const names = new Set<string>();
+    const names = new Map<string, string>();
     for (const r of rows) {
       if (!r.bucket_start) continue;
       const v = metric === "kg_co2e" ? r.kg_co2e : r.unit === "kWh" ? r.energy : null;
       if (v == null) continue;
-      const name = r.line_id === null ? t("shared_loads") : r.line_name ?? t("shared_loads");
-      names.add(name);
+      const key = r.line_id ?? "shared";
+      names.set(key, r.line_id ? r.line_name ?? key : t("shared_loads"));
       const d = byDay.get(r.bucket_start) ?? { day: r.bucket_start };
-      d[name] = ((d[name] as number) ?? 0) + v;
+      d[key] = ((d[key] as number) ?? 0) + v;
       byDay.set(r.bucket_start, d);
     }
-    const lines = [...names].sort();
-    return { data: [...byDay.values()].sort((a, b) => String(a.day).localeCompare(String(b.day))), lines, colors: colorsFor(lines) };
+    const keys = [...names.keys()].sort((a, b) => (a === "shared" ? 1 : b === "shared" ? -1 : names.get(a)!.localeCompare(names.get(b)!)));
+    return {
+      data: [...byDay.values()].sort((a, b) => String(a.day).localeCompare(String(b.day))),
+      lines: keys,
+      colors: colorsFor([...names.keys()]),
+      label: (k: string) => names.get(k) ?? k,
+    };
   }, [rows, metric, t]);
   const unit = metric === "kg_co2e" ? t("common:units.kg_co2e") : t("common:units.kWh");
 
   return (
     <ChartFrame
       title={t("energy_over_time")}
-      legend={lines.map((l) => ({ key: l, label: l, color: colors[l] }))}
+      legend={lines.map((l) => ({ key: l, label: label(l), color: colors[l] }))}
       note={metric === "kwh" ? t("kwh_note") : undefined}
       table={
         <DataTable
@@ -48,7 +55,7 @@ export function EnergyOverTime({ rows }: { rows: EmissionRow[] }) {
           rowKey={(r) => String(r.day)}
           columns={[
             { key: "day", header: t("common:day"), render: (r) => f.date(String(r.day)) },
-            ...lines.map((l) => ({ key: l, header: `${l} (${unit})`, numeric: true, render: (r: Record<string, number | string>) => f.num(r[l] as number) })),
+            ...lines.map((l) => ({ key: l, header: `${label(l)} (${unit})`, numeric: true, render: (r: Record<string, number | string>) => f.num(r[l] as number) })),
           ]}
         />
       }
@@ -67,9 +74,9 @@ export function EnergyOverTime({ rows }: { rows: EmissionRow[] }) {
           <XAxis dataKey="day" tickFormatter={(v) => f.date(v)} tick={{ fill: AXIS, fontSize: 11 }} tickLine={false} axisLine={{ stroke: GRID }} minTickGap={24} />
           <YAxis tickFormatter={(v) => f.compact(v)} tick={{ fill: AXIS, fontSize: 11 }} tickLine={false} axisLine={false} width={48}
             label={{ value: unit, angle: -90, position: "insideLeft", fill: AXIS, fontSize: 11 }} />
-          <Tooltip formatter={(v, name) => [`${f.num(Number(v))} ${unit}`, String(name)]} labelFormatter={(v) => f.date(String(v), { weekday: "short", day: "numeric", month: "short" })} />
+          <Tooltip formatter={(v, name) => [`${f.num(Number(v))} ${unit}`, label(String(name))]} labelFormatter={(v) => f.date(String(v), { weekday: "short", day: "numeric", month: "short" })} />
           {lines.map((l) => (
-            <Line key={l} type="monotone" dataKey={l} stroke={colors[l]} strokeWidth={2} dot={false} activeDot={{ r: 4 }} isAnimationActive={false} />
+            <Line key={l} name={l} type="monotone" dataKey={l} stroke={colors[l]} strokeWidth={2} dot={false} activeDot={{ r: 4 }} isAnimationActive={false} />
           ))}
         </LineChart>
       </ResponsiveContainer>

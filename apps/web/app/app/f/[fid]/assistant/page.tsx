@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useFactory } from "@/components/app/FactoryContext";
 import { Badge, Button, Card } from "@/components/ui";
-import { api, useApi } from "@/lib/api-client";
+import { api, ClientApiError, useApi, useErrorText } from "@/lib/api-client";
 import { useFormat } from "@/lib/format";
 
 type Citation = {
@@ -66,6 +66,7 @@ export default function Assistant() {
   const [error, setError] = useState<string | null>(null);
   const [open, setOpen] = useState<Citation | null>(null);
   const endRef = useRef<HTMLDivElement>(null);
+  const errorText = useErrorText();
 
   useEffect(() => endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" }), [messages, status]);
 
@@ -100,7 +101,7 @@ export default function Assistant() {
       });
       if (!res.ok) {
         const body = await res.json().catch(() => null);
-        throw new Error(body?.error?.message ?? res.statusText);
+        throw new ClientApiError(res.status, body?.error?.code ?? "generic", body?.error?.message ?? res.statusText);
       }
       for await (const { event, data } of events(res)) {
         if (event === "thread") setThreadId(String(data.thread_id));
@@ -115,10 +116,10 @@ export default function Assistant() {
             citations: data.citations as Citation[], not_found: Boolean(data.not_found),
           } : x)));
           threads.reload();
-        } else if (event === "error") throw new Error(String(data.message));
+        } else if (event === "error") throw new ClientApiError(500, String(data.code ?? "assistant_failed"), String(data.message));
       }
     } catch (err) {
-      setError((err as Error).message);
+      setError(errorText(err));
       setMessages((m) => m.filter((x) => x.id !== pendingId));
     } finally {
       setBusy(false);

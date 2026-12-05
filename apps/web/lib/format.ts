@@ -19,5 +19,8 @@ export function useFormat(timeZone = "Asia/Dhaka") {
     v == null ? "–" : new Intl.DateTimeFormat(loc, { timeZone, hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date(v));
   const dateTime = (v: string | Date | null | undefined) =>
     date(v, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hour12: false });
-  return { num, compact, pct, date, time, dateTime, locale: loc };
+  /** A stored time of day ("05:00:00") shown as HH:MM, with Bangla digits in Bangla mode. */
+  const clock = (v: string | null | undefined) => (v == null ? "–" : digits(v.slice(0, 5)));
+  const digits = (s: string) => (loc.startsWith("bn") ? s.replace(/[0-9]/g, (d) => "০১২৩৪৫৬৭৮৯"[Number(d)]) : s);
+  return { num, compact, pct, date, time, dateTime, clock, digits, locale: loc };
 }

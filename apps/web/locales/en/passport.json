@@ -23,5 +23,7 @@
   "download_note": "Download the signed payload and the public key. The hash is SHA-256 of the payload in RFC 8785 canonical JSON; the signature is Ed25519 over that hash. scripts/verify_passport.py checks it without trusting this site.",
   "signed_payload": "signed payload",
   "public_key": "public key",
-  "language_toggle": "বাংলায় দেখুন"
+  "language_toggle": "বাংলায় দেখুন",
+  "reason_hash": "The payload does not match the published hash",
+  "reason_signature": "The signature is not valid for GreenThread's key"
 }

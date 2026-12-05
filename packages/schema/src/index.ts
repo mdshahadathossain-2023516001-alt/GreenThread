@@ -222,3 +222,8 @@ export const KbDocumentInput = z.object({
   source_url: z.url({ protocol: /^https$/ }).optional(),
   url: z.url({ protocol: /^https$/ }).optional(),
 });
+
+// ---------------------------------------------------------------------------
+// Add-on phase E: interface language
+// ---------------------------------------------------------------------------
+export const UpdateProfile = z.object({ preferred_language: z.enum(["en", "bn"]) });

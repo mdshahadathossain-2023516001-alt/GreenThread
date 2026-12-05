@@ -78,3 +78,38 @@ test("all locales have the same keys", () => {
     }
   }
 });
+
+// Values allowed to be identical or Latin-only in Bangla: language names are shown
+// in their own script, and the Bangla passport page's toggle offers English.
+const SAME_OK = new Set(["common:languages.en", "common:languages.bn", "common:units.null", "passport:language_toggle"]);
+
+test("Bangla text is translated, not copied from English", () => {
+  const bad: string[] = [];
+  for (const ns of namespaces) {
+    const en = flatten(load("en", ns));
+    const bn = flatten(load("bn", ns));
+    for (const [k, v] of Object.entries(bn)) {
+      const id = `${ns}:${k}`;
+      if (SAME_OK.has(id) || v === "") continue;
+      if (v === en[k.replace(/_(zero|two|few|many)$/, "_other")]) bad.push(`${id} is identical to English`);
+      else if (!/[ঀ-৿]/.test(v)) bad.push(`${id} has no Bangla text: ${v}`);
+    }
+  }
+  assert.deepEqual(bad, []);
+});
+
+test("screens have no hard-coded English text", () => {
+  const found: string[] = [];
+  const dirs = ["app/app", "app/login", "app/p", "components"].map((d) => join(ROOT, d));
+  for (const file of sourceFiles().filter((f) => dirs.some((d) => f.startsWith(d)) && f.endsWith(".tsx"))) {
+    readFileSync(file, "utf8").split("\n").forEach((line, i) => {
+      // JSX text directly inside an element, e.g. <p>Sign in</p>
+      for (const m of line.matchAll(/>\s*([A-Za-z][^<>{}=()]*[A-Za-z])\s*<\//g)) found.push(`${relative(ROOT, file)}:${i + 1} "${m[1]}"`);
+      // user-visible attributes
+      for (const m of line.matchAll(/\b(placeholder|aria-label|title|alt)="([^"]*[A-Za-z]{2,}[^"]*)"/g)) {
+        if (!/^https?:\/\/$/.test(m[2])) found.push(`${relative(ROOT, file)}:${i + 1} ${m[1]}="${m[2]}"`);
+      }
+    });
+  }
+  assert.deepEqual(found, []);
+});

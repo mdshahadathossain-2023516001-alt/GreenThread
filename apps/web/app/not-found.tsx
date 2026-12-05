@@ -1,8 +1,11 @@
-export default function NotFound() {
+import { getT } from "@/lib/i18n/server";
+
+export default async function NotFound() {
+  const { t } = await getT("common");
   return (
     <main className="wrap">
-      <h1>Not found</h1>
-      <p className="muted">There is no published passport at this address. Check the link or scan the QR code again.</p>
+      <h1>{t("not_found.title")}</h1>
+      <p className="muted">{t("not_found.body")}</p>
     </main>
   );
 }

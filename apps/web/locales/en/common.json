@@ -10,7 +10,10 @@
   "choose_factory": "Choose a factory",
   "no_factories": "You are not a member of any factory yet. Ask your factory admin to invite you.",
   "language": "Language",
-  "languages": { "en": "English", "bn": "বাংলা" },
+  "languages": {
+    "en": "English",
+    "bn": "বাংলা"
+  },
   "nav": {
     "label": "Factory sections",
     "dashboard": "Dashboard",
@@ -26,8 +29,15 @@
     "merchandiser": "Merchandiser",
     "auditor": "Auditor"
   },
-  "range": { "label": "Date range", "days_one": "{{count}} day", "days_other": "{{count}} days" },
-  "chart": { "show_table": "Show table", "show_chart": "Show chart" },
+  "range": {
+    "label": "Date range",
+    "days_one": "{{count}} day",
+    "days_other": "{{count}} days"
+  },
+  "chart": {
+    "show_table": "Show table",
+    "show_chart": "Show chart"
+  },
   "units": {
     "kWh": "kWh",
     "kW": "kW",
@@ -46,5 +56,35 @@
     "solar": "Solar",
     "lpg": "LPG",
     "steam": "Steam"
+  },
+  "home": {
+    "title": "Factory emissions and verifiable carbon passports",
+    "body": "Energy, emissions and signed carbon passports for garment factories in Bangladesh.",
+    "open_app": "Open GreenThread"
+  },
+  "not_found": {
+    "title": "Not found",
+    "body": "There is nothing at this address. Check the link, or scan the QR code again."
+  },
+  "errors": {
+    "generic": "Something went wrong. Please try again.",
+    "unauthorized": "Your session has ended. Please sign in again.",
+    "forbidden": "Your role does not allow this.",
+    "not_found": "Not found.",
+    "validation_failed": "Some fields are missing or not valid.",
+    "invalid_json": "The request could not be read.",
+    "rate_limited": "Too many changes in a minute. Please wait a moment.",
+    "conflict": "This already exists.",
+    "check_failed": "This change breaks a rule for this record.",
+    "rejected": "This change is not allowed.",
+    "already_decided": "This plan has already been decided.",
+    "already_approved": "Approved bills cannot be changed.",
+    "infeasible": "This plan keeps the current order because no feasible plan exists.",
+    "too_large": "The file is too large.",
+    "unsupported_type": "This file type is not supported.",
+    "core_unavailable": "The analysis service is not reachable right now.",
+    "not_configured": "This feature is not set up on the server yet.",
+    "assistant_failed": "The assistant could not answer. Please try again.",
+    "cannot_load": "The document could not be read."
   }
 }

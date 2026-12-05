@@ -7,7 +7,11 @@
   "no_plan": "No plan for this day",
   "no_plan_body": "Plans are built every night for tomorrow. You can also build one now.",
   "no_plan_viewer": "Plans appear here once an energy manager accepts them.",
-  "status": { "draft": "Waiting for a decision", "accepted": "Accepted", "rejected": "Rejected" },
+  "status": {
+    "draft": "Waiting for a decision",
+    "accepted": "Accepted",
+    "rejected": "Rejected"
+  },
   "infeasible": "No feasible plan: current order kept",
   "confirmed": "Confirmed by readings: peak {{kw}} kW",
   "not_confirmed": "Not confirmed: measured peak {{kw}} kW",
@@ -36,5 +40,7 @@
   "planned": "Planned",
   "moved": "Moved",
   "unchanged": "Unchanged",
-  "confirmed_total": "Confirmed savings so far: {{days}} days, {{bdt}} BDT."
+  "confirmed_total": "Confirmed savings so far: {{days}} days, {{bdt}} BDT.",
+  "infeasible_detail": "No plan meets every deadline, so the current order is kept. Check these jobs: {{jobs}}.",
+  "no_tariff_note": "No tariff entered: a flat rate was used. Add your tariff in Settings for cost-aware plans."
 }

@@ -3,6 +3,7 @@
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { LanguageSwitcher } from "@/components/app/LanguageSwitcher";
 import { Button } from "@/components/ui";
 import { browserClient } from "@/lib/supabase-browser";
 
@@ -22,6 +23,8 @@ function LoginForm() {
     const { error } = await browserClient().auth.signInWithPassword({ email, password });
     setBusy(false);
     if (error) return setError(t("failed"));
+    // bring back the language saved in the user's profile (sets the gt_lang cookie)
+    await fetch("/api/v1/profile", { credentials: "same-origin" }).catch(() => null);
     router.push(next && next.startsWith("/app") ? next : "/app");
     router.refresh();
   }
@@ -50,7 +53,8 @@ function LoginForm() {
 
 export default function LoginPage() {
   return (
-    <main className="flex min-h-dvh items-center justify-center bg-ink-50 px-4">
+    <main className="flex min-h-dvh flex-col items-center justify-center gap-4 bg-ink-50 px-4">
+      <LanguageSwitcher saveToProfile={false} />
       <Suspense>
         <LoginForm />
       </Suspense>

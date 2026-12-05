@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
 
 export type ApiErrorBody = { error: { code: string; message: string } };
 
@@ -47,4 +48,15 @@ export function useApi<T>(path: string | null) {
   }, [path, n]);
   const reload = useCallback(() => setN((x) => x + 1), []);
   return { ...state, reload };
+}
+
+/** Error text for the viewer: in English the server's specific message; in other
+ *  languages the translated message for the error code (server text is English). */
+export function useErrorText() {
+  const { t, i18n } = useTranslation("common");
+  return (e: unknown): string => {
+    const err = e instanceof ClientApiError ? e : null;
+    if (i18n.language === "en") return err?.message ?? (e as Error)?.message ?? t("errors.generic");
+    return t(`errors.${err?.code ?? "generic"}`, { defaultValue: t("errors.generic") });
+  };
 }

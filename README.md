@@ -7,10 +7,11 @@ signed carbon passports for buyer orders.
 |---|---|---|
 | Database | `supabase/` | Postgres schema, row-level security, emissions engine, order allocation, passport publishing, cron jobs, storage buckets, seed data |
 | Edge Function | `supabase/functions/sign_passport` | Signs a reviewed draft passport with the Ed25519 private key |
-| Core service | `services/core` | FastAPI: CSV, MQTT/HTTP meter and bill ingestion, gap filling, forecasts, anomalies, recommendations |
-| Web API | `apps/web` | Next.js `/api/v1` routes, public passport page `/p/{slug}`, PDF and JSON reports, `/.well-known/greenthread-key` |
+| Core service | `services/core` | FastAPI: CSV, MQTT/HTTP meter and bill ingestion, gap filling, XGBoost forecasts, anomalies (with an AI4I fault classifier), recommendations, the OR-Tools peak-load scheduler and the compliance assistant |
+| Web app | `apps/web` | Next.js `/api/v1` routes and screens (Tailwind, Recharts, Bangla and English), public passport page `/p/{slug}`, PDF and JSON reports, `/.well-known/greenthread-key` |
 | Shared code | `packages/schema`, `packages/passport` | Zod request schemas and generated DB types; canonical JSON + Ed25519 passport crypto |
-| Scripts | `scripts/` | 90-day demo data, independent passport verifier, key generator, type generator, SQL test runner |
+| Scripts | `scripts/` | 90-day demo data, model pre-training, knowledge-base loader, independent passport verifier, key generator, type generator, SQL test runner, secrets check |
+| Plans | `docs/` | The backend plan and the add-on plan this code implements |
 
 ## How the pieces fit
 
@@ -44,6 +45,59 @@ draft ──publish──▶ sign_passport (Edge Function) ──▶ published p
 - **Audit.** Triggers write every insert, update and delete on business tables to
   `audit_log` (append-only) with the acting user.
 
+## Add-on features
+
+**Forecasting (`app/ml/features.py`, `forecast.py`).** One Pandas feature pipeline
+(hourly index with missing hours flagged, Dhaka calendar with Friday rest day and
+the Bangladesh holidays in `holidays.csv`, planned pieces, lags of 1/24/168 h,
+rolling means) feeds the forecast, the anomaly model and the scheduler. XGBoost
+(500 trees, depth 6, learning rate 0.05, early stopping 50) is scored on the last
+14 days, never a random split. If it does not beat "same hour last week", the
+baseline is served instead. Models are JSON files in
+`models/{factory}/forecast/{version}.json`. `scripts/pretrain_models.py` pre-trains
+the global model on the UCI Steel data, with no factory data in it, so factories
+fine-tune from it once they have 30 days and are scored on days it never saw. The
+same script trains the fault classifier on UCI AI4I 2020. `/anomalies` accepts
+machine readings and adds the failure probability to anomaly evidence.
+
+**Peak-load scheduler (`app/optimize/scheduler.py`).** OR-Tools CP-SAT on a
+15-minute grid for one day, with a 20 s limit. The base load is the XGBoost
+forecast minus the flexible jobs at their usual times. Constraints: each job's
+window, no overlap per machine, precedence, and jobs that can be split into
+blocks. It minimises demand charge × peak plus energy cost at the tariff. An
+infeasible plan keeps the current order and names the job. Plans are built
+nightly after the ML run, and an energy manager accepts or rejects them.
+Savings count only once the next day's metered 15-minute peak confirms them.
+
+**Compliance assistant (`app/assistant/`).** Documents are split into
+1,000-character passages (150 overlap), embedded with `text-embedding-3-small`
+and stored in pgvector (`kb_chunks`, HNSW). Claude, through `langchain-anthropic`,
+answers from retrieved passages `[D#]` and from tools `[T#]`: `get_emissions`,
+`get_recommendations`, `get_order_footprint` and `get_schedule`. Tools and search run
+as the asking user, so RLS applies. Code enforces the grounding rules:
+- an answer must cite a source;
+- every number must appear in a source (one rewrite, then the answer is withheld);
+- without support the reply is "not found in your documents";
+- the reply comes in the question's language.
+
+Newer Claude models do not take a `temperature` setting, so these checks
+replace "temperature 0". `scripts/load_kb.py` indexes the shared starter
+documents (`scripts/kb_starter.json`).
+
+**Screens (`apps/web/app/app`).** Sign-in, factory picker, dashboard, orders,
+scheduler, assistant (streamed, with cited sources that open the passage),
+knowledge base and settings. Tailwind uses only the brand tokens in
+`tailwind.config.ts`. Recharts charts take their units from the API and each has
+a table view. The categorical palette was checked for colour-vision deficiency.
+
+**Bangla and English.** All screen text is in `apps/web/locales/{en,bn}/*.json`,
+one namespace per page. The header switch saves the choice to
+`profiles.preferred_language`, and it follows the user to other devices after
+sign-in. In Bangla mode, numbers and dates use `bn-BD`. The public passport page
+is English by default with a Bangla toggle. The buyer PDF stays English (see
+limitations). Tests check that every key exists in both languages, that the
+Bangla text is translated, and that screens have no hard-coded English.
+
 ## API (`apps/web`, under `/api/v1`)
 
 All bodies are validated with Zod (`packages/schema`). Errors are
@@ -71,13 +125,26 @@ or the Supabase session cookies.
 | `GET /orders/{id}/report.pdf`, `report.json` | factory roles, buyer with access | drafts are marked DRAFT and only factory roles can see them |
 | `GET /buyer/orders` | buyer | orders shared with the buyer's org |
 | `POST /buyer-orgs` | signed in | create a buyer org and join it |
+| `GET /factories` | signed in | your factories and your role in each |
+| `GET /factories/{id}/forecasts?from&to` | energy roles, auditor | hourly forecast (80% band) next to the metered actual |
+| `GET /orders/{id}/footprint` | factory roles, buyer with access | breakdown by line and source from the passport |
+| `GET, POST /factories/{id}/schedules?date=` | members / energy roles | the day's plan with before/after peak, cost, CO₂e; POST builds one now |
+| `PATCH /schedules/{id}` | energy_manager | accept, or reject with a reason |
+| `GET, POST /factories/{id}/tariffs` | members / energy roles | the active tariff from the factory's bill |
+| `GET, POST /factories/{id}/flexible-loads`, `PATCH, DELETE /flexible-loads/{id}` | members / energy roles | jobs the scheduler may move |
+| `POST /factories/{id}/assistant/ask` | factory roles | streamed answer with citations (server-sent events) |
+| `GET /factories/{id}/assistant/threads`, `GET, DELETE /assistant/threads/{id}` | author only | saved conversations |
+| `GET, POST /factories/{id}/kb/documents`, `DELETE /kb/documents/{id}` | members / factory_admin | knowledge base |
+| `GET, PUT /profile` | signed in | interface language (`en` or `bn`) |
 
 Public: `GET /p/{slug}` (page with Verified / Not verified),
 `GET /p/{slug}/payload.json`, `GET /.well-known/greenthread-key`.
 
 The core service (`services/core`, FastAPI) is internal and checks `X-Core-Key`:
 `/forecast`, `/anomalies`, `/recommendations`, `/fill-gaps`, `/extract-bill`,
-`/ingest/csv`, `/ingest/bill`, `/jobs/*`, `/health`. Gateways post readings to
+`/ingest/csv`, `/ingest/bill`, `/optimize/schedule`, `/jobs/*` and `/health`. The
+assistant endpoints `/assistant/ask` and `/assistant/documents` also need the
+user's Supabase access token, which the core service verifies. Gateways post readings to
 `/ingest/readings` with their own token.
 
 ## Running it locally
@@ -115,6 +182,17 @@ public key:
 
 ```bash
 node scripts/gen_signing_key.mjs gt-2026-12
+```
+
+Pre-train the global forecast and fault models (downloads the UCI datasets), and
+index the starter documents for the assistant (needs `OPENAI_API_KEY`):
+
+```bash
+DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:54322/postgres services/core/.venv/bin/python scripts/pretrain_models.py
+```
+
+```bash
+DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:54322/postgres services/core/.venv/bin/python scripts/load_kb.py
 ```
 
 Load 90 days of synthetic meter data (needs the core service's Python packages):
@@ -170,8 +248,16 @@ npm run typecheck && npm test && npm run build
 After changing a migration, regenerate the shared types (CI fails if they are stale):
 
 ```bash
-DATABASE_URL=postgresql://postgres@127.0.0.1:5432/your_db services/core/.venv/bin/python scripts/gen_types.py
+PGHOST=127.0.0.1 PGPORT=5432 PGUSER=postgres PYTHON=services/core/.venv/bin/python ./scripts/gen_types.sh
 ```
+
+After a build, check that no key is committed or shipped to the browser:
+
+```bash
+./scripts/check_secrets.sh
+```
+
+The SQL tests need Postgres with pgvector (CI uses the `pgvector/pgvector:pg15` image).
 
 GitHub Actions (`.github/workflows/ci.yml`) runs all of the above on every pull
 request. `migrations.yml` pushes migrations and deploys `sign_passport` after CI
@@ -201,6 +287,18 @@ python scripts/verify_passport.py payload.json --key-url https://<site>/.well-kn
 | Full demo path through the API | Each layer is tested on its own (see below) |
 | Dashboard query under 1 s | About 130 ms for 90 days grouped by line, source and day, under RLS |
 
+Add-on checklist:
+
+| Check | Status |
+|---|---|
+| pytest and SQL tests pass for every phase; base tests still pass | Pass: 10 SQL test files, 49 core tests, 3 verifier tests, 20 TypeScript tests |
+| XGBoost beats same-hour-last-week on the hold-out | Pass on the 90-day demo factory: hourly WAPE 0.079 vs 0.091, daily MAPE 4.2% vs 5.1% (target under 10%); `test_forecast.py` checks it on 45 days in under 60 s |
+| Scheduler lowers the seed factory's peak and never breaks a deadline | Pass: tomorrow's peak 245.7 → 225.0 kW and about 1,860 BDT/day cheaper; the 6-job fixture moves every job out of a 2-hour peak window; an impossible deadline returns `infeasible` and names the job |
+| Assistant cites a source for every claim and takes numbers only from tools | Enforced in code and tested with a scripted model; the "last week" emissions answer equals the `emissions_hourly` sum |
+| Factory A cannot read factory B's chunks, schedules or threads | Pass: `07_scheduler.sql`, `08_assistant.sql` and the assistant tests |
+| Every screen in Bangla and English | Pass: key parity, translated values and no hard-coded English are all tested; reviewed in screenshots |
+| No API key in the repo or the browser bundle | Pass: `scripts/check_secrets.sh`, also run in CI |
+
 ## Known limitations
 
 - **Not yet run end to end on a Supabase stack.** The SQL runs on plain Postgres
@@ -211,9 +309,31 @@ python scripts/verify_passport.py payload.json --key-url https://<site>/.well-kn
 - **Placeholder reference data.** Benchmarks and material factors in `seed.sql`
   are placeholders. Check them against the Climate TRACE and open LCA sources
   before a public demo.
-- **Forecasting.** The LightGBM model is about as accurate as a seasonal-naive
-  baseline on the synthetic data (WAPE 0.080 vs 0.081). It needs real factory
-  data before it is worth more than the baseline.
+- **Forecasting.** On the synthetic data XGBoost beats the baseline by a modest
+  margin (WAPE 0.079 vs 0.091). Real factory data will decide its true value; the
+  baseline is served automatically whenever it is better. The pre-training uses
+  UCI Steel only. The "NIST machine energy data" named in the plan has no URL
+  here; add it with `--energy-csv`.
+- **Holidays.** Lunar holiday dates in `holidays.csv` are approximate. Check them
+  against the government gazette each year.
+- **Fault classifier.** It needs machine condition readings (temperatures, rpm,
+  torque, tool wear) that factories do not send yet. Until they do, it adds
+  nothing to the anomaly evidence.
+- **Assistant not run against the live APIs.** No Anthropic or OpenAI keys were
+  available here. The agent, tools, citations, number checks and RLS were tested
+  with a scripted chat model and offline hashing embeddings
+  (`EMBEDDINGS_PROVIDER=hashing`, test and development use only). Try a few real
+  questions once the keys are set.
+- **Starter documents.** The textile DPP page and the ISO 14064-1 summary are the
+  closest public substitutes found; see `scripts/kb_starter.json`.
+- **Bangla.** The translations were written for this project and should be
+  reviewed by a native speaker before launch. The buyer PDF stays English,
+  because pdf-lib cannot shape Bangla script correctly. Recommendation titles and
+  API errors are translated by type and code. Factory-entered names, such as
+  lines and jobs, are shown as entered.
+- **Screens not run against a live Supabase.** They were typechecked, built and
+  rendered with real demo data at phone and desktop widths, but sign-in and the
+  data routes need a running Supabase.
 - **Optional extensions.** TimescaleDB, pg_cron, pg_net and Storage are used when
   present and skipped otherwise. Supabase no longer offers TimescaleDB on
   Postgres 17, where `readings` uses a BRIN index instead.

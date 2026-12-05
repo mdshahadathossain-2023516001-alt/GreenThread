@@ -1,10 +1,12 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { intlLocale, type Locale } from "@/lib/i18n/config";
+import { getT } from "@/lib/i18n/server";
 import { checkPassport, getPublicPassport } from "@/lib/public-passport";
 
 export const revalidate = 60;
 
-type Props = { params: Promise<{ slug: string }> };
+type Props = { params: Promise<{ slug: string }>; searchParams: Promise<{ lang?: string }> };
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { slug } = await params;
@@ -22,106 +24,118 @@ type Payload = {
   method_version?: string;
 };
 
-const n = (v: number | undefined, d = 0) =>
-  v == null ? "-" : v.toLocaleString("en-US", { maximumFractionDigits: d, minimumFractionDigits: d });
-const pct = (v: number | undefined) => (v == null ? "-" : `${(v * 100).toFixed(1)}%`);
 
 // GET /p/{public_slug}: public passport page. Anyone can open it from the QR
 // code; the hash and signature are checked on every render.
-export default async function PassportPage({ params }: Props) {
+// Public pages stay in English by default (buyers abroad); ?lang=bn shows Bangla.
+export default async function PassportPage({ params, searchParams }: Props) {
   const { slug } = await params;
+  const lang: Locale = (await searchParams).lang === "bn" ? "bn" : "en";
   const p = await getPublicPassport(slug);
   if (!p) notFound();
   const v = await checkPassport(p);
   const pl = p.payload as Payload;
+  const { t } = await getT("passport", lang);
+  const { t: tc } = await getT("common", lang);
+  const loc = intlLocale(lang);
+  const n = (x: number | undefined, d = 0) =>
+    x == null ? "-" : new Intl.NumberFormat(loc, { maximumFractionDigits: d, minimumFractionDigits: d }).format(x);
+  const pct = (x: number | undefined) => (x == null ? "-" : new Intl.NumberFormat(loc, { style: "percent", maximumFractionDigits: 1 }).format(x));
+  const day = (x: string | null | undefined) =>
+    x ? new Intl.DateTimeFormat(loc, { day: "numeric", month: "long", year: "numeric", timeZone: "Asia/Dhaka" }).format(new Date(x)) : "-";
 
   return (
-    <main className="wrap">
+    <main className="wrap" lang={lang}>
+      <p className="lang-toggle">
+        <a href={lang === "bn" ? `/p/${p.public_slug}` : `/p/${p.public_slug}?lang=bn`} lang={lang === "bn" ? "en" : "bn"}>
+          {t("language_toggle")}
+        </a>
+      </p>
       {p.status === "superseded" && (
         <div className="banner" role="status">
-          This version was superseded on {p.superseded_at?.slice(0, 10)}
-          {p.superseded_reason ? ` (${p.superseded_reason})` : ""}. It still verifies, but it is not current.{" "}
-          {p.latest_slug ? <a href={`/p/${p.latest_slug}`}>See the latest version</a> : null}
+          {t("superseded", { date: day(p.superseded_at), reason: p.superseded_reason ? ` (${p.superseded_reason})` : "" })}{" "}
+          {p.latest_slug ? <a href={`/p/${p.latest_slug}${lang === "bn" ? "?lang=bn" : ""}`}>{t("see_latest")}</a> : null}
         </div>
       )}
 
       <header className="head">
         <div>
-          <p className="eyebrow">GreenThread carbon passport · version {p.version}</p>
-          <h1>{pl.order?.product ?? "Order"}</h1>
+          <p className="eyebrow">{t("eyebrow", { version: n(p.version) })}</p>
+          <h1>{pl.order?.product ?? t("order")}</h1>
           <p className="muted">
             {pl.order?.po_number} · {pl.factory?.name}, {pl.factory?.city} {pl.factory?.country}
             {pl.factory?.mib_id ? ` · MIB ${pl.factory.mib_id}` : ""}
           </p>
         </div>
         <div className={v.verified ? "badge ok" : "badge bad"} aria-live="polite">
-          {v.verified ? "✓ Verified" : "✗ Not verified"}
+          {v.verified ? t("verified") : t("not_verified")}
         </div>
       </header>
 
-      {!v.verified && <p className="bad-text">{v.reason}. Do not rely on these figures.</p>}
+      {!v.verified && <p className="bad-text">{t("do_not_rely", { reason: v.hashMatches ? t("reason_signature") : t("reason_hash") })}</p>}
 
       <section className="stats">
         <div>
           <span className="big">{n(pl.emissions?.kg_co2e_per_piece, 3)}</span>
-          <span className="muted">kg CO₂e per piece</span>
+          <span className="muted">{t("per_piece")}</span>
         </div>
         <div>
           <span className="big">{n(pl.emissions?.kg_co2e_total)}</span>
-          <span className="muted">kg CO₂e for {n(pl.order?.pieces)} pieces</span>
+          <span className="muted">{t("for_pieces", { pieces: n(pl.order?.pieces) })}</span>
         </div>
         <div>
-          <span className="big">{n(pl.data_quality?.score)}/100</span>
-          <span className="muted">data quality</span>
+          <span className="big">{n(pl.data_quality?.score)}/{n(100)}</span>
+          <span className="muted">{t("data_quality")}</span>
         </div>
       </section>
 
       <section>
-        <h2>Energy by source</h2>
+        <h2>{t("energy_by_source")}</h2>
         <table>
           <thead>
-            <tr><th>Source</th><th className="num">Energy</th><th className="num">kg CO₂e</th></tr>
+            <tr><th>{t("source")}</th><th className="num">{t("energy")}</th><th className="num">{t("kg_co2e")}</th></tr>
           </thead>
           <tbody>
             {(pl.energy_by_source ?? []).map((s) => (
               <tr key={s.energy_source}>
-                <td>{s.energy_source.replace(/_/g, " ")}</td>
-                <td className="num">{n(s.energy)} {s.unit}</td>
+                <td>{tc(`sources.${s.energy_source}`)}</td>
+                <td className="num">{n(s.energy)} {tc(`units.${s.unit}`)}</td>
                 <td className="num">{n(s.kg_co2e)}</td>
               </tr>
             ))}
           </tbody>
         </table>
         <p className="muted small">
-          Production period {pl.period?.start?.slice(0, 10)} to {pl.period?.end?.slice(0, 10)}. Metered {pct(pl.data_quality?.metered_share)},
-          gap-filled {pct(pl.data_quality?.filled_share)}, estimated from bills {pct(pl.data_quality?.estimated_share)}. Method {pl.method_version}.
+          {t("period_note", {
+            start: day(pl.period?.start), end: day(pl.period?.end), metered: pct(pl.data_quality?.metered_share),
+            filled: pct(pl.data_quality?.filled_share), estimated: pct(pl.data_quality?.estimated_share), method: pl.method_version,
+          })}
         </p>
       </section>
 
       <section>
-        <h2>Emission factors</h2>
+        <h2>{t("emission_factors")}</h2>
         <ul className="small">
           {(pl.emission_factors ?? []).map((f) => (
             <li key={f.energy_source + f.country}>
-              {f.energy_source.replace(/_/g, " ")} ({f.country}): {f.kg_co2e_per_unit} kg CO₂e/{f.unit}. {f.source_name}
+              {tc(`sources.${f.energy_source}`)} ({f.country}): {n(f.kg_co2e_per_unit, 2)} {tc("units.kg_co2e")}/{tc(`units.${f.unit}`)}. {f.source_name}
             </li>
           ))}
         </ul>
       </section>
 
       <section className="verify">
-        <h2>Check it yourself</h2>
+        <h2>{t("check_yourself")}</h2>
         <dl className="small">
-          <dt>SHA-256 (published)</dt><dd className="mono">{p.sha256}</dd>
-          <dt>SHA-256 (recomputed now)</dt><dd className="mono">{v.computedSha256 || "-"}</dd>
-          <dt>Signature (Ed25519, key {p.key_id})</dt><dd className="mono">{p.signature}</dd>
-          <dt>Published</dt><dd>{p.published_at}</dd>
+          <dt>{t("sha_published")}</dt><dd className="mono">{p.sha256}</dd>
+          <dt>{t("sha_recomputed")}</dt><dd className="mono">{v.computedSha256 || "-"}</dd>
+          <dt>{t("signature", { key: p.key_id })}</dt><dd className="mono">{p.signature}</dd>
+          <dt>{t("published")}</dt><dd>{p.published_at}</dd>
         </dl>
         <p className="small">
-          Download the <a href={`/p/${p.public_slug}/payload.json`}>signed payload</a> and the{" "}
-          <a href="/.well-known/greenthread-key">public key</a>. The hash is SHA-256 of the payload in RFC 8785 canonical JSON;
-          the signature is Ed25519 over that hash. <code>scripts/verify_passport.py</code> checks it without trusting this site.
+          <a href={`/p/${p.public_slug}/payload.json`}>{t("signed_payload")}</a> · <a href="/.well-known/greenthread-key">{t("public_key")}</a>
         </p>
+        <p className="small">{t("download_note")}</p>
       </section>
     </main>
   );

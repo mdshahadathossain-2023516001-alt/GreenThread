@@ -6,7 +6,7 @@ import { ScheduleChart, type ScheduleProfile } from "@/components/charts/Schedul
 import { useFactory } from "@/components/app/FactoryContext";
 import { Loading, LoadError } from "@/components/app/Status";
 import { Badge, Button, Card, DataTable, EmptyState, StatTile } from "@/components/ui";
-import { send, useApi, type ClientApiError } from "@/lib/api-client";
+import { send, useApi, useErrorText } from "@/lib/api-client";
 import { useFormat } from "@/lib/format";
 
 type Job = { id: string; name: string; power_kw: number; start_at: string; end_at: string; usual_start_at: string | null; moved: boolean };
@@ -26,7 +26,7 @@ function tomorrow(tz: string) {
 }
 
 export default function Scheduler() {
-  const { t } = useTranslation("scheduler");
+  const { t, i18n } = useTranslation("scheduler");
   const f = useFormat();
   const factory = useFactory();
   const [day, setDay] = useState(() => tomorrow(factory.timezone));
@@ -34,6 +34,7 @@ export default function Scheduler() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const plan = res.data?.data[0];
+  const errorText = useErrorText();
 
   async function act(fn: () => Promise<unknown>) {
     setBusy(true);
@@ -42,7 +43,7 @@ export default function Scheduler() {
       await fn();
       res.reload();
     } catch (e) {
-      setError((e as ClientApiError).message);
+      setError(errorText(e));
     } finally {
       setBusy(false);
     }
@@ -57,6 +58,11 @@ export default function Scheduler() {
   const savedKw = plan ? plan.peak_kw_before - plan.peak_kw_after : 0;
   const savedBdt = plan ? plan.cost_bdt_before - plan.cost_bdt_after : 0;
   const jobs = useMemo(() => plan?.jobs ?? [], [plan]);
+  // the server's reason is English; other languages get it translated by case
+  const reasonText = !plan?.reason ? null : i18n.language === "en" ? plan.reason : [
+    plan.solver_status === "infeasible" ? t("infeasible_detail", { jobs: (plan.profile.infeasible_jobs ?? []).join(", ") || "–" }) : null,
+    /no tariff entered/.test(plan.reason) ? t("no_tariff_note") : null,
+  ].filter(Boolean).join(" ");
   const statusTone = plan?.status === "accepted" ? "good" : plan?.status === "rejected" ? "alert" : "warn";
 
   return (
@@ -95,7 +101,7 @@ export default function Scheduler() {
               </span>
             )}
           </div>
-          {plan.reason && <p className="rounded-lg bg-accent-50 p-3 text-sm text-accent-700">{plan.reason}</p>}
+          {reasonText && <p className="rounded-lg bg-accent-50 p-3 text-sm text-accent-700">{reasonText}</p>}
           {plan.decision_reason && <p className="text-sm text-ink-600">{t("decision_reason")}: {plan.decision_reason}</p>}
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
             <StatTile label={t("peak_before")} value={f.num(plan.peak_kw_before, 0)} unit={t("common:units.kW")} />

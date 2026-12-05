@@ -14,7 +14,7 @@ import { useApi } from "@/lib/api-client";
 import { useFormat } from "@/lib/format";
 
 type Emissions = { data: EmissionRow[]; totals: { kg_co2e: number }; units: { energy: Record<string, string> } };
-type Rec = { id: string; title: string; saving_bdt: number | null; saving_kg_co2e: number | null; confidence: number | null; rank: number | null };
+type Rec = { id: string; type: string; title: string; saving_bdt: number | null; saving_kg_co2e: number | null; confidence: number | null; rank: number | null };
 
 function dayStart(offsetDays: number) {
   const d = new Date();
@@ -69,7 +69,7 @@ export default function Dashboard() {
           <ol className="divide-y divide-ink-100">
             {recs.data.data.map((r, i) => (
               <li key={r.id} className="flex flex-wrap items-baseline justify-between gap-2 py-2">
-                <span className="text-sm text-ink-900"><span className="mr-2 text-ink-500">{f.num(i + 1)}.</span>{r.title}</span>
+                <span className="text-sm text-ink-900"><span className="mr-2 text-ink-500">{f.num(i + 1)}.</span>{t(`rec_titles.${r.type}`, { defaultValue: r.title })}</span>
                 <span className="flex items-center gap-2 text-sm text-ink-700">
                   {f.num(r.saving_bdt)} {t("bdt_per_year")}
                   <Badge tone="good">{f.num(r.saving_kg_co2e)} {t("common:units.kg_co2e")}</Badge>

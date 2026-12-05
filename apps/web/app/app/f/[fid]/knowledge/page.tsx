@@ -5,7 +5,7 @@ import { useTranslation } from "react-i18next";
 import { useFactory } from "@/components/app/FactoryContext";
 import { Loading, LoadError } from "@/components/app/Status";
 import { Badge, Button, Card, DataTable, EmptyState } from "@/components/ui";
-import { send, useApi, type ClientApiError } from "@/lib/api-client";
+import { send, useApi, useErrorText } from "@/lib/api-client";
 import { useFormat } from "@/lib/format";
 
 type Doc = {
@@ -22,6 +22,7 @@ export default function Knowledge() {
   const factory = useFactory();
   const docs = useApi<{ data: Doc[] }>(`/api/v1/factories/${factory.id}/kb/documents`);
   const [busy, setBusy] = useState(false);
+  const errorText = useErrorText();
   const [msg, setMsg] = useState<{ tone: "good" | "alert"; text: string } | null>(null);
 
   async function upload(e: React.FormEvent<HTMLFormElement>) {
@@ -37,7 +38,7 @@ export default function Knowledge() {
       (e.target as HTMLFormElement).reset();
       docs.reload();
     } catch (err) {
-      setMsg({ tone: "alert", text: (err as ClientApiError).message });
+      setMsg({ tone: "alert", text: errorText(err) });
     } finally {
       setBusy(false);
     }
@@ -49,7 +50,7 @@ export default function Knowledge() {
       await send(`/api/v1/kb/documents/${d.id}`, "DELETE");
       docs.reload();
     } catch (err) {
-      setMsg({ tone: "alert", text: (err as ClientApiError).message });
+      setMsg({ tone: "alert", text: errorText(err) });
     }
   }
 

@@ -5,7 +5,7 @@ import { useTranslation } from "react-i18next";
 import { useFactory } from "@/components/app/FactoryContext";
 import { Loading, LoadError } from "@/components/app/Status";
 import { Badge, Button, Card, DataTable, EmptyState } from "@/components/ui";
-import { send, useApi, type ClientApiError } from "@/lib/api-client";
+import { send, useApi, useErrorText } from "@/lib/api-client";
 import { useFormat } from "@/lib/format";
 
 type Tariff = {
@@ -27,6 +27,7 @@ export default function Settings() {
   const base = `/api/v1/factories/${factory.id}`;
   const tariffs = useApi<{ data: Tariff[] }>(`${base}/tariffs`);
   const loads = useApi<{ data: Load[] }>(`${base}/flexible-loads`);
+  const errorText = useErrorText();
   const [msg, setMsg] = useState<{ tone: "good" | "alert"; text: string } | null>(null);
   const editable = factory.canEnergy;
   const current = tariffs.data?.data.find((x) => x.active);
@@ -39,7 +40,7 @@ export default function Settings() {
       tariffs.reload();
       loads.reload();
     } catch (e) {
-      setMsg({ tone: "alert", text: (e as ClientApiError).message });
+      setMsg({ tone: "alert", text: errorText(e) });
     }
   }
 
@@ -119,8 +120,8 @@ export default function Settings() {
               { key: "name", header: t("load_name"), render: (r) => r.name },
               { key: "kw", header: t("power"), numeric: true, render: (r) => f.num(r.power_kw, 1) },
               { key: "min", header: t("duration"), numeric: true, render: (r) => f.num(r.duration_min) },
-              { key: "window", header: t("window"), render: (r) => `${hhmm(r.earliest_start)}–${hhmm(r.deadline)}` },
-              { key: "usual", header: t("usual_start"), render: (r) => hhmm(r.usual_start) },
+              { key: "window", header: t("window"), render: (r) => `${f.clock(r.earliest_start)}–${f.clock(r.deadline)}` },
+              { key: "usual", header: t("usual_start"), render: (r) => f.clock(r.usual_start) },
               { key: "machine", header: t("machine"), render: (r) => r.machine_id ?? "–" },
               { key: "flags", header: "", render: (r) => (
                 <span className="flex gap-1">
