@@ -1,0 +1,178 @@
+"use client";
+
+import { useState } from "react";
+import { useTranslation } from "react-i18next";
+import { useFactory } from "@/components/app/FactoryContext";
+import { Loading, LoadError } from "@/components/app/Status";
+import { Badge, Button, Card, DataTable, EmptyState } from "@/components/ui";
+import { send, useApi, type ClientApiError } from "@/lib/api-client";
+import { useFormat } from "@/lib/format";
+
+type Tariff = {
+  id: string; name: string; peak_start: string; peak_end: string; peak_bdt_per_kwh: number; offpeak_bdt_per_kwh: number;
+  demand_charge_bdt_per_kw: number; valid_from: string; active: boolean;
+};
+type Load = {
+  id: string; name: string; power_kw: number; duration_min: number; earliest_start: string; deadline: string; usual_start: string;
+  machine_id: string | null; can_split: boolean; active: boolean;
+};
+
+const input = "mt-1 block w-full rounded-lg border border-ink-300 px-3 py-2 text-base focus:border-brand-500 focus:outline-none disabled:bg-ink-50";
+const hhmm = (v: string) => v.slice(0, 5);
+
+export default function Settings() {
+  const { t } = useTranslation("settings");
+  const f = useFormat();
+  const factory = useFactory();
+  const base = `/api/v1/factories/${factory.id}`;
+  const tariffs = useApi<{ data: Tariff[] }>(`${base}/tariffs`);
+  const loads = useApi<{ data: Load[] }>(`${base}/flexible-loads`);
+  const [msg, setMsg] = useState<{ tone: "good" | "alert"; text: string } | null>(null);
+  const editable = factory.canEnergy;
+  const current = tariffs.data?.data.find((x) => x.active);
+
+  async function run(fn: () => Promise<unknown>, ok: string) {
+    setMsg(null);
+    try {
+      await fn();
+      setMsg({ tone: "good", text: ok });
+      tariffs.reload();
+      loads.reload();
+    } catch (e) {
+      setMsg({ tone: "alert", text: (e as ClientApiError).message });
+    }
+  }
+
+  function saveTariff(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const v = Object.fromEntries(new FormData(e.currentTarget)) as Record<string, string>;
+    run(() => send(`${base}/tariffs`, "POST", {
+      name: v.name, peak_start: v.peak_start, peak_end: v.peak_end, peak_bdt_per_kwh: Number(v.peak),
+      offpeak_bdt_per_kwh: Number(v.offpeak), demand_charge_bdt_per_kw: Number(v.demand),
+    }), t("tariff_saved"));
+  }
+
+  function addLoad(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const form = e.currentTarget;
+    const v = Object.fromEntries(new FormData(form)) as Record<string, string>;
+    run(async () => {
+      await send(`${base}/flexible-loads`, "POST", {
+        name: v.name, power_kw: Number(v.power_kw), duration_min: Number(v.duration_min), usual_start: v.usual_start,
+        earliest_start: v.earliest_start || "00:00", deadline: v.deadline || "24:00", machine_id: v.machine_id || null,
+        can_split: v.can_split === "on",
+      });
+      form.reset();
+    }, t("load_added"));
+  }
+
+  return (
+    <div className="space-y-4">
+      <div>
+        <h2 className="text-lg font-semibold">{t("title")}</h2>
+        {!editable && <p className="text-sm text-ink-600">{t("read_only")}</p>}
+      </div>
+      {msg && <p role="status" className={`rounded-lg p-3 text-sm ${msg.tone === "good" ? "bg-brand-50 text-brand-700" : "bg-alert-50 text-alert-700"}`}>{msg.text}</p>}
+
+      <Card title={t("tariff_title")}>
+        <p className="mb-3 text-sm text-ink-600">{t("tariff_help")}</p>
+        {tariffs.error && <LoadError error={tariffs.error} onRetry={tariffs.reload} />}
+        {tariffs.loading ? <Loading /> : (
+          <form key={current?.id ?? "new"} onSubmit={saveTariff} className="grid gap-3 sm:grid-cols-3">
+            <fieldset disabled={!editable} className="contents">
+              <label className="text-sm font-medium text-ink-800 sm:col-span-3">{t("tariff_name")}
+                <input name="name" required defaultValue={current?.name ?? ""} className={input} />
+              </label>
+              <label className="text-sm font-medium text-ink-800">{t("peak_start")}
+                <input name="peak_start" type="time" required defaultValue={hhmm(current?.peak_start ?? "17:00")} className={input} />
+              </label>
+              <label className="text-sm font-medium text-ink-800">{t("peak_end")}
+                <input name="peak_end" type="time" required defaultValue={hhmm(current?.peak_end ?? "23:00")} className={input} />
+              </label>
+              <span className="hidden sm:block" />
+              <label className="text-sm font-medium text-ink-800">{t("peak_rate")}
+                <input name="peak" type="number" step="0.01" min="0" required defaultValue={current?.peak_bdt_per_kwh} className={input} />
+              </label>
+              <label className="text-sm font-medium text-ink-800">{t("offpeak_rate")}
+                <input name="offpeak" type="number" step="0.01" min="0" required defaultValue={current?.offpeak_bdt_per_kwh} className={input} />
+              </label>
+              <label className="text-sm font-medium text-ink-800">{t("demand_charge")}
+                <input name="demand" type="number" step="0.01" min="0" required defaultValue={current?.demand_charge_bdt_per_kw ?? 0} className={input} />
+              </label>
+              {editable && <div className="sm:col-span-3"><Button type="submit">{t("save_tariff")}</Button></div>}
+            </fieldset>
+          </form>
+        )}
+        {current && <p className="mt-2 text-xs text-ink-500">{t("active_since", { date: f.date(current.valid_from, { day: "numeric", month: "long", year: "numeric" }) })}</p>}
+      </Card>
+
+      <Card title={t("loads_title")}>
+        <p className="mb-3 text-sm text-ink-600">{t("loads_help")}</p>
+        {loads.error && <LoadError error={loads.error} onRetry={loads.reload} />}
+        {loads.loading ? <Loading /> : (
+          <DataTable
+            caption={t("loads_title")}
+            rows={loads.data?.data ?? []}
+            rowKey={(r) => r.id}
+            empty={<EmptyState title={t("no_loads")} />}
+            columns={[
+              { key: "name", header: t("load_name"), render: (r) => r.name },
+              { key: "kw", header: t("power"), numeric: true, render: (r) => f.num(r.power_kw, 1) },
+              { key: "min", header: t("duration"), numeric: true, render: (r) => f.num(r.duration_min) },
+              { key: "window", header: t("window"), render: (r) => `${hhmm(r.earliest_start)}–${hhmm(r.deadline)}` },
+              { key: "usual", header: t("usual_start"), render: (r) => hhmm(r.usual_start) },
+              { key: "machine", header: t("machine"), render: (r) => r.machine_id ?? "–" },
+              { key: "flags", header: "", render: (r) => (
+                <span className="flex gap-1">
+                  {r.can_split && <Badge>{t("splittable")}</Badge>}
+                  <Badge tone={r.active ? "good" : "neutral"}>{r.active ? t("active") : t("paused")}</Badge>
+                </span>) },
+              { key: "x", header: "", render: (r) => editable ? (
+                <span className="flex gap-2 text-sm">
+                  <button type="button" className="text-brand-800 underline"
+                    onClick={() => run(() => send(`/api/v1/flexible-loads/${r.id}`, "PATCH", { active: !r.active }), t("load_updated"))}>
+                    {r.active ? t("pause") : t("resume")}
+                  </button>
+                  <button type="button" className="text-alert-600 underline"
+                    onClick={() => window.confirm(t("confirm_delete", { name: r.name })) && run(() => send(`/api/v1/flexible-loads/${r.id}`, "DELETE"), t("load_deleted"))}>
+                    {t("delete")}
+                  </button>
+                </span>) : null },
+            ]}
+          />
+        )}
+        {editable && (
+          <form onSubmit={addLoad} className="mt-4 grid gap-3 border-t border-ink-100 pt-4 sm:grid-cols-4">
+            <p className="text-sm font-semibold text-ink-800 sm:col-span-4">{t("add_load")}</p>
+            <label className="text-sm font-medium text-ink-800 sm:col-span-2">{t("load_name")}
+              <input name="name" required maxLength={100} className={input} />
+            </label>
+            <label className="text-sm font-medium text-ink-800">{t("power")}
+              <input name="power_kw" type="number" step="0.1" min="0.1" required className={input} />
+            </label>
+            <label className="text-sm font-medium text-ink-800">{t("duration")}
+              <input name="duration_min" type="number" step="15" min="15" max="1440" required defaultValue={60} className={input} />
+            </label>
+            <label className="text-sm font-medium text-ink-800">{t("usual_start")}
+              <input name="usual_start" type="time" step="900" required className={input} />
+            </label>
+            <label className="text-sm font-medium text-ink-800">{t("earliest_start")}
+              <input name="earliest_start" type="time" step="900" defaultValue="00:00" className={input} />
+            </label>
+            <label className="text-sm font-medium text-ink-800">{t("deadline")}
+              <input name="deadline" type="time" step="900" className={input} />
+              <span className="text-xs font-normal text-ink-500">{t("deadline_hint")}</span>
+            </label>
+            <label className="text-sm font-medium text-ink-800">{t("machine")}
+              <input name="machine_id" maxLength={100} className={input} />
+            </label>
+            <label className="flex items-center gap-2 text-sm text-ink-800 sm:col-span-3">
+              <input name="can_split" type="checkbox" className="h-4 w-4" /> {t("can_split")}
+            </label>
+            <div><Button type="submit">{t("add")}</Button></div>
+          </form>
+        )}
+      </Card>
+    </div>
+  );
+}

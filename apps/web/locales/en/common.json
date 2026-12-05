@@ -1,0 +1,50 @@
+{
+  "app_name": "GreenThread",
+  "sign_out": "Sign out",
+  "loading": "Loading…",
+  "load_failed": "Could not load",
+  "retry": "Try again",
+  "close": "Close",
+  "day": "Day",
+  "time": "Time",
+  "choose_factory": "Choose a factory",
+  "no_factories": "You are not a member of any factory yet. Ask your factory admin to invite you.",
+  "language": "Language",
+  "languages": { "en": "English", "bn": "বাংলা" },
+  "nav": {
+    "label": "Factory sections",
+    "dashboard": "Dashboard",
+    "orders": "Orders",
+    "scheduler": "Scheduler",
+    "assistant": "Assistant",
+    "knowledge": "Knowledge base",
+    "settings": "Settings"
+  },
+  "roles": {
+    "factory_admin": "Factory admin",
+    "energy_manager": "Energy manager",
+    "merchandiser": "Merchandiser",
+    "auditor": "Auditor"
+  },
+  "range": { "label": "Date range", "days_one": "{{count}} day", "days_other": "{{count}} days" },
+  "chart": { "show_table": "Show table", "show_chart": "Show chart" },
+  "units": {
+    "kWh": "kWh",
+    "kW": "kW",
+    "m3": "m³",
+    "L": "L",
+    "kg": "kg",
+    "kg_co2e": "kg CO₂e",
+    "t_co2e": "t CO₂e",
+    "BDT": "BDT",
+    "null": ""
+  },
+  "sources": {
+    "grid_electricity": "Grid electricity",
+    "natural_gas": "Natural gas",
+    "diesel": "Diesel",
+    "solar": "Solar",
+    "lpg": "LPG",
+    "steam": "Steam"
+  }
+}

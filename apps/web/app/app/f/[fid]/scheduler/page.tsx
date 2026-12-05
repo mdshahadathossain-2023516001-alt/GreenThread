@@ -1,0 +1,134 @@
+"use client";
+
+import { useMemo, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { ScheduleChart, type ScheduleProfile } from "@/components/charts/ScheduleChart";
+import { useFactory } from "@/components/app/FactoryContext";
+import { Loading, LoadError } from "@/components/app/Status";
+import { Badge, Button, Card, DataTable, EmptyState, StatTile } from "@/components/ui";
+import { send, useApi, type ClientApiError } from "@/lib/api-client";
+import { useFormat } from "@/lib/format";
+
+type Job = { id: string; name: string; power_kw: number; start_at: string; end_at: string; usual_start_at: string | null; moved: boolean };
+type Schedule = {
+  id: string; date: string; status: "draft" | "accepted" | "rejected"; solver_status: string; reason: string | null;
+  peak_kw_before: number; peak_kw_after: number; cost_bdt_before: number; cost_bdt_after: number;
+  kg_co2e_before: number; kg_co2e_after: number; profile: ScheduleProfile & { infeasible_jobs?: string[] };
+  decision_reason: string | null; savings_confirmed: boolean | null; actual_peak_kw: number | null; jobs: Job[];
+};
+type Resp = { data: Schedule[]; confirmed_savings: { days: number; cost_bdt: number; peak_kw_reduction_avg: number } };
+
+function tomorrow(tz: string) {
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: tz }).format(new Date());
+  const d = new Date(`${today}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + 1);
+  return d.toISOString().slice(0, 10);
+}
+
+export default function Scheduler() {
+  const { t } = useTranslation("scheduler");
+  const f = useFormat();
+  const factory = useFactory();
+  const [day, setDay] = useState(() => tomorrow(factory.timezone));
+  const res = useApi<Resp>(`/api/v1/factories/${factory.id}/schedules?date=${day}`);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const plan = res.data?.data[0];
+
+  async function act(fn: () => Promise<unknown>) {
+    setBusy(true);
+    setError(null);
+    try {
+      await fn();
+      res.reload();
+    } catch (e) {
+      setError((e as ClientApiError).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  const build = () => act(() => send(`/api/v1/factories/${factory.id}/schedules`, "POST", { date: day }));
+  const accept = () => act(() => send(`/api/v1/schedules/${plan!.id}`, "PATCH", { status: "accepted" }));
+  const reject = () => {
+    const reason = window.prompt(t("reject_reason"));
+    if (reason && reason.trim().length >= 3) act(() => send(`/api/v1/schedules/${plan!.id}`, "PATCH", { status: "rejected", reason }));
+  };
+
+  const savedKw = plan ? plan.peak_kw_before - plan.peak_kw_after : 0;
+  const savedBdt = plan ? plan.cost_bdt_before - plan.cost_bdt_after : 0;
+  const jobs = useMemo(() => plan?.jobs ?? [], [plan]);
+  const statusTone = plan?.status === "accepted" ? "good" : plan?.status === "rejected" ? "alert" : "warn";
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-end justify-between gap-2">
+        <div>
+          <h2 className="text-lg font-semibold">{t("title")}</h2>
+          <p className="text-sm text-ink-600">{t("subtitle")}</p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <label className="text-sm text-ink-700">
+            {t("day")}{" "}
+            <input type="date" value={day} onChange={(e) => e.target.value && setDay(e.target.value)}
+              className="rounded-lg border border-ink-300 px-2 py-1.5 text-sm" />
+          </label>
+          {factory.canEnergy && (!plan || plan.status === "draft") && (
+            <Button variant="secondary" onClick={build} disabled={busy}>{plan ? t("rebuild") : t("build")}</Button>
+          )}
+        </div>
+      </div>
+      {error && <p role="alert" className="rounded-lg bg-alert-50 p-3 text-sm text-alert-700">{error}</p>}
+      {res.error && <LoadError error={res.error} onRetry={res.reload} />}
+      {res.loading ? <Loading /> : !plan ? (
+        <EmptyState title={t("no_plan")} body={factory.canEnergy ? t("no_plan_body") : t("no_plan_viewer")} />
+      ) : (
+        <>
+          <div className="flex flex-wrap items-center gap-2">
+            <Badge tone={statusTone}>{t(`status.${plan.status}`)}</Badge>
+            {plan.solver_status === "infeasible" && <Badge tone="alert">{t("infeasible")}</Badge>}
+            {plan.savings_confirmed === true && <Badge tone="good">{t("confirmed", { kw: f.num(plan.actual_peak_kw, 0) })}</Badge>}
+            {plan.savings_confirmed === false && <Badge tone="warn">{t("not_confirmed", { kw: f.num(plan.actual_peak_kw, 0) })}</Badge>}
+            {plan.status === "draft" && factory.canEnergy && (
+              <span className="ml-auto flex gap-2">
+                <Button onClick={accept} disabled={busy || plan.solver_status === "infeasible"}>{t("accept")}</Button>
+                <Button variant="danger" onClick={reject} disabled={busy}>{t("reject")}</Button>
+              </span>
+            )}
+          </div>
+          {plan.reason && <p className="rounded-lg bg-accent-50 p-3 text-sm text-accent-700">{plan.reason}</p>}
+          {plan.decision_reason && <p className="text-sm text-ink-600">{t("decision_reason")}: {plan.decision_reason}</p>}
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+            <StatTile label={t("peak_before")} value={f.num(plan.peak_kw_before, 0)} unit={t("common:units.kW")} />
+            <StatTile label={t("peak_after")} value={f.num(plan.peak_kw_after, 0)} unit={t("common:units.kW")}
+              tone={savedKw > 0 ? "good" : "default"} hint={savedKw > 0 ? t("lower_by", { kw: f.num(savedKw, 1) }) : undefined} />
+            <StatTile label={t("cost_saving")} value={f.num(savedBdt, 0)} unit={t("common:units.BDT")} hint={t("per_day")} tone={savedBdt > 0 ? "good" : "default"} />
+            <StatTile label={t("co2e")} value={f.num(plan.kg_co2e_after, 0)} unit={t("common:units.kg_co2e")} hint={t("co2e_hint")} />
+          </div>
+          <div className="grid gap-4 lg:grid-cols-2">
+            <Card><ScheduleChart profile={plan.profile} which="before" /></Card>
+            <Card><ScheduleChart profile={plan.profile} which="after" /></Card>
+          </div>
+          <Card title={plan.status === "accepted" ? t("line_view") : t("jobs")}>
+            <DataTable
+              caption={t("jobs")}
+              rows={jobs}
+              rowKey={(r) => r.id}
+              columns={[
+                { key: "name", header: t("job"), render: (r) => r.name },
+                { key: "kw", header: t("common:units.kW"), numeric: true, render: (r) => f.num(r.power_kw, 0) },
+                { key: "usual", header: t("usual_start"), render: (r) => f.time(r.usual_start_at) },
+                { key: "start", header: t("planned"), render: (r) => `${f.time(r.start_at)}–${f.time(r.end_at)}` },
+                { key: "moved", header: "", render: (r) => (r.moved ? <Badge tone="warn">{t("moved")}</Badge> : <Badge>{t("unchanged")}</Badge>) },
+              ]}
+            />
+          </Card>
+        </>
+      )}
+      {res.data && res.data.confirmed_savings.days > 0 && (
+        <p className="text-sm text-ink-600">
+          {t("confirmed_total", { days: f.num(res.data.confirmed_savings.days), bdt: f.num(res.data.confirmed_savings.cost_bdt, 0) })}
+        </p>
+      )}
+    </div>
+  );
+}

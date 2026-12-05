@@ -23,7 +23,15 @@ export const GET = route<{ id: string }>({}, async ({ supabase, req, params }) =
     { kg_co2e: 0 },
   );
   return json(
-    { data, totals, group: q.group, from: q.from, to: q.to },
+    {
+      data,
+      totals,
+      group: q.group,
+      from: q.from,
+      to: q.to,
+      // charts label axes from here: energy is per source (kWh, m3, L), emissions in kg CO2e
+      units: { kg_co2e: "kg CO2e", energy: Object.fromEntries(data.filter((r) => r.energy_source).map((r) => [r.energy_source, r.unit])) },
+    },
     { headers: { "server-timing": `db;dur=${(performance.now() - started).toFixed(1)}`, "cache-control": "private, max-age=60" } },
   );
 });

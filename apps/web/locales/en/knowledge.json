@@ -1,0 +1,33 @@
+{
+  "title": "Knowledge base",
+  "subtitle": "Standards, regulations and buyer codes the assistant answers from.",
+  "upload_title": "Add a document",
+  "doc_title": "Title",
+  "doc_type": "Type",
+  "language": "Language",
+  "file": "File (PDF, text, Markdown or HTML)",
+  "or_url": "or a web address",
+  "upload": "Upload and index",
+  "indexing": "Indexing…",
+  "upload_hint": "Up to 20 MB. Your documents are visible only to your factory.",
+  "uploaded": "Indexed into {{chunks}} passages.",
+  "documents": "Documents",
+  "empty": "No documents yet",
+  "empty_admin": "Add your buyers' codes of conduct and reporting requirements.",
+  "empty_viewer": "A factory admin can add buyer codes and internal documents.",
+  "scope": "Visible to",
+  "shared": "All factories",
+  "factory_only": "This factory",
+  "status": "Status",
+  "statuses": { "ready": "Ready", "indexing": "Indexing", "failed": "Failed" },
+  "passages": "Passages",
+  "added": "Added",
+  "delete": "Delete",
+  "confirm_delete": "Delete \"{{title}}\" and its passages?",
+  "types": {
+    "buyer_code": "Buyer code",
+    "internal": "Internal",
+    "standard": "Standard",
+    "regulation": "Regulation"
+  }
+}

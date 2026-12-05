@@ -1,0 +1,30 @@
+{
+  "title": "Orders",
+  "empty": "No orders yet.",
+  "no_access": "Orders are visible to factory admins, merchandisers and auditors.",
+  "po_number": "PO number",
+  "product": "Product",
+  "pieces": "Pieces",
+  "period": "Production period",
+  "per_piece": "Per piece",
+  "total": "Order total",
+  "data_quality": "Data quality",
+  "version": "version {{v}}",
+  "status": {
+    "draft": "Draft",
+    "published": "Published",
+    "superseded": "Superseded"
+  },
+  "footprint_breakdown": "Footprint by line and energy source",
+  "line": "Line",
+  "source": "Source",
+  "energy": "Energy",
+  "all_sources": "All sources",
+  "summary_only": "This passport was made before the detailed breakdown existed, so only lines and shared loads are shown.",
+  "downloads": "Reports",
+  "report_pdf": "Buyer report (PDF)",
+  "report_json": "DPP export (JSON)",
+  "public_page": "Public passport page",
+  "shared_loads": "Shared loads",
+  "production_lines": "Production lines"
+}

@@ -1,0 +1,27 @@
+{
+  "conversations": "Conversations",
+  "new": "New",
+  "no_threads": "No saved conversations yet.",
+  "intro": "Ask about standards, buyer requirements or your factory's numbers.",
+  "example_1": "What does our buyer need for Scope 3 reporting?",
+  "example_2": "Why did kWh per piece rise last week?",
+  "example_3": "How much CO₂e did we emit last week?",
+  "grounding_note": "Every answer cites its sources. Numbers come only from your factory data or your documents; if nothing supports an answer, the assistant says so.",
+  "thinking": "Thinking…",
+  "searching": "Searching your documents…",
+  "checking": "Checking {{tool}}…",
+  "not_found_badge": "No supporting source",
+  "question": "Your question",
+  "placeholder": "Ask in English or Bangla…",
+  "send": "Send",
+  "source": "Source",
+  "page": "Page {{page}}",
+  "open_document": "Open the document",
+  "tool_source": "From your factory data ({{source}}), queried with:",
+  "tools": {
+    "get_emissions": "emissions",
+    "get_recommendations": "recommendations",
+    "get_order_footprint": "order footprint",
+    "get_schedule": "schedule"
+  }
+}

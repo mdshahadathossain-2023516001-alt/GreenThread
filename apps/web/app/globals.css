@@ -1,3 +1,7 @@
+@import "tailwindcss";
+@config "../tailwind.config.ts";
+
+/* Public passport page styles (plain CSS, below). App screens use Tailwind tokens only. */
 :root {
   --bg: #f7f8f6;
   --fg: #17201a;
