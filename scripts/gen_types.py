@@ -53,12 +53,13 @@ def main() -> int:
         enum_names = set(enums)
 
         cols: dict[str, list[tuple]] = {}
-        for table, col, dtype, udt, nullable, default, identity in c.execute(
-                """select c.table_name, c.column_name, c.data_type, c.udt_name, c.is_nullable = 'YES',
+        views: dict[str, list[tuple]] = {}
+        for table, kind, col, dtype, udt, nullable, default, identity in c.execute(
+                """select c.table_name, t.table_type, c.column_name, c.data_type, c.udt_name, c.is_nullable = 'YES',
                           c.column_default is not null, c.is_identity = 'YES'
                      from information_schema.columns c
                      join information_schema.tables t on t.table_name = c.table_name and t.table_schema = c.table_schema
-                    where c.table_schema = 'public' and t.table_type = 'BASE TABLE'
+                    where c.table_schema = 'public' and t.table_type in ('BASE TABLE', 'VIEW')
                     order by c.table_name, c.ordinal_position"""):
             if dtype == "USER-DEFINED":
                 ty = ts_type(udt, enum_names)
@@ -66,7 +67,7 @@ def main() -> int:
                 ty = ts_type(udt.lstrip("_"), enum_names) + "[]"
             else:
                 ty = ts_type(dtype, enum_names)
-            cols.setdefault(table, []).append((col, ty, nullable, default or identity))
+            (cols if kind == "BASE TABLE" else views).setdefault(table, []).append((col, ty, nullable, default or identity))
 
         funcs = c.execute(
             """select p.proname, pg_get_function_arguments(p.oid), p.proretset,
@@ -95,7 +96,16 @@ def main() -> int:
                 lines.append("        };")
             lines.append("        Relationships: [];")
             lines.append("      };")
-        lines += ["    };", "    Views: { [_ in never]: never };", "    Functions: {"]
+        lines += ["    };", "    Views: {"]
+        for view, cs in views.items():
+            lines.append(f"      {view}: {{")
+            lines.append("        Row: {")
+            for col, ty, _nullable, _d in cs:
+                lines.append(f"          {col}: {ty} | null;")   # view columns are always nullable in Postgres metadata
+            lines.append("        };")
+            lines.append("        Relationships: [];")
+            lines.append("      };")
+        lines += ["    };", "    Functions: {"]
         for name, _args, retset, rettype, ndefaults, argnames, modes, alltypes, intypes, returns_row in funcs:
             in_types = list(intypes or [])
             in_names = [n for i, n in enumerate(argnames) if not modes or modes[i] in ("i", "b")][:len(in_types)]
@@ -121,7 +131,7 @@ def main() -> int:
                   'export type Enums<T extends keyof Database["public"]["Enums"]> = Database["public"]["Enums"][T];', ""]
     OUT.parent.mkdir(parents=True, exist_ok=True)
     OUT.write_text("\n".join(lines))
-    print(f"wrote {OUT} ({len(cols)} tables, {len(funcs)} functions, {len(enums)} enums)")
+    print(f"wrote {OUT} ({len(cols)} tables, {len(views)} views, {len(funcs)} functions, {len(enums)} enums)")
     return 0
 
 

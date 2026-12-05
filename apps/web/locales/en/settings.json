@@ -36,5 +36,11 @@
   "add": "Add",
   "load_added": "Flexible load added.",
   "load_updated": "Flexible load updated.",
-  "load_deleted": "Flexible load deleted."
+  "load_deleted": "Flexible load deleted.",
+  "template": "BERC tariff template",
+  "no_template": "None: I will type our rates",
+  "no_templates_yet": "No BERC templates have been entered yet. Type the rates from your bill.",
+  "template_hint": "Leave a field empty to use the template's value. Source:",
+  "tariff_order": "BERC tariff order",
+  "override_hint": "Filled fields override the template for this factory only."
 }

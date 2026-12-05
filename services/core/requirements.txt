@@ -8,6 +8,7 @@ pandas==3.1.2
 scikit-learn>=1.5
 xgboost==3.4.1
 ortools==9.15.6755
+openpyxl==3.1.5
 # compliance assistant (Claude via LangChain, OpenAI embeddings, pgvector in Postgres)
 langchain-core==1.9.1
 langchain-anthropic==1.9.0

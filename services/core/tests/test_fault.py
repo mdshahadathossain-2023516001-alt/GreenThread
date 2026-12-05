@@ -25,6 +25,8 @@ def test_anomalies_use_fault_probability(client, headers, conn):
          "torque_nm": 70, "tool_wear_min": 210},
         {"meter_id": SEWING_1, "ts": ts, "type": "M", "air_temp_k": 300, "process_temp_k": 310, "rpm": 1500,
          "torque_nm": 40, "tool_wear_min": 10}]}
+    conn.execute("delete from public.ml_models where kind = 'fault'")     # other tests may have trained one
+    conn.commit()
     r = client.post("/anomalies", json=body, headers=headers)
     assert r.status_code == 200 and r.json()["fault_model"]["status"] == "not_trained"
 

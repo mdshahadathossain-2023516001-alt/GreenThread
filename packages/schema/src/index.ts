@@ -175,17 +175,33 @@ export const DecideSchedule = z
     path: ["reason"],
   });
 
+// A factory types its own rates, or picks a BERC template (template_id) and
+// overrides only the fields it sets; unset fields come from the template.
 export const TariffInput = z
   .object({
     name: z.string().trim().min(1).max(120),
-    peak_start: TimeOfDay.default("17:00"),
-    peak_end: TimeOfDay.default("23:00"),
-    peak_bdt_per_kwh: z.number().min(0).max(1000),
-    offpeak_bdt_per_kwh: z.number().min(0).max(1000),
-    demand_charge_bdt_per_kw: z.number().min(0).max(100000).default(0),
+    template_id: Id.nullish(),
+    peak_start: TimeOfDay.nullish(),
+    peak_end: TimeOfDay.nullish(),
+    peak_bdt_per_kwh: z.number().min(0).max(1000).nullish(),
+    offpeak_bdt_per_kwh: z.number().min(0).max(1000).nullish(),
+    demand_charge_bdt_per_kw: z.number().min(0).max(100000).nullish(),
     valid_from: z.iso.date().optional(),
   })
-  .refine((t) => t.peak_start !== t.peak_end, { message: "peak window is empty", path: ["peak_end"] });
+  .refine((t) => t.template_id || (t.peak_bdt_per_kwh != null && t.offpeak_bdt_per_kwh != null), {
+    message: "enter the peak and off-peak rates, or pick a tariff template", path: ["peak_bdt_per_kwh"],
+  })
+  .refine((t) => !t.peak_start || !t.peak_end || t.peak_start !== t.peak_end, { message: "peak window is empty", path: ["peak_end"] });
+
+export const ProductionMapping = z.object({
+  date_column: z.string().min(1),
+  line_column: z.string().min(1),
+  pieces_column: z.string().min(1),
+  machine_hours_column: z.string().min(1),
+  shift_column: z.string().optional(),
+  order_column: z.string().optional(),
+  date_format: z.string().max(64).optional(),
+});
 
 const flexibleLoadFields = {
   name: z.string().trim().min(1).max(100),

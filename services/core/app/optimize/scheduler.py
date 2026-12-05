@@ -264,10 +264,11 @@ def _time_text(t: time) -> str:
 
 
 def load_tariff(conn, factory_id: str, settings: dict) -> tuple[Tariff, str | None]:
+    # the factory's own rates where set, else its BERC template's (effective_tariffs)
     r = conn.execute(
-        """select id, name, peak_bdt_per_kwh, offpeak_bdt_per_kwh, demand_charge_bdt_per_kw,
+        """select id, coalesce(template_name, name) as name, peak_bdt_per_kwh, offpeak_bdt_per_kwh, demand_charge_bdt_per_kw,
                   (extract(epoch from peak_start) / 60)::int as ps, (extract(epoch from peak_end) / 60)::int as pe
-             from public.tariffs where factory_id = %s and active""", (factory_id,)).fetchone()
+             from public.effective_tariffs where factory_id = %s and active""", (factory_id,)).fetchone()
     if r:
         return Tariff(_t(r["ps"]) or time(0), _t(r["pe"]) or time(0), float(r["peak_bdt_per_kwh"]), float(r["offpeak_bdt_per_kwh"]),
                       float(r["demand_charge_bdt_per_kw"]), str(r["id"]), r["name"]), None

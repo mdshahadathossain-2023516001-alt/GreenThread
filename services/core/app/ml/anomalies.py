@@ -4,6 +4,7 @@ Rules
   night_load            off-hours draw well above the line's own idle baseline
   idle_compressor       the same on utility lines (compressed air leaks, compressors left loaded)
   idle_machines         production lines drawing load on the weekly holiday (Friday)
+  utility_excess        utility lines (compressors) above their same-hour load of the last two weeks, any time of day
   load_per_piece_spike  daily kWh per piece above 1.3x the line's 14-day median
 Models
   isolation_forest      unusual days on (kWh, kWh/piece, off-hours share) per line
@@ -21,7 +22,7 @@ import pandas as pd
 
 from . import data, features
 
-RULES = ["night_load", "idle_compressor", "idle_machines", "load_per_piece_spike", "isolation_forest", "machine_fault_risk"]
+RULES = ["night_load", "idle_compressor", "idle_machines", "utility_excess", "load_per_piece_spike", "isolation_forest", "machine_fault_risk"]
 
 
 def _off_hours(local: pd.DatetimeIndex, working: tuple[int, int]) -> np.ndarray:
@@ -73,6 +74,40 @@ def off_hours_events(hourly: pd.DataFrame, line_types: dict[str, str], tz: str, 
                              "idle_baseline_kwh": round(baseline, 3), "excess_kwh": round(excess, 2),
                              "local_start": seg_local[0].isoformat()},
             })
+    return events
+
+
+def utility_excess_events(hourly: pd.DataFrame, line_types: dict[str, str], tz: str, ratio: float = 1.3,
+                          min_hours: int = 3, min_excess_kwh: float = 2.0, weeks: int = 3) -> list[dict]:
+    """Utility lines (compressors, boilers) drawing well above their own load for the
+    same hour of the week over the previous two weeks, during working hours too:
+    catches daytime compressed-air leaks that the off-hours rules cannot see."""
+    events = []
+    for line, g in hourly.groupby("line"):
+        if line_types.get(line) != "utility":
+            continue
+        s = g.set_index("hour")["kwh"].sort_index().asfreq("1h")
+        # median of the same hour over the last `weeks` weeks: one holiday week does not drag it down
+        base = pd.concat([s.shift(168 * k) for k in range(1, weeks + 1)], axis=1).median(axis=1)
+        flag = (s > base * ratio) & ((s - base) > min_excess_kwh / min_hours)
+        run: list[pd.Timestamp] = []
+        for t, f in list(flag.items()) + [(None, False)]:
+            if f:
+                run.append(t)
+                continue
+            if len(run) >= min_hours:
+                seg, b = s[run], base[run]
+                excess = float((seg - b).clip(lower=0).sum())
+                if excess >= min_excess_kwh:
+                    events.append({
+                        "line": line, "kind": "utility_excess", "start_ts": run[0].to_pydatetime(),
+                        "end_ts": (run[-1] + pd.Timedelta(hours=1)).to_pydatetime(),
+                        "score": float((seg / b).mean()), "excess_kwh": excess,
+                        "evidence": {"hours": len(run), "avg_kwh": round(float(seg.mean()), 3),
+                                     "baseline_kwh": round(float(b.mean()), 3), "excess_kwh": round(excess, 2),
+                                     "local_start": run[0].tz_convert(tz).isoformat()},
+                    })
+            run = []
     return events
 
 
@@ -180,6 +215,8 @@ def detect(conn, factory_id: str, start: datetime | None = None, end: datetime |
 
     events = []
     events += [e for e in off_hours_events(hourly, line_types, f["timezone"], working) if e["kind"] not in disabled]
+    if "utility_excess" not in disabled:
+        events += utility_excess_events(hourly, line_types, f["timezone"])
     daily = daily_line_stats(hourly, prod, f["timezone"], working)
     if "load_per_piece_spike" not in disabled:
         events += per_piece_events(daily)
@@ -188,6 +225,13 @@ def detect(conn, factory_id: str, start: datetime | None = None, end: datetime |
     events = [e for e in events if e["end_ts"] > start]
 
     fault_info = None
+    if machine_readings is None:
+        # stored machine condition readings in the window (uploaded or simulated)
+        rows = conn.execute(
+            """select meter_id::text as meter_id, ts, type, air_temp_k, process_temp_k, rpm, torque_nm, tool_wear_min
+                 from public.machine_readings where factory_id = %s and ts >= %s and ts < %s order by ts limit 50000""",
+            (factory_id, start, end)).fetchall()
+        machine_readings = [dict(r) for r in rows] or None
     if machine_readings and "machine_fault_risk" not in disabled:
         risky, fault_info = fault_events(conn, factory_id, machine_readings)
         worst: dict[str, float] = {}

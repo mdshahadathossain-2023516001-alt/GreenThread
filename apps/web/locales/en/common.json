@@ -21,7 +21,8 @@
     "scheduler": "Scheduler",
     "assistant": "Assistant",
     "knowledge": "Knowledge base",
-    "settings": "Settings"
+    "settings": "Settings",
+    "uploads": "Upload data"
   },
   "roles": {
     "factory_admin": "Factory admin",

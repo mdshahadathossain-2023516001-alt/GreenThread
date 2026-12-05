@@ -23,7 +23,8 @@ from psycopg.rows import dict_row
 from . import storage
 from .config import get_settings
 from .db import close_pool, connection, get_conn
-from .ingestion import bills, gaps
+from .ingestion import bills, gaps, tables
+from .ingestion.production import ProductionMapping, ingest_production
 from .ingestion.csv_ingest import CsvMapping, ingest_csv, record_run
 from .ingestion.mqtt import MqttSubscriber, handle_messages
 from .ingestion.readings import rollup_touched
@@ -337,13 +338,43 @@ async def post_ingest_csv(factory_id: str = Form(...), mapping: str = Form(...),
     if len(data) > 50 * 1024 * 1024:
         raise err(413, "too_large", "CSV files are limited to 50 MB")
     try:
-        result = ingest_csv(conn, factory_id, data, m)
+        result = ingest_csv(conn, factory_id, data, m, filename=file.filename)
     except ValueError as e:
         raise err(422, "invalid_csv", str(e)) from e
     rolled = rollup_touched(conn, factory_id, result.hours_touched)
     run_id = record_run(conn, factory_id, "csv", result, None, user_id)
     return {"run_id": run_id, "accepted": result.accepted, "rejected": result.rejected, "duplicates": result.duplicates,
             "errors": result.errors[:50], "emission_rows": rolled, "quality": "raw"}
+
+
+@app.post("/ingest/preview", dependencies=internal)
+async def post_ingest_preview(file: UploadFile = File(...)):
+    """Columns and the first rows of a CSV or Excel file, for the column-mapping screen."""
+    data = await file.read()
+    if len(data) > 50 * 1024 * 1024:
+        raise err(413, "too_large", "files are limited to 50 MB")
+    try:
+        return tables.preview(data, file.filename)
+    except ValueError as e:
+        raise err(422, "invalid_file", str(e)) from e
+
+
+@app.post("/ingest/production", dependencies=internal)
+async def post_ingest_production(factory_id: str = Form(...), mapping: str = Form(...), file: UploadFile = File(...),
+                                 user_id: str | None = Form(default=None), conn=Depends(get_conn)):
+    """Production logs (date, line, shift, pieces, machine-hours, order) from CSV or Excel."""
+    try:
+        m = ProductionMapping.model_validate_json(mapping)
+    except ValidationError as e:
+        raise err(422, "invalid_mapping", e.errors()[0]["msg"]) from e
+    data = await file.read()
+    if len(data) > 50 * 1024 * 1024:
+        raise err(413, "too_large", "files are limited to 50 MB")
+    try:
+        r = ingest_production(conn, factory_id, data, m, filename=file.filename, user_id=user_id)
+    except ValueError as e:
+        raise err(422, "invalid_file", str(e)) from e
+    return {"accepted": r.accepted, "rejected": r.rejected, "errors": r.errors[:50]}
 
 
 @app.post("/ingest/readings")

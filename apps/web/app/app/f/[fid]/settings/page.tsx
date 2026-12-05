@@ -10,7 +10,13 @@ import { useFormat } from "@/lib/format";
 
 type Tariff = {
   id: string; name: string; peak_start: string; peak_end: string; peak_bdt_per_kwh: number; offpeak_bdt_per_kwh: number;
-  demand_charge_bdt_per_kw: number; valid_from: string; active: boolean;
+  demand_charge_bdt_per_kw: number; valid_from: string; active: boolean; template_id: string | null; template_name: string | null;
+  own_peak_start: string | null; own_peak_end: string | null; own_peak_bdt_per_kwh: number | null;
+  own_offpeak_bdt_per_kwh: number | null; own_demand_charge_bdt_per_kw: number | null;
+};
+type Template = {
+  id: string; name: string; customer_class: string; peak_start: string; peak_end: string; peak_rate: number; offpeak_rate: number;
+  demand_charge: number; effective_from: string; source_url: string;
 };
 type Load = {
   id: string; name: string; power_kw: number; duration_min: number; earliest_start: string; deadline: string; usual_start: string;
@@ -31,6 +37,10 @@ export default function Settings() {
   const [msg, setMsg] = useState<{ tone: "good" | "alert"; text: string } | null>(null);
   const editable = factory.canEnergy;
   const current = tariffs.data?.data.find((x) => x.active);
+  const templates = useApi<{ data: Template[] }>("/api/v1/tariff-templates");
+  const [templateId, setTemplateId] = useState<string | null>(null);
+  const chosenId = templateId ?? current?.template_id ?? "";
+  const template = templates.data?.data.find((x) => x.id === chosenId) ?? null;
 
   async function run(fn: () => Promise<unknown>, ok: string) {
     setMsg(null);
@@ -47,9 +57,12 @@ export default function Settings() {
   function saveTariff(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const v = Object.fromEntries(new FormData(e.currentTarget)) as Record<string, string>;
+    // with a template, an empty field means "use the template's value"
+    const numOrNull = (x: string) => (x === "" || x === undefined ? null : Number(x));
+    const timeOrNull = (x: string) => (x ? x : null);
     run(() => send(`${base}/tariffs`, "POST", {
-      name: v.name, peak_start: v.peak_start, peak_end: v.peak_end, peak_bdt_per_kwh: Number(v.peak),
-      offpeak_bdt_per_kwh: Number(v.offpeak), demand_charge_bdt_per_kw: Number(v.demand),
+      name: v.name, template_id: v.template_id || null, peak_start: timeOrNull(v.peak_start), peak_end: timeOrNull(v.peak_end),
+      peak_bdt_per_kwh: numOrNull(v.peak), offpeak_bdt_per_kwh: numOrNull(v.offpeak), demand_charge_bdt_per_kw: numOrNull(v.demand),
     }), t("tariff_saved"));
   }
 
@@ -79,27 +92,56 @@ export default function Settings() {
         <p className="mb-3 text-sm text-ink-600">{t("tariff_help")}</p>
         {tariffs.error && <LoadError error={tariffs.error} onRetry={tariffs.reload} />}
         {tariffs.loading ? <Loading /> : (
-          <form key={current?.id ?? "new"} onSubmit={saveTariff} className="grid gap-3 sm:grid-cols-3">
+          <form key={`${current?.id ?? "new"}-${chosenId}`} onSubmit={saveTariff} className="grid gap-3 sm:grid-cols-3">
             <fieldset disabled={!editable} className="contents">
+              <label className="text-sm font-medium text-ink-800 sm:col-span-3">{t("template")}
+                <select name="template_id" value={chosenId} onChange={(e) => setTemplateId(e.target.value)} className={input}>
+                  <option value="">{t("no_template")}</option>
+                  {(templates.data?.data ?? []).map((x) => (
+                    <option key={x.id} value={x.id}>{x.name} · {x.customer_class} · {f.date(x.effective_from, { month: "short", year: "numeric" })}</option>
+                  ))}
+                </select>
+                <span className="text-xs font-normal text-ink-500">
+                  {templates.data && !templates.data.data.length ? t("no_templates_yet") : template ? (
+                    <>{t("template_hint")} <a href={template.source_url} target="_blank" rel="noopener noreferrer" className="underline">{t("tariff_order")}</a></>
+                  ) : null}
+                </span>
+              </label>
               <label className="text-sm font-medium text-ink-800 sm:col-span-3">{t("tariff_name")}
-                <input name="name" required defaultValue={current?.name ?? ""} className={input} />
+                <input name="name" required defaultValue={current?.name ?? template?.name ?? ""} className={input} />
               </label>
-              <label className="text-sm font-medium text-ink-800">{t("peak_start")}
-                <input name="peak_start" type="time" required defaultValue={hhmm(current?.peak_start ?? "17:00")} className={input} />
-              </label>
-              <label className="text-sm font-medium text-ink-800">{t("peak_end")}
-                <input name="peak_end" type="time" required defaultValue={hhmm(current?.peak_end ?? "23:00")} className={input} />
-              </label>
-              <span className="hidden sm:block" />
-              <label className="text-sm font-medium text-ink-800">{t("peak_rate")}
-                <input name="peak" type="number" step="0.01" min="0" required defaultValue={current?.peak_bdt_per_kwh} className={input} />
-              </label>
-              <label className="text-sm font-medium text-ink-800">{t("offpeak_rate")}
-                <input name="offpeak" type="number" step="0.01" min="0" required defaultValue={current?.offpeak_bdt_per_kwh} className={input} />
-              </label>
-              <label className="text-sm font-medium text-ink-800">{t("demand_charge")}
-                <input name="demand" type="number" step="0.01" min="0" required defaultValue={current?.demand_charge_bdt_per_kw ?? 0} className={input} />
-              </label>
+              {(() => {
+                // with a template: own overrides only, the template value as the placeholder
+                const own = template && current?.template_id === template.id;
+                const val = (ownV: number | string | null | undefined, effV: number | string | undefined) =>
+                  template ? (own ? ownV ?? "" : "") : effV ?? "";
+                return (
+                  <>
+                    <label className="text-sm font-medium text-ink-800">{t("peak_start")}
+                      <input name="peak_start" type="time" required={!template} placeholder={template ? hhmm(template.peak_start) : undefined}
+                        defaultValue={hhmm(String(val(current?.own_peak_start, current?.peak_start ?? "17:00")))} className={input} />
+                    </label>
+                    <label className="text-sm font-medium text-ink-800">{t("peak_end")}
+                      <input name="peak_end" type="time" required={!template} placeholder={template ? hhmm(template.peak_end) : undefined}
+                        defaultValue={hhmm(String(val(current?.own_peak_end, current?.peak_end ?? "23:00")))} className={input} />
+                    </label>
+                    <span className="hidden sm:block" />
+                    <label className="text-sm font-medium text-ink-800">{t("peak_rate")}
+                      <input name="peak" type="number" step="0.01" min="0" required={!template} placeholder={template ? f.num(template.peak_rate, 2) : undefined}
+                        defaultValue={val(current?.own_peak_bdt_per_kwh, current?.peak_bdt_per_kwh)} className={input} />
+                    </label>
+                    <label className="text-sm font-medium text-ink-800">{t("offpeak_rate")}
+                      <input name="offpeak" type="number" step="0.01" min="0" required={!template} placeholder={template ? f.num(template.offpeak_rate, 2) : undefined}
+                        defaultValue={val(current?.own_offpeak_bdt_per_kwh, current?.offpeak_bdt_per_kwh)} className={input} />
+                    </label>
+                    <label className="text-sm font-medium text-ink-800">{t("demand_charge")}
+                      <input name="demand" type="number" step="0.01" min="0" placeholder={template ? f.num(template.demand_charge, 2) : undefined}
+                        defaultValue={val(current?.own_demand_charge_bdt_per_kw, current?.demand_charge_bdt_per_kw ?? 0)} className={input} />
+                    </label>
+                  </>
+                );
+              })()}
+              {template && <p className="text-xs text-ink-500 sm:col-span-3">{t("override_hint")}</p>}
               {editable && <div className="sm:col-span-3"><Button type="submit">{t("save_tariff")}</Button></div>}
             </fieldset>
           </form>

@@ -376,6 +376,8 @@ export type Database = {
           source_name: string;
           source_url: string | null;
           created_at: string;
+          verified: boolean;
+          notes: string | null;
         };
         Insert: {
           id?: string;
@@ -388,6 +390,8 @@ export type Database = {
           source_name: string;
           source_url?: string | null;
           created_at?: string;
+          verified?: boolean;
+          notes?: string | null;
         };
         Update: {
           id?: string;
@@ -400,6 +404,8 @@ export type Database = {
           source_name?: string;
           source_url?: string | null;
           created_at?: string;
+          verified?: boolean;
+          notes?: string | null;
         };
         Relationships: [];
       };
@@ -419,6 +425,7 @@ export type Database = {
           factor_id: string | null;
           computed_at: string;
           bill_id: string | null;
+          energy_simulated: number;
         };
         Insert: {
           factory_id: string;
@@ -435,6 +442,7 @@ export type Database = {
           factor_id?: string | null;
           computed_at?: string;
           bill_id?: string | null;
+          energy_simulated?: number;
         };
         Update: {
           factory_id?: string;
@@ -451,6 +459,7 @@ export type Database = {
           factor_id?: string | null;
           computed_at?: string;
           bill_id?: string | null;
+          energy_simulated?: number;
         };
         Relationships: [];
       };
@@ -637,6 +646,48 @@ export type Database = {
         };
         Relationships: [];
       };
+      fuel_properties: {
+        Row: {
+          id: string;
+          fuel: Database["public"]["Enums"]["energy_source"];
+          property: string;
+          value: number | null;
+          unit: string;
+          source_name: string;
+          source_url: string | null;
+          verified: boolean;
+          todo: string | null;
+          valid_from: string;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          fuel: Database["public"]["Enums"]["energy_source"];
+          property: string;
+          value?: number | null;
+          unit: string;
+          source_name: string;
+          source_url?: string | null;
+          verified?: boolean;
+          todo?: string | null;
+          valid_from?: string;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          fuel?: Database["public"]["Enums"]["energy_source"];
+          property?: string;
+          value?: number | null;
+          unit?: string;
+          source_name?: string;
+          source_url?: string | null;
+          verified?: boolean;
+          todo?: string | null;
+          valid_from?: string;
+          created_at?: string;
+        };
+        Relationships: [];
+      };
       gateway_tokens: {
         Row: {
           id: string;
@@ -799,6 +850,45 @@ export type Database = {
           name?: string;
           type?: Database["public"]["Enums"]["line_type"];
           created_at?: string;
+        };
+        Relationships: [];
+      };
+      machine_readings: {
+        Row: {
+          meter_id: string;
+          factory_id: string;
+          ts: string;
+          type: string;
+          air_temp_k: number;
+          process_temp_k: number;
+          rpm: number;
+          torque_nm: number;
+          tool_wear_min: number;
+          quality: Database["public"]["Enums"]["reading_quality"];
+        };
+        Insert: {
+          meter_id: string;
+          factory_id: string;
+          ts: string;
+          type?: string;
+          air_temp_k: number;
+          process_temp_k: number;
+          rpm: number;
+          torque_nm: number;
+          tool_wear_min: number;
+          quality?: Database["public"]["Enums"]["reading_quality"];
+        };
+        Update: {
+          meter_id?: string;
+          factory_id?: string;
+          ts?: string;
+          type?: string;
+          air_temp_k?: number;
+          process_temp_k?: number;
+          rpm?: number;
+          torque_nm?: number;
+          tool_wear_min?: number;
+          quality?: Database["public"]["Enums"]["reading_quality"];
         };
         Relationships: [];
       };
@@ -1059,6 +1149,7 @@ export type Database = {
           machine_hours: number;
           created_by: string | null;
           created_at: string;
+          order_id: string | null;
         };
         Insert: {
           id?: string;
@@ -1070,6 +1161,7 @@ export type Database = {
           machine_hours?: number;
           created_by?: string | null;
           created_at?: string;
+          order_id?: string | null;
         };
         Update: {
           id?: string;
@@ -1081,6 +1173,7 @@ export type Database = {
           machine_hours?: number;
           created_by?: string | null;
           created_at?: string;
+          order_id?: string | null;
         };
         Relationships: [];
       };
@@ -1363,50 +1456,161 @@ export type Database = {
         };
         Relationships: [];
       };
-      tariffs: {
+      simulated_events: {
         Row: {
           id: string;
           factory_id: string;
-          name: string;
-          peak_start: string;
-          peak_end: string;
-          peak_bdt_per_kwh: number;
-          offpeak_bdt_per_kwh: number;
-          demand_charge_bdt_per_kw: number;
-          valid_from: string;
-          active: boolean;
+          line_id: string | null;
+          meter_id: string | null;
+          kind: string;
+          source: string;
+          start_ts: string;
+          end_ts: string;
+          details: Json;
           created_at: string;
         };
         Insert: {
           id?: string;
           factory_id: string;
-          name: string;
-          peak_start?: string;
-          peak_end?: string;
-          peak_bdt_per_kwh: number;
-          offpeak_bdt_per_kwh: number;
-          demand_charge_bdt_per_kw?: number;
-          valid_from?: string;
-          active?: boolean;
+          line_id?: string | null;
+          meter_id?: string | null;
+          kind: string;
+          source: string;
+          start_ts: string;
+          end_ts: string;
+          details?: Json;
           created_at?: string;
         };
         Update: {
           id?: string;
           factory_id?: string;
-          name?: string;
-          peak_start?: string;
-          peak_end?: string;
-          peak_bdt_per_kwh?: number;
-          offpeak_bdt_per_kwh?: number;
-          demand_charge_bdt_per_kw?: number;
-          valid_from?: string;
-          active?: boolean;
+          line_id?: string | null;
+          meter_id?: string | null;
+          kind?: string;
+          source?: string;
+          start_ts?: string;
+          end_ts?: string;
+          details?: Json;
           created_at?: string;
         };
         Relationships: [];
       };
+      tariff_templates: {
+        Row: {
+          id: string;
+          name: string;
+          customer_class: string;
+          peak_start: string;
+          peak_end: string;
+          peak_rate: number;
+          offpeak_rate: number;
+          demand_charge: number;
+          effective_from: string;
+          source_url: string;
+          entered_by: string | null;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          name: string;
+          customer_class: string;
+          peak_start: string;
+          peak_end: string;
+          peak_rate: number;
+          offpeak_rate: number;
+          demand_charge?: number;
+          effective_from: string;
+          source_url: string;
+          entered_by?: string | null;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          name?: string;
+          customer_class?: string;
+          peak_start?: string;
+          peak_end?: string;
+          peak_rate?: number;
+          offpeak_rate?: number;
+          demand_charge?: number;
+          effective_from?: string;
+          source_url?: string;
+          entered_by?: string | null;
+          created_at?: string;
+        };
+        Relationships: [];
+      };
+      tariffs: {
+        Row: {
+          id: string;
+          factory_id: string;
+          name: string;
+          peak_start: string | null;
+          peak_end: string | null;
+          peak_bdt_per_kwh: number | null;
+          offpeak_bdt_per_kwh: number | null;
+          demand_charge_bdt_per_kw: number | null;
+          valid_from: string;
+          active: boolean;
+          created_at: string;
+          template_id: string | null;
+        };
+        Insert: {
+          id?: string;
+          factory_id: string;
+          name: string;
+          peak_start?: string | null;
+          peak_end?: string | null;
+          peak_bdt_per_kwh?: number | null;
+          offpeak_bdt_per_kwh?: number | null;
+          demand_charge_bdt_per_kw?: number | null;
+          valid_from?: string;
+          active?: boolean;
+          created_at?: string;
+          template_id?: string | null;
+        };
+        Update: {
+          id?: string;
+          factory_id?: string;
+          name?: string;
+          peak_start?: string | null;
+          peak_end?: string | null;
+          peak_bdt_per_kwh?: number | null;
+          offpeak_bdt_per_kwh?: number | null;
+          demand_charge_bdt_per_kw?: number | null;
+          valid_from?: string;
+          active?: boolean;
+          created_at?: string;
+          template_id?: string | null;
+        };
+        Relationships: [];
+      };
     };
-    Views: { [_ in never]: never };
+    Views: {
+      effective_tariffs: {
+        Row: {
+          id: string | null;
+          factory_id: string | null;
+          name: string | null;
+          active: boolean | null;
+          template_id: string | null;
+          template_name: string | null;
+          template_source_url: string | null;
+          peak_start: string | null;
+          peak_end: string | null;
+          peak_bdt_per_kwh: number | null;
+          offpeak_bdt_per_kwh: number | null;
+          demand_charge_bdt_per_kw: number | null;
+          valid_from: string | null;
+          own_peak_start: string | null;
+          own_peak_end: string | null;
+          own_peak_bdt_per_kwh: number | null;
+          own_offpeak_bdt_per_kwh: number | null;
+          own_demand_charge_bdt_per_kw: number | null;
+        };
+        Relationships: [];
+      };
+    };
     Functions: {
       allocate_order: { Args: { p_order: string }; Returns: Database["public"]["Tables"]["passports"]["Row"] };
       allocation_check: { Args: { p_factory: string; p_from: string; p_to: string }; Returns: { bucket: string | null; line_id: string | null; factory_kg: number | null; allocated_kg: number | null; unallocated_kg: number | null; allocated_pct: number | null; ok: boolean | null }[] };
@@ -1417,7 +1621,8 @@ export type Database = {
       create_factory: { Args: { p_name: string; p_country?: string | null; p_city?: string | null; p_mib_id?: string | null; p_timezone?: string | null }; Returns: Database["public"]["Tables"]["factories"]["Row"] };
       current_actor: { Args: Record<PropertyKey, never>; Returns: string };
       current_buyer_org: { Args: Record<PropertyKey, never>; Returns: string };
-      emissions_summary: { Args: { p_factory: string; p_from: string; p_to: string; p_group?: string[] | null }; Returns: { bucket_start: string | null; line_id: string | null; line_name: string | null; energy_source: Database["public"]["Enums"]["energy_source"] | null; unit: string | null; energy: number | null; kg_co2e: number | null; metered_share: number | null; filled_share: number | null; estimated_share: number | null }[] };
+      derive_fuel_factor: { Args: { p_country: string; p_fuel: Database["public"]["Enums"]["energy_source"]; p_unit: string; p_valid_from?: string | null }; Returns: Database["public"]["Tables"]["emission_factors"]["Row"] };
+      emissions_summary: { Args: { p_factory: string; p_from: string; p_to: string; p_group?: string[] | null }; Returns: { bucket_start: string | null; line_id: string | null; line_name: string | null; energy_source: Database["public"]["Enums"]["energy_source"] | null; unit: string | null; energy: number | null; kg_co2e: number | null; metered_share: number | null; filled_share: number | null; estimated_share: number | null; simulated_share: number | null; bill_share: number | null }[] };
       factor_for: { Args: { p_country: string; p_source: Database["public"]["Enums"]["energy_source"]; p_unit: string; p_day: string }; Returns: Database["public"]["Tables"]["emission_factors"]["Row"] };
       get_public_passport: { Args: { p_slug: string }; Returns: Json };
       hit_rate_limit: { Args: { p_bucket: string; p_limit?: number | null; p_window_seconds?: number | null }; Returns: boolean };
@@ -1438,9 +1643,9 @@ export type Database = {
       bill_status: "pending_review" | "approved" | "rejected";
       energy_source: "grid_electricity" | "diesel" | "natural_gas" | "lpg" | "solar" | "steam";
       line_type: "cutting" | "sewing" | "washing" | "finishing" | "utility";
-      member_role: "factory_admin" | "energy_manager" | "merchandiser" | "auditor";
-      passport_status: "draft" | "published" | "superseded";
-      reading_quality: "raw" | "filled" | "estimated";
+      member_role: "factory_admin" | "energy_manager" | "merchandiser" | "auditor" | "compliance_officer";
+      passport_status: "draft" | "in_review" | "approved" | "published" | "superseded" | "rejected";
+      reading_quality: "raw" | "filled" | "estimated" | "simulated";
       recommendation_status: "open" | "done" | "rejected";
       schedule_status: "draft" | "accepted" | "rejected";
     };

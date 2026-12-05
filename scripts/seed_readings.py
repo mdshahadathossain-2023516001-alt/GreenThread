@@ -181,7 +181,7 @@ def copy_readings(conn, ts_utc, series, keep) -> int:
                 buf = io.StringIO()
                 k = keep[key]
                 for t, v in zip(iso[k], np.round(values[k], 5)):
-                    buf.write(f"{mid}\t{t}\t{v}\traw\n")
+                    buf.write(f"{mid}\t{t}\t{v}\tsimulated\n")   # plan 3: demo data is labelled simulated
                 cp.write(buf.getvalue())
                 total += int(k.sum())
     return total

@@ -13,6 +13,7 @@ export function FactoryNav() {
   const tabs = [
     { href: base, label: t("nav.dashboard"), show: true },
     { href: `${base}/orders`, label: t("nav.orders"), show: f.canOrders },
+    { href: `${base}/uploads`, label: t("nav.uploads"), show: f.canEnergy },
     { href: `${base}/scheduler`, label: t("nav.scheduler"), show: true },
     { href: `${base}/assistant`, label: t("nav.assistant"), show: true },
     { href: `${base}/knowledge`, label: t("nav.knowledge"), show: true },

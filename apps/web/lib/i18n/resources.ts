@@ -9,6 +9,7 @@ import enOrders from "@/locales/en/orders.json";
 import enPassport from "@/locales/en/passport.json";
 import enScheduler from "@/locales/en/scheduler.json";
 import enSettings from "@/locales/en/settings.json";
+import enUploads from "@/locales/en/uploads.json";
 import bnAssistant from "@/locales/bn/assistant.json";
 import bnAuth from "@/locales/bn/auth.json";
 import bnCommon from "@/locales/bn/common.json";
@@ -18,16 +19,17 @@ import bnOrders from "@/locales/bn/orders.json";
 import bnPassport from "@/locales/bn/passport.json";
 import bnScheduler from "@/locales/bn/scheduler.json";
 import bnSettings from "@/locales/bn/settings.json";
+import bnUploads from "@/locales/bn/uploads.json";
 
 type Dict = { [key: string]: string | Dict };
 
 export const resources: Record<Locale, Record<Namespace, Dict>> = {
   en: {
     common: enCommon, auth: enAuth, dashboard: enDashboard, orders: enOrders, scheduler: enScheduler,
-    assistant: enAssistant, knowledge: enKnowledge, settings: enSettings, passport: enPassport,
+    assistant: enAssistant, knowledge: enKnowledge, settings: enSettings, passport: enPassport, uploads: enUploads,
   },
   bn: {
     common: bnCommon, auth: bnAuth, dashboard: bnDashboard, orders: bnOrders, scheduler: bnScheduler,
-    assistant: bnAssistant, knowledge: bnKnowledge, settings: bnSettings, passport: bnPassport,
+    assistant: bnAssistant, knowledge: bnKnowledge, settings: bnSettings, passport: bnPassport, uploads: bnUploads,
   },
 };

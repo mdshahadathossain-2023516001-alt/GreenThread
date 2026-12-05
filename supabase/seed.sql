@@ -7,18 +7,51 @@
 -- ---------------------------------------------------------------------------
 -- Emission factors (versioned; never updated in place)
 -- ---------------------------------------------------------------------------
-insert into public.emission_factors (id, country, energy_source, kg_co2e_per_unit, unit, year, valid_from, source_name, source_url) values
+-- verified = checked against the cited source by a person. Unverified factors are
+-- still used (so totals are complete) but passports and the compliance officer see
+-- them flagged. Plan 3: no factor or calorific value without a source; a TODO where
+-- the source could not be confirmed.
+insert into public.emission_factors (id, country, energy_source, kg_co2e_per_unit, unit, year, valid_from,
+                                     source_name, source_url, verified, notes) values
   ('e0000000-0000-4000-8000-000000000001', 'BD', 'grid_electricity', 0.62, 'kWh', 2026, '2020-01-01',
-   'Bangladesh national grid, 0.62 t CO2 per MWh (GreenThread project decision)', null),
+   'Bangladesh national grid, 0.62 t CO2 per MWh (GreenThread project decision)', null, true,
+   'Team decision (plans 1-3). TODO: record the published national or UNFCCC grid emission factor source in source_url.'),
   ('e0000000-0000-4000-8000-000000000002', 'BD', 'natural_gas', 1.98, 'm3', 2026, '2020-01-01',
    'IPCC 2006 default 56.1 t CO2/TJ x NCV 35.3 MJ/m3 (Titas pipeline gas)',
-   'https://www.ipcc-nggip.iges.or.jp/public/2006gl/vol2.html'),
+   'https://www.ipcc-nggip.iges.or.jp/public/2006gl/vol2.html', false,
+   'TODO: the 35.3 MJ/m3 calorific value is not confirmed. Enter the Titas gas analysis in fuel_properties and run derive_fuel_factor().'),
   ('e0000000-0000-4000-8000-000000000003', 'GLOBAL', 'diesel', 2.68, 'L', 2026, '2020-01-01',
-   'IPCC 2006 default 74.1 t CO2/TJ x NCV 36.2 MJ/L', 'https://www.ipcc-nggip.iges.or.jp/public/2006gl/vol2.html'),
+   'IPCC 2006 default 74.1 t CO2/TJ x NCV 36.2 MJ/L', 'https://www.ipcc-nggip.iges.or.jp/public/2006gl/vol2.html', false,
+   'TODO: the 36.2 MJ/L calorific value is not confirmed. Enter diesel density in fuel_properties and run derive_fuel_factor().'),
   ('e0000000-0000-4000-8000-000000000004', 'GLOBAL', 'lpg', 1.51, 'L', 2026, '2020-01-01',
-   'IPCC 2006 default 63.1 t CO2/TJ x NCV 23.9 MJ/L', 'https://www.ipcc-nggip.iges.or.jp/public/2006gl/vol2.html'),
+   'IPCC 2006 default 63.1 t CO2/TJ x NCV 23.9 MJ/L', 'https://www.ipcc-nggip.iges.or.jp/public/2006gl/vol2.html', false,
+   'TODO: confirm the per-TJ factor and calorific value against IPCC 2006 Vol. 2.'),
   ('e0000000-0000-4000-8000-000000000005', 'GLOBAL', 'solar', 0, 'kWh', 2026, '2020-01-01',
-   'On-site solar PV, zero scope 2 emissions', null)
+   'On-site solar PV, zero scope 2 emissions', null, true, 'By definition: no combustion on site.'),
+  -- IPCC 2006 per-TJ defaults (stationary combustion), the plan-3 basis for gas and diesel
+  ('e0000000-0000-4000-8000-000000000006', 'GLOBAL', 'natural_gas', 56100, 'TJ', 2006, '2006-01-01',
+   'IPCC 2006 Guidelines, Vol. 2, Ch. 2, Table 2.2: natural gas, stationary combustion, 56,100 kg CO2/TJ',
+   'https://www.ipcc-nggip.iges.or.jp/public/2006gl/pdf/2_Volume2/V2_2_Ch2_Stationary_Combustion.pdf', false,
+   'TODO: confirm against the cited table; the IPCC site refused automated download when this was seeded.'),
+  ('e0000000-0000-4000-8000-000000000007', 'GLOBAL', 'diesel', 74100, 'TJ', 2006, '2006-01-01',
+   'IPCC 2006 Guidelines, Vol. 2, Ch. 2, Table 2.2: gas/diesel oil, stationary combustion, 74,100 kg CO2/TJ',
+   'https://www.ipcc-nggip.iges.or.jp/public/2006gl/pdf/2_Volume2/V2_2_Ch2_Stationary_Combustion.pdf', false,
+   'TODO: confirm against the cited table; the IPCC site refused automated download when this was seeded.')
+on conflict do nothing;
+
+-- Calorific values and densities that turn m3 of Titas gas and litres of diesel into TJ.
+-- Values are left empty (null) where no source could be confirmed.
+insert into public.fuel_properties (fuel, property, value, unit, source_name, source_url, verified, todo) values
+  ('natural_gas', 'ncv', 48.0, 'TJ/Gg', 'IPCC 2006 Guidelines, Vol. 2, Ch. 1, Table 1.2 (natural gas NCV)',
+   'https://www.ipcc-nggip.iges.or.jp/public/2006gl/pdf/2_Volume2/V2_1_Ch1_Introduction.pdf', false,
+   'Confirm against the cited table (automated download was refused). Titas gas may differ from the IPCC default: prefer its own gas analysis.'),
+  ('natural_gas', 'density', null, 'kg/m3', 'Titas Gas / Petrobangla gas composition analysis (to be entered)', null, false,
+   'Enter the density at the billing reference conditions from Titas or Petrobangla; no confirmed public value was found.'),
+  ('diesel', 'ncv', 43.0, 'TJ/Gg', 'IPCC 2006 Guidelines, Vol. 2, Ch. 1, Table 1.2 (gas/diesel oil NCV)',
+   'https://www.ipcc-nggip.iges.or.jp/public/2006gl/pdf/2_Volume2/V2_1_Ch1_Introduction.pdf', false,
+   'Confirm against the cited table (automated download was refused).'),
+  ('diesel', 'density', null, 'kg/L', 'Bangladesh diesel specification (BSTI / BPC) (to be entered)', null, false,
+   'Enter the density from the national fuel specification; no confirmed public value was found.')
 on conflict do nothing;
 
 -- ---------------------------------------------------------------------------
@@ -132,15 +165,12 @@ begin
 end $$;
 
 -- ---------------------------------------------------------------------------
--- Scheduler demo (add-on phase B): an example tariff and six flexible loads
--- whose usual start times sit on the midday peak. Replace the tariff figures
--- with the factory's own bill (BERC industrial tariffs: peak 17:00-23:00).
+-- Scheduler demo (add-on phase B): six flexible loads whose usual start times
+-- sit on the midday peak.
 -- ---------------------------------------------------------------------------
-insert into public.tariffs (id, factory_id, name, peak_start, peak_end, peak_bdt_per_kwh, offpeak_bdt_per_kwh,
-                            demand_charge_bdt_per_kw, valid_from) values
-  ('7a000000-0000-4000-8000-000000000001', 'f0000000-0000-4000-8000-000000000001',
-   'Example 11 kV industrial tariff (replace with your bill)', '17:00', '23:00', 14.0, 10.5, 90, '2026-01-01')
-on conflict do nothing;
+-- No demo tariff: plan 3 forbids guessed rates. Factories pick a BERC template
+-- (supabase/seeds/tariff_templates.csv, entered by the team from the tariff order)
+-- or type in the rates from their own bill.
 
 insert into public.flexible_loads (id, factory_id, line_id, name, power_kw, duration_min, earliest_start, deadline,
                                    usual_start, machine_id, can_split, after_load_id) values

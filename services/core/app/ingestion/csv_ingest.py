@@ -21,6 +21,7 @@ import pandas as pd
 from pydantic import BaseModel, Field, model_validator
 from psycopg.rows import dict_row
 
+from .tables import read_table
 from .readings import IngestResult, Reading, check_reading, store_readings
 
 UNIT_FACTORS = {
@@ -54,7 +55,9 @@ def convert(value: float, from_unit: str, to_unit: str) -> float:
         raise ValueError(f"cannot convert {from_unit} to {to_unit}") from None
 
 
-def ingest_csv(conn, factory_id: str, data: bytes, mapping: CsvMapping, now: datetime | None = None) -> IngestResult:
+def ingest_csv(conn, factory_id: str, data: bytes, mapping: CsvMapping, now: datetime | None = None,
+               filename: str | None = None) -> IngestResult:
+    """Meter readings from a CSV or Excel (.xlsx) file."""
     result = IngestResult()
     with conn.cursor(row_factory=dict_row) as cur:
         fac = cur.execute("select timezone from public.factories where id = %s", (factory_id,)).fetchone()
@@ -67,10 +70,7 @@ def ingest_csv(conn, factory_id: str, data: bytes, mapping: CsvMapping, now: dat
     by_device = {m["device_id"]: m for m in meters if m["device_id"]}
     tz = mapping.timezone or fac["timezone"]
 
-    try:
-        df = pd.read_csv(io.BytesIO(data), dtype=str, skipinitialspace=True)
-    except Exception as e:  # noqa: BLE001
-        raise ValueError(f"could not parse CSV: {e}") from e
+    df = read_table(data, filename)
     for col in [mapping.timestamp_column, mapping.value_column, mapping.meter_column]:
         if col and col not in df.columns:
             raise ValueError(f"column '{col}' not found; columns are {list(df.columns)}")
@@ -88,7 +88,7 @@ def ingest_csv(conn, factory_id: str, data: bytes, mapping: CsvMapping, now: dat
     if ts.dt.tz is None:
         ts = ts.dt.tz_localize(tz, ambiguous="NaT", nonexistent="NaT")
     df["_ts"] = ts.dt.tz_convert("UTC")
-    df["_val"] = pd.to_numeric(df[mapping.value_column].str.replace(",", "", regex=False), errors="coerce")
+    df["_val"] = pd.to_numeric(df[mapping.value_column].astype(str).str.replace(",", "", regex=False), errors="coerce")
 
     readings: list[Reading] = []
     for meter_id, g in df.groupby("_meter", dropna=False):

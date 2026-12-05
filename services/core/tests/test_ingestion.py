@@ -144,11 +144,14 @@ def test_gateway_http_ingest(client, conn):
     conn.commit()
     now = datetime.now(timezone.utc).replace(second=0, microsecond=0) - timedelta(minutes=3)
     msg = {"meter_id": meter, "ts": now.isoformat(), "value": 12.48, "unit": "kWh", "seq": 10452}
+    # the seeder fills up to the current hour: clear the minutes this test writes
+    conn.execute("delete from public.readings where meter_id = %s and ts >= %s", (meter, now - timedelta(minutes=2)))
+    conn.commit()
     auth = {"Authorization": f"Bearer {token}"}
 
     r = client.post("/ingest/readings", json=[msg, msg | {"seq": 10453}], headers=auth)
     assert r.status_code == 200, r.text
-    assert r.json()["accepted"] == 1 and r.json()["duplicates"] == 1
+    assert r.json()["accepted"] == 1 and r.json()["duplicates"] == 1, r.json()
 
     r = client.post("/ingest/readings", json=msg | {"value": -1, "ts": (now - timedelta(minutes=1)).isoformat()}, headers=auth)
     assert r.json()["rejected"] == 1 and r.json()["errors"][0]["reason"] == "negative_value"
