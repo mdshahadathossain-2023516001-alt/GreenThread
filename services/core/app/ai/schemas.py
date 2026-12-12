@@ -26,6 +26,12 @@ class BillExtraction(_Strict):
     units: float | None = Field(ge=0, description="Printed energy consumed in the period")
     unit: Literal["kWh", "m3", "L"] | None = Field(description="kWh for electricity, m3 for gas, L for liquid fuel")
     amount_bdt: float | None = Field(ge=0, description="Total amount payable in Taka")
+    # charge lines as printed, before VAT and other fees (meter rent, arrears, rebates)
+    energy_charge_bdt: float | None = Field(default=None, ge=0, description="Printed energy charge in Taka, before VAT and fees")
+    demand_charge_bdt: float | None = Field(default=None, ge=0, description="Printed demand charge in Taka, before VAT and fees")
+    peak_units: float | None = Field(default=None, ge=0, description="Printed peak-hour kWh, if the bill splits them")
+    offpeak_units: float | None = Field(default=None, ge=0, description="Printed off-peak kWh, if the bill splits them")
+    max_demand_kw: float | None = Field(default=None, ge=0, description="Printed recorded maximum demand in kW")
     confidence: float = Field(ge=0, le=1, description="Probability that every returned field is correct")
 
     @field_validator("period_end")

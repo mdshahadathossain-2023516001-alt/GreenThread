@@ -60,5 +60,10 @@
     "passport_writer": "Passport summaries",
     "standards_qa": "Standards answers",
     "assistant": "Assistant (factory data)"
-  }
+  },
+  "demand_basis": {
+    "sanctioned_load": "Demand charge on the sanctioned load (moving load does not change it)",
+    "max_of_recorded_and_80pct_sanctioned": "Demand charge on the recorded peak, at least 80% of the sanctioned load"
+  },
+  "flat_rate": "Flat rate {{rate}} BDT/kWh"
 }

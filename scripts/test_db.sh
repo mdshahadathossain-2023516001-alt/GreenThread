@@ -13,6 +13,7 @@ for f in supabase/migrations/*.sql; do
   psql -q -v ON_ERROR_STOP=1 -d "$DB" -f "$f"
 done
 psql -q -v ON_ERROR_STOP=1 -d "$DB" -f supabase/seed.sql
+psql -q -v ON_ERROR_STOP=1 -d "$DB" -f supabase/seed_tariffs.sql
 
 status=0
 for t in supabase/tests/database/[0-9][0-9]_*.sql; do

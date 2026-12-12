@@ -44,7 +44,7 @@ def _build_db() -> None:
         c.execute(f"drop database if exists {DB_NAME} with (force)")
         c.execute(f"create database {DB_NAME}")
     files = [ROOT / "supabase/tests/shim/supabase_shim.sql", *sorted((ROOT / "supabase/migrations").glob("*.sql")),
-             ROOT / "supabase/seed.sql"]
+             ROOT / "supabase/seed.sql", ROOT / "supabase/seed_tariffs.sql"]
     with psycopg.connect(DB_URL, autocommit=True) as c:
         for f in files:
             c.execute(f.read_text())

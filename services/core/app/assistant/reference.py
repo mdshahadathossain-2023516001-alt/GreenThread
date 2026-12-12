@@ -73,18 +73,26 @@ def factors_markdown(conn) -> str:
 
 def tariffs_markdown(conn) -> str | None:
     rows = conn.execute(
-        """select name, customer_class, peak_start, peak_end, peak_rate, offpeak_rate, demand_charge, effective_from, source_url
-             from public.tariff_templates order by customer_class, effective_from""").fetchall()
+        """select name, coalesce(class_code, customer_class) as class_code, voltage_level, min_load_kw, max_load_kw, peak_start,
+                  peak_end, flat_rate, peak_rate, offpeak_rate, demand_charge, demand_basis, effective_from,
+                  coalesce(source_reference, source_url) as source
+             from public.tariff_templates order by effective_from, min_load_kw nulls last, class_code""").fetchall()
     if not rows:
         return None                      # no tariff has been entered from a BERC order yet
+    basis = {"sanctioned_load": "on the sanctioned load (moving load does not change it)",
+             "max_of_recorded_and_80pct_sanctioned": "on the higher of the recorded peak and 80% of the sanctioned load"}
     out = [f"# {TARIFFS_TITLE}",
            f"Generated from the tariff_templates table on {date.today().isoformat()}. Each row was entered from the "
-           "cited BERC tariff order. Factories pick a template and can override it."]
+           "cited BERC tariff notification. Rates are in BDT per kWh; the demand charge is in BDT per kW per month. "
+           "Factories are billed time-of-use (peak and off-peak rates) or flat."]
     for r in rows:
-        out.append(f"## {r['name']} ({r['customer_class']}), effective {r['effective_from']}")
-        out.append(f"- Peak hours {r['peak_start']:%H:%M} to {r['peak_end']:%H:%M}: {_num(r['peak_rate'])} BDT per kWh. "
-                   f"Off-peak: {_num(r['offpeak_rate'])} BDT per kWh. Demand charge: {_num(r['demand_charge'])} BDT per kW "
-                   f"per month. Source: {r['source_url']}.")
+        load = f"{_num(r['min_load_kw'])} to {_num(r['max_load_kw'])} kW" if r["max_load_kw"] is not None else \
+            f"above {_num(r['min_load_kw'])} kW"
+        out.append(f"## {r['class_code']} ({r['voltage_level'] or 'voltage not entered'}, {load}), effective {r['effective_from']}")
+        out.append(f"- {r['name']}. Flat rate: {_num(r['flat_rate'])} BDT per kWh. Off-peak ({r['peak_end']:%H:%M} to "
+                   f"{r['peak_start']:%H:%M}): {_num(r['offpeak_rate'])} BDT per kWh. Peak ({r['peak_start']:%H:%M} to "
+                   f"{r['peak_end']:%H:%M}): {_num(r['peak_rate'])} BDT per kWh. Demand charge: {_num(r['demand_charge'])} "
+                   f"BDT per kW per month, {basis.get(r['demand_basis'], r['demand_basis'])}. Source: {r['source']}.")
     return "\n".join(out)
 
 

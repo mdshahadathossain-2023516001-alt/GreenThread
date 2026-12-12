@@ -17,7 +17,9 @@ type Tariff = {
 };
 type Template = {
   id: string; name: string; customer_class: string; peak_start: string; peak_end: string; peak_rate: number; offpeak_rate: number;
-  demand_charge: number; effective_from: string; source_url: string;
+  demand_charge: number; effective_from: string; source_url: string | null; source_reference: string | null;
+  class_code: string | null; voltage_level: string | null; flat_rate: number | null;
+  demand_basis: "sanctioned_load" | "max_of_recorded_and_80pct_sanctioned";
 };
 type Load = {
   id: string; name: string; power_kw: number; duration_min: number; earliest_start: string; deadline: string; usual_start: string;
@@ -105,7 +107,14 @@ export default function Settings() {
                 </select>
                 <span className="text-xs font-normal text-ink-500">
                   {templates.data && !templates.data.data.length ? t("no_templates_yet") : template ? (
-                    <>{t("template_hint")} <a href={template.source_url} target="_blank" rel="noopener noreferrer" className="underline">{t("tariff_order")}</a></>
+                    <>
+                      {t("template_hint")}{" "}
+                      {template.source_url
+                        ? <a href={template.source_url} target="_blank" rel="noopener noreferrer" className="underline">{t("tariff_order")}</a>
+                        : template.source_reference}
+                      {" · "}{t(`demand_basis.${template.demand_basis}`)}
+                      {template.flat_rate != null && <>{" · "}{t("flat_rate", { rate: f.num(template.flat_rate, 2) })}</>}
+                    </>
                   ) : null}
                 </span>
               </label>

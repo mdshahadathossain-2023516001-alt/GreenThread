@@ -253,19 +253,25 @@ def test_reference_documents_match_the_tables(client, user_headers, conn, monkey
     conn.commit()
     factors = next(r for r in out if r["title"] == reference.FACTORS_TITLE)
     assert factors["status"] == "ready"
-    assert next(r for r in out if r["title"] == reference.TARIFFS_TITLE)["status"] == "skipped"   # no BERC row entered yet
+    assert next(r for r in out if r["title"] == reference.TARIFFS_TITLE)["status"] == "ready"   # the seeded BERC classes
+    tariffs_text = reference.tariffs_markdown(conn)
+    assert "## MT-3 (11 kV, 50 to 5000 kW)" in tariffs_text and "Peak (17:00 to 23:00): 16.06 BDT per kWh" in tariffs_text
+    assert "80% of the sanctioned load" in tariffs_text and "28.01.0000.012.04.003.26.2521" in tariffs_text
     text = reference.factors_markdown(conn)
     assert "0.62 kg CO2e per kWh" in text and "Not yet verified." in text and "56100 kg CO2e per TJ" in text
     doc = conn.execute("select id, doc_type, topics from public.kb_documents where title = %s", (reference.FACTORS_TITLE,)).fetchone()
     assert doc["doc_type"] == "reference" and doc["topics"] == ["electricity_factor", "fuel_factor"]
 
-    # rebuilding keeps the document id; a tariff row adds the tariff document
+    # rebuilding keeps the document ids; a new tariff row appears in the tariff document
+    tdoc = conn.execute("select id from public.kb_documents where title = %s", (reference.TARIFFS_TITLE,)).fetchone()["id"]
     conn.execute("""insert into public.tariff_templates (name, customer_class, peak_start, peak_end, peak_rate, offpeak_rate,
                     effective_from, source_url) values ('Test tariff', 'test-class', '17:00', '23:00', 1.5, 1.0, '2026-01-01',
                     'https://example.org/test-order')""")
     out = reference.refresh(conn)
     assert conn.execute("select id from public.kb_documents where title = %s", (reference.FACTORS_TITLE,)).fetchone()["id"] == doc["id"]
     assert next(r for r in out if r["title"] == reference.TARIFFS_TITLE)["status"] == "ready"
+    assert conn.execute("select id from public.kb_documents where title = %s", (reference.TARIFFS_TITLE,)).fetchone()["id"] == tdoc
+    assert "test-class" in reference.tariffs_markdown(conn)
     conn.commit()
 
     def script(params):
@@ -281,8 +287,7 @@ def test_reference_documents_match_the_tables(client, user_headers, conn, monkey
 
     conn.execute("delete from public.tariff_templates where customer_class = 'test-class'")
     reference.refresh(conn)
-    assert conn.execute("select count(*) as n from public.kb_documents where title = %s",
-                        (reference.TARIFFS_TITLE,)).fetchone()["n"] == 0
+    assert "test-class" not in reference.tariffs_markdown(conn)
     conn.commit()
 
 

@@ -9,9 +9,12 @@
    Bills uploaded with defer=true wait for the monthly Message Batches job
    (app/ai/batch.py) at half the price.
 4. Python checks the result: plausibility (unit, period, quantity) and, for
-   electricity, that units x the factory's tariff is within 15% of the billed
-   amount. Any failed check, or confidence under BILL_AUTO_APPROVE (0.9), sends
-   the bill to human review; otherwise it is approved and spread into emissions.
+   electricity, that the energy charge (units x the factory's BERC rate) plus the
+   demand charge (by the class's demand basis) is within 15% of the billed amount
+   before VAT and other fees, i.e. the printed energy and demand charge lines. No
+   VAT rate is assumed anywhere. Any failed check, or confidence under
+   BILL_AUTO_APPROVE (0.9), sends the bill to human review; otherwise it is
+   approved and spread into emissions.
 
 Without Anthropic credentials, or once the factory's monthly AI budget is spent, a
 regex extractor runs instead; its confidence is capped at 0.5, so its results
@@ -34,6 +37,7 @@ from ..ai import client as ai
 from ..ai import prompts
 from ..ai.schemas import BillExtraction
 from ..config import get_settings
+from ..optimize import tariff as tariffs
 
 log = logging.getLogger("greenthread.bills")
 
@@ -58,6 +62,11 @@ class BillFields(BaseModel):
     cost_bdt: float | None = Field(default=None, description="Total amount payable in Taka")
     confidence: float = 0.0
     account_no_last4: str | None = None
+    energy_charge_bdt: float | None = None       # printed charge lines, before VAT and fees
+    demand_charge_bdt: float | None = None
+    peak_units: float | None = None
+    offpeak_units: float | None = None
+    max_demand_kw: float | None = None
     notes: str | None = None
 
 
@@ -74,7 +83,9 @@ def from_extraction(x: BillExtraction) -> BillFields:
     return BillFields(provider=x.utility, period_start=x.period_start.isoformat() if x.period_start else None,
                       period_end=x.period_end.isoformat() if x.period_end else None,
                       energy_source=source_of(x.utility, x.unit), quantity=x.units, unit=x.unit, cost_bdt=x.amount_bdt,
-                      confidence=x.confidence, account_no_last4=x.account_no_last4)
+                      confidence=x.confidence, account_no_last4=x.account_no_last4,
+                      energy_charge_bdt=x.energy_charge_bdt, demand_charge_bdt=x.demand_charge_bdt,
+                      peak_units=x.peak_units, offpeak_units=x.offpeak_units, max_demand_kw=x.max_demand_kw)
 
 
 def file_hash(data: bytes) -> str:
@@ -208,25 +219,45 @@ def plausibility(f: BillFields) -> tuple[float, list[str]]:
 
 
 def tariff_check(conn, factory_id: str, f: BillFields) -> dict | None:
-    """Electricity: units x the factory's tariff must be within 15% of the billed
-    amount. Without a peak/off-peak split on the bill, the expected amount is a
-    range from all units at the off-peak rate to all at the peak rate; the billed
-    amount must fall within that range widened by 15% on each side."""
-    if f.energy_source != "grid_electricity" or not f.quantity or not f.cost_bdt:
+    """Electricity: energy charge + demand charge, priced by the factory's BERC
+    tariff, must be within 15% of the billed amount before VAT and other fees.
+
+    Billed before VAT   the printed energy charge + demand charge lines (no VAT rate
+                        is assumed; without those lines the bill goes to review)
+    Energy charge       flat mode: units x flat rate; time-of-use: peak units x peak
+                        rate + off-peak units x off-peak rate when the bill splits them,
+                        else a range from all units off-peak to all units at peak
+    Demand charge       one bill month: sanctioned load x rate (LT/MT), or
+                        max(recorded maximum demand, 0.8 x sanctioned load) x rate (HT/EHT)
+    """
+    if f.energy_source != "grid_electricity" or not f.quantity:
         return None
-    on = f.period_end or date.today().isoformat()
-    t = conn.execute(
-        """select coalesce(own_offpeak_bdt_per_kwh, offpeak_bdt_per_kwh) as off, coalesce(own_peak_bdt_per_kwh, peak_bdt_per_kwh) as peak,
-                  name, template_source_url
-             from public.effective_tariffs where factory_id = %s and active and valid_from <= %s
-            order by valid_from desc limit 1""", (factory_id, on)).fetchone()
-    if not t or t["off"] is None or t["peak"] is None:
-        return {"ok": False, "issue": "no_tariff_to_check", "detail": "no tariff is set for this factory"}
+    on = date.fromisoformat(f.period_end) if f.period_end else date.today()
+    t = tariffs.for_factory(conn, factory_id, on)
+    if t is None:
+        return {"ok": False, "issue": "no_tariff_to_check", "detail": "no tariff or tariff class is set for this factory"}
+    base = {"tariff": t.name, "tariff_class": t.class_code, "rate_mode": t.rate_mode, "demand_basis": t.demand_basis,
+            "source": t.source}
+    if f.energy_charge_bdt is None and f.demand_charge_bdt is None:
+        return {**base, "ok": False, "issue": "no_pre_vat_amount_to_check",
+                "detail": "the bill shows no energy or demand charge line before VAT"}
+    billed = (f.energy_charge_bdt or 0.0) + (f.demand_charge_bdt or 0.0)
+    e_lo, e_hi = t.energy_charge(f.quantity, f.peak_units, f.offpeak_units)
+    demand = 0.0
+    if t.demand_charge_bdt_per_kw:
+        if t.sanctioned_load_kw is None:
+            return {**base, "ok": False, "issue": "no_sanctioned_load_to_check",
+                    "detail": "the factory's sanctioned load is not set, so the demand charge cannot be priced"}
+        if t.demand_basis == tariffs.RECORDED_80 and f.max_demand_kw is None:
+            return {**base, "ok": False, "issue": "no_recorded_demand_to_check",
+                    "detail": "the bill shows no recorded maximum demand"}
+        demand = float(t.demand_charge_month(f.max_demand_kw))
     tol = get_settings().bill_tariff_tolerance
-    lo, hi = f.quantity * float(min(t["off"], t["peak"])), f.quantity * float(max(t["off"], t["peak"]))
-    ok = lo * (1 - tol) <= f.cost_bdt <= hi * (1 + tol)
-    return {"ok": ok, "issue": None if ok else "amount_does_not_match_tariff", "tariff": t["name"],
-            "expected_bdt": [round(lo, 2), round(hi, 2)], "billed_bdt": f.cost_bdt, "tolerance": tol}
+    lo, hi = e_lo + demand, e_hi + demand
+    ok = lo * (1 - tol) <= billed <= hi * (1 + tol)
+    return {**base, "ok": ok, "issue": None if ok else "amount_does_not_match_tariff",
+            "expected_bdt": [round(lo, 2), round(hi, 2)], "energy_charge_bdt": [round(e_lo, 2), round(e_hi, 2)],
+            "demand_charge_bdt": round(demand, 2), "billed_before_vat_bdt": round(billed, 2), "tolerance": tol}
 
 
 def checks(conn, factory_id: str, f: BillFields) -> tuple[float, list[str], dict | None]:

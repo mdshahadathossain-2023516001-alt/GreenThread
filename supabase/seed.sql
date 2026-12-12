@@ -168,9 +168,8 @@ end $$;
 -- Scheduler demo (add-on phase B): six flexible loads whose usual start times
 -- sit on the midday peak.
 -- ---------------------------------------------------------------------------
--- No demo tariff: plan 3 forbids guessed rates. Factories pick a BERC template
--- (supabase/seeds/tariff_templates.csv, entered by the team from the tariff order)
--- or type in the rates from their own bill.
+-- No guessed demo tariff: BERC's published rates are in supabase/seed_tariffs.sql
+-- (tariff_templates), which also sets the demo factories' class and sanctioned load.
 
 insert into public.flexible_loads (id, factory_id, line_id, name, power_kw, duration_min, earliest_start, deadline,
                                    usual_start, machine_id, can_split, after_load_id) values

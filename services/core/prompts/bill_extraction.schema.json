@@ -83,6 +83,61 @@
       ],
       "description": "Total amount payable in Taka"
     },
+    "energy_charge_bdt": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Printed energy charge in Taka, before VAT and fees"
+    },
+    "demand_charge_bdt": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Printed demand charge in Taka, before VAT and fees"
+    },
+    "peak_units": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Printed peak-hour kWh, if the bill splits them"
+    },
+    "offpeak_units": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Printed off-peak kWh, if the bill splits them"
+    },
+    "max_demand_kw": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Printed recorded maximum demand in kW"
+    },
     "confidence": {
       "description": "Probability that every returned field is correct",
       "type": "number"
@@ -96,6 +151,11 @@
     "units",
     "unit",
     "amount_bdt",
+    "energy_charge_bdt",
+    "demand_charge_bdt",
+    "peak_units",
+    "offpeak_units",
+    "max_demand_kw",
     "confidence"
   ],
   "type": "object"

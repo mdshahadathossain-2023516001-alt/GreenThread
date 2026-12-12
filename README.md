@@ -64,10 +64,26 @@ machine readings and adds the failure probability to anomaly evidence.
 15-minute grid for one day, with a 20 s limit. The base load is the XGBoost
 forecast minus the flexible jobs at their usual times. Constraints: each job's
 window, no overlap per machine, precedence, and jobs that can be split into
-blocks. It minimises demand charge × peak plus energy cost at the tariff. An
-infeasible plan keeps the current order and names the job. Plans are built
+blocks. No plan may raise the peak above the unscheduled baseline. The objective
+is the energy cost (peak and off-peak rates for `rate_mode = 'tou'`, the flat rate
+for `'flat'`), plus a weighted, non-money peak-kW term for every class. For
+HT/EHT it also includes the day's share of the demand charge on
+max(peak, 0.8 × sanctioned load). For LT/MT the demand charge is billed on the
+sanctioned load, so moving load never changes it. Costs before and after follow
+these BERC rules (`app/optimize/tariff.py`). Peak reduction is reported in kW,
+separately from the BDT saving: a lower MT-3 peak with no energy moved out of
+17:00-23:00 saves 0 BDT. An infeasible plan keeps the current order and names
+the job. Plans are built
 nightly after the ML run, and an energy manager accepts or rejects them.
 Savings count only once the next day's metered 15-minute peak confirms them.
+
+**BERC tariffs (`supabase/seed_tariffs.sql`).** The five industrial classes are
+LT-C1, MT-3, HT-3, EHT-1 and EHT-2. They come from BERC notification
+28.01.0000.012.04.003.26.2521 (3 June 2026, BERC order 2026/22) and apply from the
+June 2026 bill month, with peak 17:00-23:00. Each factory has a
+`sanctioned_load_kw`, a `tariff_class` and a `rate_mode` (`tou` or `flat`). The
+demo factories are MT-3: 300 kW for the seed factory and 1,200 kW for each
+simulated one, above their simulated 15-minute peaks.
 
 **Compliance assistant (`app/assistant/`).** Documents are split into
 1,000-character passages (150 overlap), embedded with `text-embedding-3-small`
@@ -101,8 +117,7 @@ section path.
 The emission-factor table (`emission_factors` + `fuel_properties`) and the BERC
 tariff table (`tariff_templates`) are written out from the database as
 `reference` documents, so answers quote the values the calculations use:
-`scripts/load_kb.py --reference`. The tariff document is skipped while no BERC
-tariff has been entered. `EMBEDDING_MODEL` picks `text-embedding-3-small` (column
+`scripts/load_kb.py --reference`. `EMBEDDING_MODEL` picks `text-embedding-3-small` (column
 `embedding`) or `bge-m3` (column `embedding_bge`, its own HNSW index), and
 `scripts/reembed_kb.py` re-embeds the chunks after a change. Re-index documents
 from plan 2 by section with `scripts/load_kb.py --rechunk`. The EU PEF Category
@@ -116,8 +131,12 @@ Each AI task has its own prompt, model and JSON schema: `bill_extraction` (Claud
 Haiku 5.5, three masked few-shot bills), `passport_writer` and `standards_qa`
 (Claude Sonnet 5.5); topic classification also uses Haiku. Language models only
 read documents and write explanations; Python checks what they return:
-- a bill's units times the factory's tariff must be within 15% of the billed
-  amount, else it goes to human review (no tariff set also means review);
+- for an electricity bill, the energy charge (units × the factory's BERC rate)
+  plus the demand charge (by the class's demand basis) must be within 15% of the
+  billed amount before VAT and other fees. That amount is the printed energy and
+  demand charge lines, and no VAT rate is assumed. Otherwise the bill goes to
+  human review. Missing charge lines, tariff class, sanctioned load, or (HT/EHT)
+  recorded demand also mean review;
 - passport text is rejected and regenerated (at most three attempts) if any
   number is not in the payload or a point's `source_ref` is not a payload path;
 - standards answers must cite passages that were sent, with numbers from them.
@@ -376,9 +395,11 @@ audit log. See `services/mcp/README.md`.
 - **Plan 3 reference data still to confirm.** IPCC per-TJ factors and calorific
   values are seeded but marked unverified: the IPCC site refused automated
   downloads, so a person must check them against the cited tables. Gas and
-  diesel densities are empty TODOs. `tariff_templates` is empty until someone
-  enters BERC rates from a tariff order. Until then electricity bills go to
-  review, because there is no tariff to check the 15% rule against. The EU PEFCR
+  diesel densities are empty TODOs. The BERC rates in `supabase/seed_tariffs.sql`
+  (notification 28.01.0000.012.04.003.26.2521, BERC order 2026/22) were supplied
+  by the team. berc.org.bd could not be reached from the build environment, so
+  check them against the published notification before relying on them. The EU
+  PEFCR
   for apparel and footwear is listed with a TODO: the Commission page links only
   to the facilitator's site. The ESPR must be indexed from a copy downloaded by
   hand, because EUR-Lex refuses automated downloads.

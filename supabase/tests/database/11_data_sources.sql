@@ -58,7 +58,8 @@ set local role authenticated;
 do $$ declare ok boolean := false; begin
   assert (select count(*) from public.machine_readings) = 1, 'energy manager reads machine readings';
   assert (select count(*) from public.simulated_events) = 1, 'members read simulated events';
-  assert (select count(*) from public.tariff_templates) = 1, 'templates readable';
+  assert (select count(*) from public.tariff_templates where customer_class = 'TEST') = 1, 'templates readable';
+  assert (select count(*) from public.tariff_templates where class_code is not null) = 5, 'seeded BERC classes readable';
   begin
     insert into public.tariff_templates (name, customer_class, peak_start, peak_end, peak_rate, offpeak_rate, effective_from, source_url)
       values ('x', 'X', '17:00', '23:00', 1, 1, '2026-01-01', 'https://x');

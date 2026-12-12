@@ -7,6 +7,9 @@ Return one JSON object with these fields:
 - units: the energy consumed in the period. Use the printed consumption. If only previous and present meter readings and a multiplying factor are printed, return null rather than calculating.
 - unit: "kWh" for electricity, "m3" for gas, "L" for liquid fuel.
 - amount_bdt: the total amount payable in Taka, including VAT and other charges.
+- energy_charge_bdt, demand_charge_bdt: the energy charge and demand charge lines as printed, in Taka, before VAT and other fees (meter rent, service charge, arrears, rebates). Null if the bill does not print that line.
+- peak_units, offpeak_units: peak-hour and off-peak kWh when the bill prints them separately; otherwise null.
+- max_demand_kw: the recorded maximum demand in kW when printed; otherwise null.
 - confidence: your honest probability, from 0 to 1, that every field you returned is correct.
 
 Rules:

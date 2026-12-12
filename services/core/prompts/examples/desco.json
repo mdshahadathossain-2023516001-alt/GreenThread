@@ -1,1 +1,1 @@
-{"utility": "DESCO", "account_no_last4": "4821", "period_start": "2026-11-01", "period_end": "2026-11-30", "units": 42500, "unit": "kWh", "amount_bdt": 520406.25, "confidence": 0.95}
+{"utility": "DESCO", "account_no_last4": "4821", "period_start": "2026-11-01", "period_end": "2026-11-30", "units": 42500, "unit": "kWh", "amount_bdt": 597371.25, "energy_charge_bdt": 541925.0, "demand_charge_bdt": 27000.0, "peak_units": 11250, "offpeak_units": 31250, "max_demand_kw": 262, "confidence": 0.95}

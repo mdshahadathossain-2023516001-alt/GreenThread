@@ -1,5 +1,5 @@
 """Plan 3 phase I: prompts, model routing, structured outputs with one retry, prompt
-caching markers, result caching by file hash, the 15% bill-tariff check, the
+caching markers, result caching by file hash, the
 monthly bill batch, the ai_usage budget guard, passport text checked against the
 payload, and standards answers. All offline: the Anthropic client is
 tests/fake_anthropic.py."""
@@ -196,30 +196,8 @@ def test_same_bill_twice_calls_the_model_once(conn, fake_ai, bill_llm):
                                             "batch": False, "cached_result": True, "cost": 0.0}]
 
 
-def test_electricity_amount_must_match_tariff_within_15_percent(conn, fake_ai, bill_llm):
-    reply = bill_reply(utility="DESCO", unit="kWh", units=10000, amount_bdt=100000.0, account_no_last4="4821")
-    months = iter(range(1, 13))
-
-    def script(p):       # each bill a different month: approved bills may not overlap
-        m = next(months)
-        return reply | {"period_start": f"2025-{m:02d}-01", "period_end": f"2025-{m:02d}-28"}
-
-    fake_ai.script = script
-    out = bills.apply_to_bill(conn, new_bill(conn, b"%PDF desco 1"), b"%PDF desco 1", "application/pdf")
-    assert "no_tariff_to_check" in out["issues"] and out["needs_review"], "no tariff: a person checks the amount"
-
-    conn.execute("""insert into public.tariffs (factory_id, name, peak_bdt_per_kwh, offpeak_bdt_per_kwh, valid_from, active)
-                    values (%s, 'Test tariff', 12.0, 9.0, '2020-01-01', true)""", (FACTORY,))
-    out = bills.apply_to_bill(conn, new_bill(conn, b"%PDF desco 2"), b"%PDF desco 2", "application/pdf")
-    assert out["tariff_check"]["ok"] and out["tariff_check"]["expected_bdt"] == [90000.0, 120000.0]
-    assert out["status"] == "approved", out["issues"]
-
-    reply.update(amount_bdt=150000.0)        # 25% above the most the tariff allows
-    out = bills.apply_to_bill(conn, new_bill(conn, b"%PDF desco 3"), b"%PDF desco 3", "application/pdf")
-    assert "amount_does_not_match_tariff" in out["issues"] and out["status"] == "pending_review"
-    reply.update(amount_bdt=137000.0)        # within 15% of 120,000
-    out = bills.apply_to_bill(conn, new_bill(conn, b"%PDF desco 4"), b"%PDF desco 4", "application/pdf")
-    assert out["tariff_check"]["ok"]
+# The electricity bill check (energy + demand charge within 15% of the billed amount
+# before VAT, by BERC class) is tested in test_tariffs.py.
 
 
 def test_energy_source_comes_from_python_not_the_model():

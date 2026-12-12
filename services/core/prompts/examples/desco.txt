@@ -1,16 +1,19 @@
 DHAKA ELECTRIC SUPPLY COMPANY LIMITED (DESCO)
 ঢাকা ইলেকট্রিক সাপ্লাই কোম্পানি লিমিটেড
-ELECTRICITY BILL - INDUSTRIAL (LT/MT)
-Account No: XXXXXX4821          Tariff: E (Industrial)
+ELECTRICITY BILL - INDUSTRIAL (MT-3, 11 kV)
+Account No: XXXXXX4821
+Tariff: MT-3
 Customer: [REDACTED]
 Address: [REDACTED], Gazipur
+Sanctioned load: 300 kW
 Bill Month: November 2026
 Reading Date (Previous): 01-11-2026    Reading Date (Present): 30-11-2026
 Peak units (kWh): 11,250
 Off-peak units (kWh): 31,250
 Total Units Consumed: 42,500 kWh
-Energy Charge (Tk): 468,625.00
+Maximum demand (kW): 262
+Energy Charge (Tk): 541,925.00
 Demand Charge (Tk): 27,000.00
-VAT 5% (Tk): 24,781.25
-Total Amount Payable (Tk): 520,406.25
+VAT (Tk): 28,446.25
+Total Amount Payable (Tk): 597,371.25
 Last date of payment: 20-12-2026

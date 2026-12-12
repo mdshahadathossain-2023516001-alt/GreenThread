@@ -46,6 +46,8 @@ FACTORIES = {
         "lines": [("Knitting 1", "sewing", 85, 0.20), ("Dyeing 1", "washing", 140, 0.25), ("Washing 1", "washing", 95, 0.15),
                   ("Sewing 1", "sewing", 60, 0.06), ("Finishing 1", "finishing", 55, 0.08), ("Utilities", "utility", 70, 0.45)],
         "gas_m3_per_h": 180, "diesel_l_per_h": 6,
+        # BERC MT-3 (11 kV); simulated 15-minute peak is about 1,060 kW
+        "tariff_class": "MT-3", "sanctioned_load_kw": 1200,
     },
     WOVEN: {
         "name": "Simulated Woven Factory (demo)", "city": "Savar", "mib_id": "SIM-WOVEN-01",
@@ -53,6 +55,8 @@ FACTORIES = {
                   ("Sewing 3", "sewing", 90, 0.05), ("Finishing 1", "finishing", 80, 0.08), ("Finishing 2", "finishing", 70, 0.08),
                   ("Utilities", "utility", 50, 0.35)],
         "gas_m3_per_h": 25, "diesel_l_per_h": 4,
+        # BERC MT-3 (11 kV); simulated 15-minute peak is about 1,075 kW
+        "tariff_class": "MT-3", "sanctioned_load_kw": 1200,
     },
 }
 
@@ -166,6 +170,8 @@ def main() -> int:
                             values (%s, %s, 'BD', %s, %s, 'Asia/Dhaka', %s::jsonb) on conflict (id) do nothing""",
                          (fid, spec["name"], spec["city"], spec["mib_id"],
                           json.dumps({"tariff_bdt_per_kwh": None, "working_hours": [8, 22], "simulated": True})))
+            conn.execute("update public.factories set tariff_class = %s, sanctioned_load_kw = %s where id = %s",
+                         (spec["tariff_class"], spec["sanctioned_load_kw"], fid))
             meters = []
             for n, (name, ltype, *_rest) in enumerate(spec["lines"], start=1):
                 conn.execute("insert into public.lines (id, factory_id, name, type) values (%s, %s, %s, %s) on conflict do nothing",

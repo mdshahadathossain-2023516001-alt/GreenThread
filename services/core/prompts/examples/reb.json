@@ -1,1 +1,1 @@
-{"utility": "REB", "account_no_last4": "7310", "period_start": null, "period_end": "2026-09-30", "units": null, "unit": "kWh", "amount_bdt": 241560.0, "confidence": 0.55}
+{"utility": "REB", "account_no_last4": "7310", "period_start": null, "period_end": "2026-09-30", "units": null, "unit": "kWh", "amount_bdt": 241560.0, "energy_charge_bdt": null, "demand_charge_bdt": null, "peak_units": null, "offpeak_units": null, "max_demand_kw": null, "confidence": 0.55}

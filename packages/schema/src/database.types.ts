@@ -593,6 +593,9 @@ export type Database = {
           timezone: string;
           settings: Json;
           created_at: string;
+          sanctioned_load_kw: number | null;
+          tariff_class: string | null;
+          rate_mode: string;
         };
         Insert: {
           id?: string;
@@ -603,6 +606,9 @@ export type Database = {
           timezone?: string;
           settings?: Json;
           created_at?: string;
+          sanctioned_load_kw?: number | null;
+          tariff_class?: string | null;
+          rate_mode?: string;
         };
         Update: {
           id?: string;
@@ -613,6 +619,9 @@ export type Database = {
           timezone?: string;
           settings?: Json;
           created_at?: string;
+          sanctioned_load_kw?: number | null;
+          tariff_class?: string | null;
+          rate_mode?: string;
         };
         Relationships: [];
       };
@@ -1836,9 +1845,16 @@ export type Database = {
           offpeak_rate: number;
           demand_charge: number;
           effective_from: string;
-          source_url: string;
+          source_url: string | null;
           entered_by: string | null;
           created_at: string;
+          class_code: string | null;
+          voltage_level: string | null;
+          min_load_kw: number | null;
+          max_load_kw: number | null;
+          flat_rate: number | null;
+          demand_basis: string;
+          source_reference: string | null;
         };
         Insert: {
           id?: string;
@@ -1850,9 +1866,16 @@ export type Database = {
           offpeak_rate: number;
           demand_charge?: number;
           effective_from: string;
-          source_url: string;
+          source_url?: string | null;
           entered_by?: string | null;
           created_at?: string;
+          class_code?: string | null;
+          voltage_level?: string | null;
+          min_load_kw?: number | null;
+          max_load_kw?: number | null;
+          flat_rate?: number | null;
+          demand_basis?: string;
+          source_reference?: string | null;
         };
         Update: {
           id?: string;
@@ -1864,9 +1887,16 @@ export type Database = {
           offpeak_rate?: number;
           demand_charge?: number;
           effective_from?: string;
-          source_url?: string;
+          source_url?: string | null;
           entered_by?: string | null;
           created_at?: string;
+          class_code?: string | null;
+          voltage_level?: string | null;
+          min_load_kw?: number | null;
+          max_load_kw?: number | null;
+          flat_rate?: number | null;
+          demand_basis?: string;
+          source_reference?: string | null;
         };
         Relationships: [];
       };
@@ -1937,6 +1967,10 @@ export type Database = {
           own_peak_bdt_per_kwh: number | null;
           own_offpeak_bdt_per_kwh: number | null;
           own_demand_charge_bdt_per_kw: number | null;
+          template_class_code: string | null;
+          flat_bdt_per_kwh: number | null;
+          demand_basis: string | null;
+          template_source_reference: string | null;
         };
         Relationships: [];
       };

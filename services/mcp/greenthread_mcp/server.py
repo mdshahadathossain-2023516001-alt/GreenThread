@@ -215,6 +215,9 @@ class ScheduleResult(BaseModel):
     cost_bdt_after: float | None
     kg_co2e_before: float | None
     kg_co2e_after: float | None
+    # reported separately: a lower peak saves money only where the tariff prices the peak
+    peak_reduction_kw: float | None
+    saving_bdt: float | None
     moves: list[Move]
     infeasible_jobs: list[str]
     note: str = "Draft plan: an energy manager accepts or rejects it in GreenThread. Deadlines are hard constraints."
@@ -388,6 +391,7 @@ def suggest_schedule(factory_id: str, date: date, ctx: Context) -> ScheduleResul
             peak_kw_after=_f(s.get("peak_kw_after")), cost_bdt_before=_f(s.get("cost_bdt_before")),
             cost_bdt_after=_f(s.get("cost_bdt_after")), kg_co2e_before=_f(s.get("kg_co2e_before")),
             kg_co2e_after=_f(s.get("kg_co2e_after")),
+            peak_reduction_kw=_f(plan.get("peak_reduction_kw")), saving_bdt=_f(plan.get("saving_bdt")),
             moves=[Move(name=j["name"], power_kw=float(j["power_kw"]), usual_start_at=j["usual_start_at"],
                         start_at=j["start_at"], end_at=j["end_at"], moved=bool(j["moved"])) for j in plan.get("jobs", [])],
             infeasible_jobs=[str(x) for x in plan.get("infeasible_jobs") or []])
