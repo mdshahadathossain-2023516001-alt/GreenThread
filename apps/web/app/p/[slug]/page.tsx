@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { intlLocale, type Locale } from "@/lib/i18n/config";
 import { getT } from "@/lib/i18n/server";
+import { SOURCE_TYPES, prov, sourceShares, val, type Figure } from "@/lib/figure";
 import { checkPassport, getPublicPassport } from "@/lib/public-passport";
 
 export const revalidate = 60;
@@ -17,9 +18,10 @@ type Payload = {
   order?: { po_number?: string; product?: string; pieces?: number };
   factory?: { name?: string; city?: string; country?: string; mib_id?: string };
   period?: { start?: string; end?: string };
-  emissions?: { kg_co2e_total?: number; kg_co2e_per_piece?: number };
-  energy_by_source?: { energy_source: string; unit: string; energy: number; kg_co2e: number }[];
-  data_quality?: { score?: number; metered_share?: number; filled_share?: number; estimated_share?: number };
+  emissions?: { kg_co2e_total?: Figure; kg_co2e_per_piece?: Figure };
+  energy_by_source?: { energy_source: string; unit: string; energy: Figure; kg_co2e: Figure }[];
+  data_quality?: { score?: number; shares?: Record<string, number>; metered_share?: number; filled_share?: number; estimated_share?: number };
+  warnings?: (string | { code: string; note?: string })[];
   emission_factors?: { energy_source: string; country: string; kg_co2e_per_unit: number; unit: string; source_name: string }[];
   method_version?: string;
 };
@@ -37,6 +39,22 @@ export default async function PassportPage({ params, searchParams }: Props) {
   const pl = p.payload as Payload;
   const { t } = await getT("passport", lang);
   const { t: tc } = await getT("common", lang);
+  const shares = sourceShares(pl.data_quality);
+  // Each figure can be expanded to see where it came from (payload v2).
+  const Source = ({ x }: { x: Figure }) => {
+    const p = prov(x);
+    if (!p?.source_type) return null;
+    return (
+      <details className="source">
+        <summary>{t(`source_types.${p.source_type}`)}</summary>
+        <dl>
+          <dt>{t("confidence")}</dt><dd>{pct(p.confidence)}</dd>
+          <dt>{t("source_ref")}</dt><dd className="mono">{p.source_ref}</dd>
+          {p.factor_id && (<><dt>{t("factor")}</dt><dd className="mono">{p.factor_id}</dd></>)}
+        </dl>
+      </details>
+    );
+  };
   const loc = intlLocale(lang);
   const n = (x: number | undefined, d = 0) =>
     x == null ? "-" : new Intl.NumberFormat(loc, { maximumFractionDigits: d, minimumFractionDigits: d }).format(x);
@@ -76,17 +94,33 @@ export default async function PassportPage({ params, searchParams }: Props) {
 
       <section className="stats">
         <div>
-          <span className="big">{n(pl.emissions?.kg_co2e_per_piece, 3)}</span>
+          <span className="big">{n(val(pl.emissions?.kg_co2e_per_piece) ?? undefined, 3)}</span>
           <span className="muted">{t("per_piece")}</span>
+          <Source x={pl.emissions?.kg_co2e_per_piece} />
         </div>
         <div>
-          <span className="big">{n(pl.emissions?.kg_co2e_total)}</span>
+          <span className="big">{n(val(pl.emissions?.kg_co2e_total) ?? undefined)}</span>
           <span className="muted">{t("for_pieces", { pieces: n(pl.order?.pieces) })}</span>
+          <Source x={pl.emissions?.kg_co2e_total} />
         </div>
         <div>
           <span className="big">{n(pl.data_quality?.score)}/{n(100)}</span>
           <span className="muted">{t("data_quality")}</span>
         </div>
+      </section>
+
+      <section aria-label={t("where_from")}>
+        <h2>{t("where_from")}</h2>
+        <ul className="shares">
+          {SOURCE_TYPES.map((s) => (
+            <li key={s} className={`share share-${s}`}>
+              <span className="share-label">{t(`source_types.${s}`)}</span>
+              <span className="share-value">{pct(shares[s])}</span>
+            </li>
+          ))}
+        </ul>
+        {(pl.warnings ?? []).filter((w) => typeof w === "object" && ["bill_only", "contains_simulated_data", "unverified_emission_factor"].includes(w.code))
+          .map((w) => typeof w === "object" && <p key={w.code} className="note small">{t(`notes.${w.code}`)}</p>)}
       </section>
 
       <section>
@@ -99,16 +133,16 @@ export default async function PassportPage({ params, searchParams }: Props) {
             {(pl.energy_by_source ?? []).map((s) => (
               <tr key={s.energy_source}>
                 <td>{tc(`sources.${s.energy_source}`)}</td>
-                <td className="num">{n(s.energy)} {tc(`units.${s.unit}`)}</td>
-                <td className="num">{n(s.kg_co2e)}</td>
+                <td className="num">{n(val(s.energy) ?? undefined)} {tc(`units.${s.unit}`)}<Source x={s.energy} /></td>
+                <td className="num">{n(val(s.kg_co2e) ?? undefined)}<Source x={s.kg_co2e} /></td>
               </tr>
             ))}
           </tbody>
         </table>
         <p className="muted small">
           {t("period_note", {
-            start: day(pl.period?.start), end: day(pl.period?.end), metered: pct(pl.data_quality?.metered_share),
-            filled: pct(pl.data_quality?.filled_share), estimated: pct(pl.data_quality?.estimated_share), method: pl.method_version,
+            start: day(pl.period?.start), end: day(pl.period?.end), metered: pct(shares.measured),
+            filled: pct(shares.estimated), estimated: pct(shares.bill), method: pl.method_version,
           })}
         </p>
       </section>

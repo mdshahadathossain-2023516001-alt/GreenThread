@@ -148,3 +148,28 @@ test("scheduler inputs: windows, 15-minute durations, decisions", () => {
   assert.equal(DecideSchedule.safeParse({ status: "rejected" }).success, false, "rejection needs a reason");
   assert.equal(DecideSchedule.safeParse({ status: "accepted" }).success, true);
 });
+
+test("passport figures read the same from payload v1 (numbers) and v2 (provenance objects)", async () => {
+  const { prov, sourceShares, val, weakest } = await import("../lib/figure.ts");
+  assert.equal(val(12.5), 12.5);
+  assert.equal(val({ value: 12.5, source_type: "measured", confidence: 0.97, source_ref: "meter:x" }), 12.5);
+  assert.equal(prov(12.5), null);
+  assert.equal(prov({ value: 1, source_type: "bill" })?.source_type, "bill");
+  // v1 keys: metered = measured, filled = gap-filled (estimated), estimated = bills
+  assert.deepEqual(sourceShares({ metered_share: 0.7, filled_share: 0.1, estimated_share: 0.2 }),
+                   { measured: 0.7, bill: 0.2, estimated: 0.1, simulated: 0 });
+  assert.deepEqual(sourceShares({ shares: { measured: 0.5, simulated: 0.5 } }), { measured: 0.5, bill: 0, estimated: 0, simulated: 0.5 });
+  assert.equal(weakest({ measured: 0.9, bill: 0.05, estimated: 0.05, simulated: 0 }), "estimated", "a total is never stronger than its parts");
+  assert.equal(weakest({ measured: 1, bill: 0, estimated: 0, simulated: 0 }), "measured");
+});
+
+test("report.json carries provenance for v2 payloads", () => {
+  const v2 = { ...payload, schema: "greenthread.passport/2",
+    emissions: { kg_co2e_total: { value: 100, source_type: "estimated", confidence: 0.8, source_ref: "order:x" },
+                 kg_co2e_per_piece: { value: 0.1, source_type: "estimated", confidence: 0.8, source_ref: "order:x" } },
+    data_quality: { score: 80, shares: { measured: 0.6, bill: 0, estimated: 0.4, simulated: 0 } } };
+  const j = dppJson({ ...row("published"), payload: v2 });
+  assert.equal(j.carbon_footprint.kg_co2e_per_unit, 0.1);
+  assert.equal(j.carbon_footprint.provenance?.kg_co2e_total.source_type, "estimated");
+  assert.equal(j.carbon_footprint.source_type_shares.estimated, 0.4);
+});

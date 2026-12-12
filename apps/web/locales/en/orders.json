@@ -12,6 +12,9 @@
   "version": "version {{v}}",
   "status": {
     "draft": "Draft",
+    "in_review": "In review",
+    "approved": "Approved",
+    "rejected": "Rejected",
     "published": "Published",
     "superseded": "Superseded"
   },
@@ -26,5 +29,44 @@
   "report_json": "DPP export (JSON)",
   "public_page": "Public passport page",
   "shared_loads": "Shared loads",
-  "production_lines": "Production lines"
+  "production_lines": "Production lines",
+  "sources_title": "Where the figures come from",
+  "source_types": {
+    "measured": "Measured",
+    "bill": "From bill",
+    "estimated": "AI-estimated",
+    "simulated": "Simulated (demo)"
+  },
+  "review": {
+    "title": "Review and approval",
+    "submit": "Submit for review",
+    "submitted": "Sent to the compliance officer.",
+    "submitted_at": "submitted {{when}}",
+    "approved_at": "approved {{when}}",
+    "comment": "Approver's comment",
+    "rejection_reason": "Rejected because",
+    "cleared": "Cleared",
+    "must_clear": "Must be cleared",
+    "info": "For information",
+    "note": "Note",
+    "clear_note": "Why this is acceptable (required)",
+    "decision_comment": "Comment (required to reject)",
+    "approve": "Clear flags and approve",
+    "reject": "Reject",
+    "approved": "Approved.",
+    "rejected": "Rejected.",
+    "publish": "Sign and publish",
+    "published": "Signed and published.",
+    "waiting": "Waiting for the compliance officer.",
+    "waiting_publish": "Approved. A factory admin can now sign and publish it."
+  },
+  "flags": {
+    "mom_drop": "kWh per piece fell sharply from last month with nothing on record explaining it",
+    "peer_benchmark": "kg CO₂e per piece is below the 5th percentile of the textile benchmark",
+    "data_gaps": "More than 20% of the energy is estimated",
+    "factor_change": "An emission factor changed since the last passport for this product",
+    "unverified_factor": "An emission factor has not been checked against its source",
+    "simulated_data": "Part of the footprint is simulated demo data",
+    "benchmark_missing": "No peer benchmark is loaded, so the benchmark check could not run"
+  }
 }

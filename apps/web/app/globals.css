@@ -56,3 +56,13 @@ dd { margin: 0; }
 .verify { border-top: 1px solid var(--line); margin-top: 32px; }
 @media (max-width: 560px) { dl { grid-template-columns: 1fr; } }
 .lang-toggle { text-align: right; margin: 0 0 8px; font-size: 14px; }
+
+/* plan 3: provenance on the public passport page */
+.shares { list-style: none; padding: 0; margin: 8px 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; }
+.share { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; display: flex; justify-content: space-between; gap: 8px; }
+.share-value { font-weight: 700; font-variant-numeric: tabular-nums; }
+.share-simulated, .share-estimated { border-color: #f2a100; }
+.note { background: var(--warn-bg); border-radius: 8px; padding: 8px 12px; }
+details.source { display: block; font-size: 12px; font-weight: 400; color: var(--muted); }
+details.source summary { cursor: pointer; }
+details.source dl { margin: 4px 0 0; grid-template-columns: max-content 1fr; text-align: left; }

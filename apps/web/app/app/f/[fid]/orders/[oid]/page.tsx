@@ -3,6 +3,8 @@
 import { useParams } from "next/navigation";
 import { useTranslation } from "react-i18next";
 import { OrderFootprint, type FootprintRow } from "@/components/charts/OrderFootprint";
+import { PassportReview } from "@/components/app/PassportReview";
+import { SOURCE_TYPES, type SourceType } from "@/lib/figure";
 import { Loading, LoadError } from "@/components/app/Status";
 import { Badge, Card, StatTile } from "@/components/ui";
 import { useApi } from "@/lib/api-client";
@@ -11,7 +13,8 @@ import { useFormat } from "@/lib/format";
 type Footprint = {
   data: {
     order: { id: string; po_number: string; product: string; pieces: number };
-    passport: { version: number; status: "draft" | "published" | "superseded"; public_slug: string | null };
+    passport: { version: number; status: "draft" | "in_review" | "approved" | "rejected" | "published" | "superseded"; public_slug: string | null };
+    source_shares: Record<SourceType, number>;
     totals: { kg_co2e_total?: number; kg_co2e_per_piece?: number };
     data_quality: { score?: number } | null;
     by_group_and_source: FootprintRow[];
@@ -33,7 +36,7 @@ export default function OrderDetail() {
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-2">
         <h2 className="text-lg font-semibold">{d.order.po_number} · {d.order.product}</h2>
-        <Badge tone={status === "published" ? "good" : status === "draft" ? "warn" : "neutral"}>
+        <Badge tone={status === "published" || status === "approved" ? "good" : status === "rejected" ? "alert" : status === "superseded" ? "neutral" : "warn"}>
           {t(`status.${status}`)} · {t("version", { v: f.num(d.passport.version) })}
         </Badge>
       </div>
@@ -43,6 +46,15 @@ export default function OrderDetail() {
         <StatTile label={t("pieces")} value={f.num(d.order.pieces)} />
         <StatTile label={t("data_quality")} value={f.num(d.data_quality?.score)} unit={`/ ${f.num(100)}`} />
       </div>
+      <div className="flex flex-wrap items-center gap-2 text-sm" aria-label={t("sources_title")}>
+        <span className="text-ink-600">{t("sources_title")}:</span>
+        {SOURCE_TYPES.filter((s) => (d.source_shares?.[s] ?? 0) > 0).map((s) => (
+          <Badge key={s} tone={s === "measured" ? "good" : s === "bill" ? "neutral" : "warn"}>
+            {t(`source_types.${s}`)} {f.pct(d.source_shares[s])}
+          </Badge>
+        ))}
+      </div>
+      <PassportReview orderId={oid} onChange={fp.reload} />
       <Card>
         <OrderFootprint rows={d.by_group_and_source} unit={fp.data!.units.kg_co2e} />
         {!d.detailed && <p className="mt-2 text-xs text-ink-500">{t("summary_only")}</p>}

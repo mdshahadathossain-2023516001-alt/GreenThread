@@ -25,5 +25,20 @@
   "public_key": "public key",
   "language_toggle": "বাংলায় দেখুন",
   "reason_hash": "The payload does not match the published hash",
-  "reason_signature": "The signature is not valid for GreenThread's key"
+  "reason_signature": "The signature is not valid for GreenThread's key",
+  "where_from": "Where the figures come from",
+  "confidence": "Confidence",
+  "source_ref": "Source",
+  "factor": "Emission factor",
+  "source_types": {
+    "measured": "Measured",
+    "bill": "From bill",
+    "estimated": "AI-estimated",
+    "simulated": "Simulated (demo)"
+  },
+  "notes": {
+    "bill_only": "This factory reports from utility bills, not meters. Values come from approved bills; no penalty is applied.",
+    "contains_simulated_data": "Part of this footprint is simulated demonstration data, not measured.",
+    "unverified_emission_factor": "At least one emission factor has not yet been checked against its cited source."
+  }
 }

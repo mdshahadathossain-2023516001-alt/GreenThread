@@ -2,7 +2,7 @@
 // Pure functions of their inputs so tests can run them without a database.
 import { PDFDocument, rgb, StandardFonts, type PDFFont, type PDFPage } from "pdf-lib";
 import QRCode from "qrcode";
-import { sourceShares, val, type Figure } from "./figure";
+import { sourceShares, val, type Figure } from "./figure.ts";
 
 export type PassportRow = {
   id: string;
