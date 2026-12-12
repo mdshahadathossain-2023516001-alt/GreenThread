@@ -26,3 +26,4 @@ pydantic>=2.8
 # pillow>=10
 # optional: error reporting
 # sentry-sdk[fastapi]>=2.0
+mcp==2.3.0               # GreenThread MCP server (services/mcp), served by this process at /mcp

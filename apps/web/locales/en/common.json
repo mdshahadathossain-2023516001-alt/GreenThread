@@ -22,7 +22,8 @@
     "assistant": "Assistant",
     "knowledge": "Knowledge base",
     "settings": "Settings",
-    "uploads": "Upload data"
+    "uploads": "Upload data",
+    "audit": "Audit"
   },
   "roles": {
     "factory_admin": "Factory admin",

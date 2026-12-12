@@ -17,6 +17,7 @@ export function FactoryNav() {
     { href: `${base}/scheduler`, label: t("nav.scheduler"), show: true },
     { href: `${base}/assistant`, label: t("nav.assistant"), show: true },
     { href: `${base}/knowledge`, label: t("nav.knowledge"), show: true },
+    { href: `${base}/audit`, label: t("nav.audit"), show: f.canAudit },
     { href: `${base}/settings`, label: t("nav.settings"), show: true },
   ].filter((x) => x.show);
   return (

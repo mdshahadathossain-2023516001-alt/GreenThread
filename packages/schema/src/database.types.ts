@@ -1075,6 +1075,39 @@ export type Database = {
         };
         Relationships: [];
       };
+      mcp_tool_calls: {
+        Row: {
+          id: number;
+          user_id: string | null;
+          factory_id: string | null;
+          tool: string;
+          input_hash: string;
+          status: string;
+          duration_ms: number;
+          created_at: string;
+        };
+        Insert: {
+          id?: number;
+          user_id?: string | null;
+          factory_id?: string | null;
+          tool: string;
+          input_hash: string;
+          status: string;
+          duration_ms: number;
+          created_at?: string;
+        };
+        Update: {
+          id?: number;
+          user_id?: string | null;
+          factory_id?: string | null;
+          tool?: string;
+          input_hash?: string;
+          status?: string;
+          duration_ms?: number;
+          created_at?: string;
+        };
+        Relationships: [];
+      };
       meters: {
         Row: {
           id: string;

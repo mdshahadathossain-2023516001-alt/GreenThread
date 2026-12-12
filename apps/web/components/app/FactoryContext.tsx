@@ -25,5 +25,6 @@ export function useFactory() {
     canOrders: has("factory_admin") || has("merchandiser") || has("auditor") || has("compliance_officer"),
     canSubmit: has("factory_admin") || has("merchandiser"),
     isCompliance: has("compliance_officer"),
+    canAudit: has("factory_admin") || has("auditor") || has("compliance_officer"),
   };
 }

@@ -22,7 +22,8 @@
     "assistant": "সহকারী",
     "knowledge": "তথ্যভান্ডার",
     "settings": "সেটিংস",
-    "uploads": "তথ্য আপলোড"
+    "uploads": "তথ্য আপলোড",
+    "audit": "নিরীক্ষা"
   },
   "roles": {
     "factory_admin": "কারখানা অ্যাডমিন",

@@ -1,0 +1,36 @@
+{
+  "title": "Audit",
+  "subtitle": "Every change to factory data and every call from an AI assistant through the GreenThread MCP server, newest first.",
+  "when": "When",
+  "kind": "Kind",
+  "what": "What",
+  "who": "Who",
+  "result": "Result",
+  "duration": "Time",
+  "kinds": {
+    "change": "Data change",
+    "mcp": "MCP tool call"
+  },
+  "statuses": {
+    "ok": "Done",
+    "not_permitted": "Not permitted",
+    "unauthenticated": "Not signed in",
+    "invalid": "Invalid input",
+    "not_found": "Not found",
+    "error": "Failed"
+  },
+  "actions": {
+    "insert": "Added",
+    "update": "Changed",
+    "delete": "Deleted"
+  },
+  "ms": "{{ms}} ms",
+  "anonymous": "Anyone (no sign-in)",
+  "empty": "Nothing recorded yet",
+  "input_note": "MCP inputs are stored only as a hash, so files and figures are not copied into this log.",
+  "filter": "Show",
+  "all": "Everything",
+  "only_changes": "Data changes",
+  "only_mcp": "MCP tool calls",
+  "more": "Load older entries"
+}

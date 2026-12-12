@@ -250,15 +250,16 @@ def _cached(conn, factory_id: str, digest: str, bill_id: str) -> dict | None:
 
 
 def save(conn, bill_id: str, factory_id: str, fields: BillFields, method: str, *, ocr_chars: int = 0,
-         extra_issues: list[str] | None = None, extra: dict | None = None) -> dict:
-    """Run the checks, store the result and decide approve or review."""
+         extra_issues: list[str] | None = None, extra: dict | None = None, review: bool = False) -> dict:
+    """Run the checks, store the result and decide approve or review (review=True:
+    always a draft for a person to check, e.g. bills sent through the MCP server)."""
     confidence, issues, tc = checks(conn, factory_id, fields)
     if method == "regex":
         confidence = min(confidence, 0.5)
     issues = issues + list(extra_issues or [])
     out = {"fields": fields.model_dump(), "confidence": round(confidence, 3), "issues": issues, "method": method,
            "ocr_chars": ocr_chars, "tariff_check": tc, **(extra or {})}
-    auto = out["confidence"] >= get_settings().bill_auto_approve and not issues
+    auto = out["confidence"] >= get_settings().bill_auto_approve and not issues and not review
     f = out["fields"]
     row = conn.execute(
         """update public.bills set provider = coalesce(%s, provider), period_start = %s, period_end = %s,
@@ -276,7 +277,7 @@ def save(conn, bill_id: str, factory_id: str, fields: BillFields, method: str, *
     return out
 
 
-def apply_to_bill(conn, bill_id: str, data: bytes, content_type: str, *, defer: bool = False) -> dict:
+def apply_to_bill(conn, bill_id: str, data: bytes, content_type: str, *, defer: bool = False, review: bool = False) -> dict:
     """Extract a stored bill now, from the result cache, or (defer) queue it for the
     monthly batch."""
     b = conn.execute("select factory_id::text as factory_id from public.bills where id = %s", (bill_id,)).fetchone()
@@ -294,7 +295,7 @@ def apply_to_bill(conn, bill_id: str, data: bytes, content_type: str, *, defer: 
                      factory_id=factory_id, cached_result=True, ref=bill_id)
         fields = BillFields(**prev["fields"])
         return save(conn, bill_id, factory_id, fields, "cache", ocr_chars=prev.get("ocr_chars", 0),
-                    extra_issues=[f"duplicate_of_bill_{hit['id']}"], extra={"cached_from": hit["id"]})
+                    extra_issues=[f"duplicate_of_bill_{hit['id']}"], extra={"cached_from": hit["id"]}, review=review)
 
     if defer:
         conn.execute("update public.bills set extraction_status = 'queued' where id = %s", (bill_id,))
@@ -308,7 +309,7 @@ def apply_to_bill(conn, bill_id: str, data: bytes, content_type: str, *, defer: 
         fields = regex_extract(ocr)
         method = "regex"
     return save(conn, bill_id, factory_id, fields, method, ocr_chars=len(ocr),
-                extra={"model": ai.model_for("bill_extraction")} if method == "llm" else None)
+                extra={"model": ai.model_for("bill_extraction")} if method == "llm" else None, review=review)
 
 
 def extract(data: bytes, content_type: str) -> dict:

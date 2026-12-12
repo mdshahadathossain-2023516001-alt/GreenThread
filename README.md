@@ -349,7 +349,46 @@ Add-on checklist:
 | Every screen in Bangla and English | Pass: key parity, translated values and no hard-coded English are all tested; reviewed in screenshots |
 | No API key in the repo or the browser bundle | Pass: `scripts/check_secrets.sh`, also run in CI |
 
+Plan 3 checklist (`docs/greenthread-backend-plan-3.md`, phases F to J):
+
+| Check | Status |
+|---|---|
+| All tests from plans 1 and 2 still pass | Pass: 15 SQL test files, 116 core tests, 3 verifier tests, 22 TypeScript tests |
+| No passport can be signed without compliance-officer approval | Pass: `publish_passport` and the `sign_passport` Edge Function require `approved` (`04_passports.sql`, `12_compliance.sql`) |
+| Every value in a passport payload has source_type, confidence and source_ref | Pass: checked for every figure in `12_compliance.sql` |
+| A simulated 40% drop in kWh per piece raises a plausibility flag | Pass: `12_compliance.sql` |
+| The same bill uploaded twice calls the model once | Pass: `test_ai.py` (the repeat is also held for review as a duplicate) |
+| A standards question with no matching chunk returns "not found" | Pass: `test_kb_sections.py`, without a model call |
+| Every number in passport text matches the payload | Pass: `test_ai.py`; mismatching text is regenerated, then rejected |
+| MCP: same numbers as the routes, buyer refused, verify without a token, no published drafts | Pass: `test_mcp.py`, `15_mcp.sql` |
+
+**GreenThread MCP server (plan 3, phase J; `services/mcp/`).** Six tools for AI
+assistants (`extract_bill`, `calculate_emissions`, `detect_anomalies`,
+`suggest_schedule`, `generate_passport`, `verify_passport`) over streamable HTTP at
+`/mcp`, in the same process as the core service. Each request carries the user's
+Supabase token and every query runs as that user. Write tools create only drafts;
+nothing deletes or publishes. Every call is logged to `mcp_tool_calls`, with inputs
+stored only as a hash, and the web app's Audit tab lists these calls next to the
+audit log. See `services/mcp/README.md`.
+
 ## Known limitations
+
+- **Plan 3 reference data still to confirm.** IPCC per-TJ factors and calorific
+  values are seeded but marked unverified: the IPCC site refused automated
+  downloads, so a person must check them against the cited tables. Gas and
+  diesel densities are empty TODOs. `tariff_templates` is empty until someone
+  enters BERC rates from a tariff order. Until then electricity bills go to
+  review, because there is no tariff to check the 15% rule against. The EU PEFCR
+  for apparel and footwear is listed with a TODO: the Commission page links only
+  to the facilitator's site. The ESPR must be indexed from a copy downloaded by
+  hand, because EUR-Lex refuses automated downloads.
+- **Plan 3 AI tasks not run against the live APIs.** Bill extraction, passport
+  text, standards answers, topic classification, the monthly batch and the MCP
+  server were tested offline. The tests use an Anthropic stand-in
+  (`tests/fake_anthropic.py`) and hashing embeddings. Prices in
+  `app/ai/models.py` are from the Claude API reference as of 2026-12-12. The
+  few-shot bills are synthetic layouts with masked accounts; replace them with
+  redacted real bills.
 
 - **Not yet run end to end on a Supabase stack.** The SQL runs on plain Postgres
   through the shim. The Edge Function has not been executed because Deno was
