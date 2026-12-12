@@ -27,8 +27,12 @@ class Settings:
     embedding_model: str = field(default_factory=lambda: os.environ.get("EMBEDDING_MODEL", "text-embedding-3-small"))
     # "openai" in production; "hashing" = offline token-hashing embeddings for tests and local dev only
     embeddings_provider: str = field(default_factory=lambda: os.environ.get("EMBEDDINGS_PROVIDER", "openai"))
-    retrieval_k: int = 6
-    retrieval_min_similarity: float = field(default_factory=lambda: _float("RETRIEVAL_MIN_SIMILARITY", 0.3))
+    # knowledge base (plan 3): top 4 passages within the question's topic; below 0.75
+    # cosine similarity the answer is "not found in the knowledge base"
+    retrieval_k: int = 4
+    retrieval_min_similarity: float = field(default_factory=lambda: _float("RETRIEVAL_MIN_SIMILARITY", 0.75))
+    # small model for topic classification when no keyword matches
+    topic_model: str = field(default_factory=lambda: os.environ.get("TOPIC_MODEL", "claude-haiku-5-5"))
     # used when Supabase Storage is not configured (local dev, tests)
     local_storage_dir: str = field(default_factory=lambda: os.environ.get("LOCAL_STORAGE_DIR", ".data/storage"))
     bill_model: str = field(default_factory=lambda: os.environ.get("BILL_MODEL", "claude-opus-5-5"))

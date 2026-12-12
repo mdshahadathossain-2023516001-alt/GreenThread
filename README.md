@@ -84,6 +84,33 @@ Newer Claude models do not take a `temperature` setting, so these checks
 replace "temperature 0". `scripts/load_kb.py` indexes the shared starter
 documents (`scripts/kb_starter.json`).
 
+**Knowledge base by section (plan 3, phase H).** Documents are split by section:
+the PDF outline when there is one, otherwise detected headings (chapters, articles,
+annexes, numbered and Markdown/HTML headings). Running page headers and contents
+pages are skipped. A section over 1,500 characters is split again with a
+150-character overlap, and every piece keeps its section title and path (e.g.
+`Scope 2 Guidance > 6 Calculating Emissions > 6.10 Location-based emission factors`),
+source, year and topic tags (`app/assistant/topics.py`). A question's topic comes
+from a keyword map (English and Bangla), or from the small model
+(`TOPIC_MODEL`, Haiku) when no keyword matches. Search returns at most 4 passages
+within that topic. If the best one is below 0.75 similarity, a knowledge question
+gets "not found in the knowledge base" without calling the model; questions about
+the factory's own data still go to the tools. Citations show source, year and
+section path.
+
+The emission-factor table (`emission_factors` + `fuel_properties`) and the BERC
+tariff table (`tariff_templates`) are written out from the database as
+`reference` documents, so answers quote the values the calculations use:
+`scripts/load_kb.py --reference`. The tariff document is skipped while no BERC
+tariff has been entered. `EMBEDDING_MODEL` picks `text-embedding-3-small` (column
+`embedding`) or `bge-m3` (column `embedding_bge`, its own HNSW index), and
+`scripts/reembed_kb.py` re-embeds the chunks after a change. Re-index documents
+from plan 2 by section with `scripts/load_kb.py --rechunk`. The EU PEF Category
+Rules for apparel and footwear are listed with a TODO: the Commission page links
+only to the facilitator's site, so the version and date are not recorded yet.
+EUR-Lex refuses automated downloads, so index the ESPR from a copy downloaded by
+hand: `--file "Regulation (EU) 2024/1781 ...=path.pdf"`.
+
 **Screens (`apps/web/app/app`).** Sign-in, factory picker, dashboard, orders,
 scheduler, assistant (streamed, with cited sources that open the passage),
 knowledge base and settings. Tailwind uses only the brand tokens in
@@ -192,7 +219,7 @@ DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:54322/postgres services/co
 ```
 
 ```bash
-DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:54322/postgres services/core/.venv/bin/python scripts/load_kb.py
+DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:54322/postgres services/core/.venv/bin/python scripts/load_kb.py --reference
 ```
 
 Load 90 days of synthetic meter data (needs the core service's Python packages):

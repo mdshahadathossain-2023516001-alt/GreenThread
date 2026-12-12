@@ -1,15 +1,32 @@
 {
-  "_note": "Shared public documents for the compliance assistant. URLs checked on 2026-12-04. The plan asked for the Commission's textile DPP page and an ISO 14064-1 summary; the textile page found is the EU textiles strategy (which sets out the textile DPP), and iso.org blocks automated downloads, so a public encyclopedia summary is used for ISO 14064. Replace either when a better public source is available.",
+  "_note": "Shared public documents for the compliance assistant. URLs checked on 2026-12-04 (plan 2) and 2026-12-12 (plan 3). Topics use the vocabulary in services/core/app/assistant/topics.py. The plan asked for the Commission's textile DPP page and an ISO 14064-1 summary; the textile page found is the EU textiles strategy (which sets out the textile DPP), and iso.org blocks automated downloads, so a public encyclopedia summary is used for ISO 14064. EUR-Lex answers automated downloads with an empty 202 response: download the ESPR by hand and pass it with --file. The emission-factor and BERC tariff tables are not listed here: they are generated from the database (load_kb.py --reference).",
   "documents": [
     {"title": "GHG Protocol Corporate Accounting and Reporting Standard (revised edition)", "doc_type": "standard",
-     "url": "https://ghgprotocol.org/sites/default/files/standards/ghg-protocol-revised.pdf"},
+     "url": "https://ghgprotocol.org/sites/default/files/standards/ghg-protocol-revised.pdf",
+     "source": "GHG Protocol", "year": 2004, "topics": ["scope1", "scope2", "scope3"]},
+    {"title": "GHG Protocol Scope 2 Guidance", "doc_type": "standard",
+     "url": "https://ghgprotocol.org/sites/default/files/2023-03/Scope%202%20Guidance.pdf",
+     "_checked": "Linked from https://ghgprotocol.org/scope-2-guidance on 2026-12-12; the document is dated 2015.",
+     "source": "GHG Protocol", "year": 2015, "topics": ["scope2", "electricity_factor"]},
+    {"title": "GHG Protocol Corporate Value Chain (Scope 3) Accounting and Reporting Standard", "doc_type": "standard",
+     "url": "https://ghgprotocol.org/sites/default/files/standards/Corporate-Value-Chain-Accounting-Reporing-Standard_041613_2.pdf",
+     "_checked": "Linked from https://ghgprotocol.org/corporate-value-chain-scope-3-standard on 2026-12-12; published 2011.",
+     "source": "GHG Protocol", "year": 2011, "topics": ["scope3"]},
     {"title": "GHG Protocol Product Life Cycle Accounting and Reporting Standard", "doc_type": "standard",
-     "url": "https://ghgprotocol.org/sites/default/files/standards/Product-Life-Cycle-Accounting-Reporting-Standard_041613.pdf"},
+     "url": "https://ghgprotocol.org/sites/default/files/standards/Product-Life-Cycle-Accounting-Reporting-Standard_041613.pdf",
+     "source": "GHG Protocol", "year": 2011, "topics": ["product_footprint", "allocation"]},
     {"title": "Regulation (EU) 2024/1781 Ecodesign for Sustainable Products Regulation (ESPR)", "doc_type": "regulation",
-     "url": "https://eur-lex.europa.eu/legal-content/EN/TXT/HTML/?uri=OJ:L_202401781"},
+     "url": "https://eur-lex.europa.eu/legal-content/EN/TXT/HTML/?uri=OJ:L_202401781",
+     "source": "European Union (EUR-Lex)", "year": 2024, "topics": ["dpp", "regulation"]},
     {"title": "EU Strategy for Sustainable and Circular Textiles (European Commission)", "doc_type": "regulation",
-     "url": "https://environment.ec.europa.eu/strategy/textiles-strategy_en"},
+     "url": "https://environment.ec.europa.eu/strategy/textiles-strategy_en",
+     "source": "European Commission", "year": 2022, "topics": ["dpp", "regulation"]},
+    {"title": "EU PEF Category Rules for Apparel and Footwear", "doc_type": "standard",
+     "url": null, "skip": true,
+     "source": "European Commission", "year": null, "version": null, "topics": ["pef", "product_footprint", "allocation"],
+     "TODO": "Not indexed yet. The Commission page https://green-business.ec.europa.eu/environmental-footprint-methods/pef-method_en lists 'Apparel and Footwear' among the existing PEFCRs, but its link goes to the facilitator site https://www.2bpolicy.eu/facilitation, not to the document. Find the latest version the Commission publishes, then set url, version and year (publication date) here and remove skip."},
     {"title": "ISO 14064 (summary)", "doc_type": "standard",
-     "url": "https://en.wikipedia.org/wiki/ISO_14064"}
+     "url": "https://en.wikipedia.org/wiki/ISO_14064",
+     "source": "Wikipedia", "year": null, "topics": ["iso14064"]}
   ]
 }

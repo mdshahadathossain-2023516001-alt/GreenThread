@@ -244,12 +244,21 @@ export const AskQuestion = z.object({
   thread_id: Id.optional(),
 });
 
+/** Knowledge-base topic tags; the same list as services/core/app/assistant/topics.py. */
+export const KB_TOPICS = [
+  "scope1", "scope2", "scope3", "product_footprint", "pef", "allocation", "dpp", "regulation",
+  "electricity_factor", "fuel_factor", "tariff", "iso14064", "buyer_requirements",
+] as const;
+
 export const KbDocumentInput = z.object({
   title: z.string().trim().min(1).max(300),
   doc_type: z.enum(["standard", "regulation", "buyer_code", "internal"]).default("buyer_code"),
   language: z.enum(["en", "bn"]).default("en"),
   source_url: z.url({ protocol: /^https$/ }).optional(),
   url: z.url({ protocol: /^https$/ }).optional(),
+  // plan 3: topic tags (services/core/app/assistant/topics.py) and the document's year
+  topics: z.array(z.enum(KB_TOPICS)).max(6).optional(),
+  year: z.coerce.number().int().min(1900).max(2100).optional(),
 });
 
 // ---------------------------------------------------------------------------

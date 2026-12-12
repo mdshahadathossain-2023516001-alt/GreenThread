@@ -11,7 +11,7 @@ export const GET = route<{ id: string }>({}, async ({ supabase, params }) => {
   await requireRole(supabase, fid, null);
   const { data, error } = await supabase
     .from("kb_documents")
-    .select("id, factory_id, title, source_url, doc_type, language, status, chunk_count, error, uploaded_at")
+    .select("id, factory_id, title, source_url, doc_type, language, status, chunk_count, error, uploaded_at, topics, year, version")
     .or(`factory_id.is.null,factory_id.eq.${fid}`)
     .order("uploaded_at", { ascending: false })
     .limit(200);
@@ -19,7 +19,7 @@ export const GET = route<{ id: string }>({}, async ({ supabase, params }) => {
   return { data: data.map((d) => ({ ...d, shared: d.factory_id === null })) };
 });
 
-// POST /api/v1/factories/{id}/kb/documents (multipart: file or url, title, doc_type, language)
+// POST /api/v1/factories/{id}/kb/documents (multipart: file or url, title, doc_type, language, topics, year)
 // factory_admin uploads a buyer code or internal document; the core service indexes it.
 export const POST = route<{ id: string }>({ write: true }, async ({ supabase, req, params, accessToken }) => {
   const fid = id(params.id, "factory");
@@ -33,6 +33,8 @@ export const POST = route<{ id: string }>({ write: true }, async ({ supabase, re
     language: form.get("language") ?? undefined,
     source_url: form.get("source_url") || undefined,
     url: form.get("url") || undefined,
+    topics: form.getAll("topics").length ? form.getAll("topics").map(String) : undefined,
+    year: form.get("year") || undefined,
   });
   if (!fields.success) throw fromZod(fields.error);
   const file = form.get("file");
@@ -43,7 +45,10 @@ export const POST = route<{ id: string }>({ write: true }, async ({ supabase, re
 
   const fwd = new FormData();
   fwd.set("factory_id", fid);
-  for (const [k, v] of Object.entries(fields.data)) if (v) fwd.set(k, String(v));
+  for (const [k, v] of Object.entries(fields.data)) {
+    if (k === "topics") { if (Array.isArray(v) && v.length) fwd.set("topics", v.join(",")); }
+    else if (v) fwd.set(k, String(v));
+  }
   if (hasFile) fwd.set("file", file, file.name);
   const res = await coreFetch("/assistant/documents", { body: fwd, userToken: accessToken, timeoutMs: 300_000 });
   if (!res.ok) throw await coreError(res);

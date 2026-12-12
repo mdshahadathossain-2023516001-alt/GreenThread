@@ -30,7 +30,7 @@ from .ingestion.mqtt import MqttSubscriber, handle_messages
 from .ingestion.readings import rollup_touched
 from .ml import anomalies, forecast, recommendations, registry
 from .optimize import scheduler
-from .assistant import agent as assistant_agent, auth as assistant_auth, store as kb_store
+from .assistant import agent as assistant_agent, auth as assistant_auth, store as kb_store, topics as kb_topics
 from .security import require_core_key
 
 log = logging.getLogger("greenthread.core")
@@ -216,6 +216,8 @@ async def post_kb_document(title: str = Form(..., min_length=1, max_length=300),
                            doc_type: Literal["standard", "regulation", "buyer_code", "internal"] = Form("internal"),
                            language: Literal["en", "bn"] = Form("en"), factory_id: str | None = Form(default=None),
                            source_url: str | None = Form(default=None), url: str | None = Form(default=None),
+                           topics: str | None = Form(default=None, description="comma-separated topic tags"),
+                           year: int | None = Form(default=None, ge=1900, le=2100),
                            file: UploadFile | None = File(default=None),
                            user: dict | None = Depends(assistant_auth.optional_user), conn=Depends(get_conn)):
     """Upload and index a document. A factory_admin adds documents for their factory;
@@ -229,6 +231,10 @@ async def post_kb_document(title: str = Form(..., min_length=1, max_length=300),
         raise err(403, "forbidden", "only the platform adds shared documents")
     if bool(file) == bool(url):
         raise err(422, "validation_failed", "send a file or a url")
+    tags = [t.strip() for t in (topics or "").split(",") if t.strip()]
+    unknown = [t for t in tags if t not in kb_topics.TOPICS]
+    if unknown:
+        raise err(422, "validation_failed", f"unknown topics: {', '.join(unknown)}; use {', '.join(kb_topics.TOPICS)}")
     try:
         if url:
             docs, data, ctype = kb_store.load_url(url)
@@ -249,7 +255,7 @@ async def post_kb_document(title: str = Form(..., min_length=1, max_length=300),
                 docs = kb_store.load_text(data, file.filename or title)
         out = kb_store.index_document(conn, factory_id=factory_id, title=title, doc_type=doc_type, language=language,
                                       source_url=source_url, docs=docs, storage_path=None,
-                                      uploaded_by=user["sub"] if user else None)
+                                      uploaded_by=user["sub"] if user else None, topics=tags, year=year)
     except kb_store.NotConfigured as e:
         raise err(503, "not_configured", str(e)) from e
     except (ValueError, httpx.HTTPError) as e:

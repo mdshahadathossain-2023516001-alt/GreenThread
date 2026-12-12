@@ -768,7 +768,14 @@ export type Database = {
           chunk_index: number;
           content: string;
           metadata: Json;
-          embedding: unknown;
+          embedding: unknown | null;
+          section_title: string | null;
+          section_path: string | null;
+          source: string | null;
+          year: number | null;
+          topic: string[];
+          embedding_model: string;
+          embedding_bge: unknown | null;
         };
         Insert: {
           id?: number;
@@ -777,7 +784,14 @@ export type Database = {
           chunk_index: number;
           content: string;
           metadata?: Json;
-          embedding: unknown;
+          embedding?: unknown | null;
+          section_title?: string | null;
+          section_path?: string | null;
+          source?: string | null;
+          year?: number | null;
+          topic?: string[];
+          embedding_model?: string;
+          embedding_bge?: unknown | null;
         };
         Update: {
           id?: number;
@@ -786,7 +800,14 @@ export type Database = {
           chunk_index?: number;
           content?: string;
           metadata?: Json;
-          embedding?: unknown;
+          embedding?: unknown | null;
+          section_title?: string | null;
+          section_path?: string | null;
+          source?: string | null;
+          year?: number | null;
+          topic?: string[];
+          embedding_model?: string;
+          embedding_bge?: unknown | null;
         };
         Relationships: [];
       };
@@ -804,6 +825,9 @@ export type Database = {
           error: string | null;
           uploaded_by: string | null;
           uploaded_at: string;
+          year: number | null;
+          topics: string[];
+          version: string | null;
         };
         Insert: {
           id?: string;
@@ -818,6 +842,9 @@ export type Database = {
           error?: string | null;
           uploaded_by?: string | null;
           uploaded_at?: string;
+          year?: number | null;
+          topics?: string[];
+          version?: string | null;
         };
         Update: {
           id?: string;
@@ -832,6 +859,9 @@ export type Database = {
           error?: string | null;
           uploaded_by?: string | null;
           uploaded_at?: string;
+          year?: number | null;
+          topics?: string[];
+          version?: string | null;
         };
         Relationships: [];
       };
@@ -1733,7 +1763,7 @@ export type Database = {
       invite_member: { Args: { p_factory: string; p_email: string; p_role: Database["public"]["Enums"]["member_role"]; p_valid_until?: string | null }; Returns: Json };
       is_buyer_of: { Args: { oid: string }; Returns: boolean };
       is_member: { Args: { fid: string; roles?: string[] | null }; Returns: boolean };
-      match_chunks: { Args: { query_embedding: unknown; p_factory_id: string; k?: number | null }; Returns: { id: number | null; document_id: string | null; chunk_index: number | null; content: string | null; metadata: Json | null; title: string | null; source_url: string | null; doc_type: string | null; factory_id: string | null; similarity: number | null }[] };
+      match_chunks: { Args: { query_embedding: unknown; p_factory_id: string; k?: number | null; p_topics?: string[] | null }; Returns: { id: number | null; document_id: string | null; chunk_index: number | null; content: string | null; metadata: Json | null; title: string | null; source_url: string | null; doc_type: string | null; factory_id: string | null; similarity: number | null; section_title: string | null; section_path: string | null; source: string | null; year: number | null; topic: string[] | null }[] };
       order_emission_parts: { Args: { p_order: string; p_from?: string | null; p_to?: string | null }; Returns: { bucket: string | null; line_id: string | null; energy_source: Database["public"]["Enums"]["energy_source"] | null; unit: string | null; share: number | null; energy: number | null; energy_raw: number | null; energy_filled: number | null; energy_estimated: number | null; energy_simulated: number | null; kg_co2e: number | null; kg_missing_factor: number | null; factor_ids: string[] | null }[] };
       publish_passport: { Args: { p_passport: string; p_payload: Json; p_sha256: string; p_signature: string; p_key_id: string; p_slug: string; p_published_at: string; p_actor: string; p_reason?: string | null }; Returns: Database["public"]["Tables"]["passports"]["Row"] };
       pv: { Args: { p_value: number; p_measured: number; p_bill: number; p_estimated: number; p_simulated: number; p_ref: string; p_factor_ids?: string[] | null; p_digits?: number | null }; Returns: Json };

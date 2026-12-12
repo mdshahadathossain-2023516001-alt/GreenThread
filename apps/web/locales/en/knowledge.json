@@ -19,7 +19,11 @@
   "shared": "All factories",
   "factory_only": "This factory",
   "status": "Status",
-  "statuses": { "ready": "Ready", "indexing": "Indexing", "failed": "Failed" },
+  "statuses": {
+    "ready": "Ready",
+    "indexing": "Indexing",
+    "failed": "Failed"
+  },
   "passages": "Passages",
   "added": "Added",
   "delete": "Delete",
@@ -28,6 +32,25 @@
     "buyer_code": "Buyer code",
     "internal": "Internal",
     "standard": "Standard",
-    "regulation": "Regulation"
+    "regulation": "Regulation",
+    "reference": "Reference table"
+  },
+  "topics": "Topics",
+  "topics_hint": "The assistant searches only documents tagged with the question's topic. Left empty, topics are read from the text.",
+  "year": "Year published",
+  "topic_names": {
+    "scope1": "Scope 1",
+    "scope2": "Scope 2",
+    "scope3": "Scope 3",
+    "product_footprint": "Product footprint",
+    "pef": "PEF",
+    "allocation": "Allocation",
+    "dpp": "Digital product passport",
+    "regulation": "Regulation",
+    "electricity_factor": "Electricity factor",
+    "fuel_factor": "Fuel factor",
+    "tariff": "Tariff",
+    "iso14064": "ISO 14064",
+    "buyer_requirements": "Buyer requirements"
   }
 }

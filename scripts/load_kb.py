@@ -1,16 +1,24 @@
 #!/usr/bin/env python3
-"""Index the shared starter documents for the compliance assistant (platform admin task).
+"""Index the shared knowledge-base documents for the compliance assistant (platform admin task).
 
-    DATABASE_URL=... OPENAI_API_KEY=... services/core/.venv/bin/python scripts/load_kb.py [--list scripts/kb_starter.json]
+    DATABASE_URL=... OPENAI_API_KEY=... services/core/.venv/bin/python scripts/load_kb.py [options]
 
-Each document is fetched, split (1,000 characters, 150 overlap), embedded with
-text-embedding-3-small and stored as a shared document (factory_id null).
-Documents whose title is already indexed are skipped.
+    --list FILE        documents to index (default scripts/kb_starter.json)
+    --rechunk          re-index documents that are already indexed (by section, with topics)
+    --file TITLE=PATH  index a local copy instead of downloading (e.g. EUR-Lex refuses automated downloads)
+    --reference        rebuild the emission-factor and BERC tariff documents from the database
+
+Each document is fetched, split by section (headings or PDF outline, then pieces of
+at most 1,500 characters with a 150-character overlap), tagged with its topics,
+source and year, embedded with EMBEDDING_MODEL and stored as a shared document
+(factory_id null). Entries with "skip": true (e.g. a document whose URL is still a
+TODO) are listed and left out.
 """
 from __future__ import annotations
 
 import argparse
 import json
+import mimetypes
 import os
 import sys
 from pathlib import Path
@@ -23,36 +31,64 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--database-url", default=os.environ.get("DATABASE_URL"))
     ap.add_argument("--list", type=Path, default=ROOT / "scripts/kb_starter.json")
+    ap.add_argument("--rechunk", action="store_true", help="re-index documents that are already indexed")
+    ap.add_argument("--file", action="append", default=[], metavar="TITLE=PATH", help="use a local copy for this title")
+    ap.add_argument("--reference", action="store_true", help="rebuild the reference documents from the database")
     args = ap.parse_args()
     if not args.database_url:
         ap.error("set DATABASE_URL or --database-url")
     os.environ["DATABASE_URL"] = args.database_url
+    files = dict(f.split("=", 1) for f in args.file)
 
     import psycopg
     from psycopg.rows import dict_row
 
     from app import storage
-    from app.assistant import store
+    from app.assistant import reference, store
 
     items = json.loads(args.list.read_text())["documents"]
+    failed = 0
     with psycopg.connect(args.database_url, row_factory=dict_row) as conn:
+        if args.reference:
+            for r in reference.refresh(conn):
+                print(f"{r.get('status', 'ready'):7} {r['title']} ({r.get('chunks', 0)} chunks)")
+            conn.commit()
         for item in items:
-            exists = conn.execute("select 1 from public.kb_documents where factory_id is null and title = %s",
-                                  (item["title"],)).fetchone()
-            if exists:
-                print(f"skip   {item['title']}")
+            title = item["title"]
+            if item.get("skip"):
+                print(f"todo    {title}: {item.get('TODO', 'skipped')}")
                 continue
-            docs, data, ctype = store.load_url(item["url"])
-            out = store.index_document(conn, factory_id=None, title=item["title"], doc_type=item["doc_type"],
-                                       language=item.get("language", "en"), source_url=item["url"], docs=docs,
-                                       storage_path=None, uploaded_by=None)
-            ext = "pdf" if ctype == "application/pdf" else "html"
+            existing = conn.execute("select id::text as id from public.kb_documents where factory_id is null and title = %s",
+                                    (title,)).fetchone()
+            if existing and not args.rechunk:
+                print(f"skip    {title}")
+                continue
+            try:
+                if title in files:
+                    path = Path(files[title])
+                    data = path.read_bytes()
+                    ctype = mimetypes.guess_type(path.name)[0] or "text/plain"
+                    docs = (store.load_pdf(data, str(path)) if ctype == "application/pdf" else
+                            [store.Document(page_content=store.html_text(data.decode("utf-8", "replace")), metadata={})]
+                            if ctype == "text/html" else store.load_text(data, str(path)))
+                else:
+                    docs, data, ctype = store.load_url(item["url"])
+            except Exception as e:  # noqa: BLE001 - report and carry on with the other documents
+                print(f"failed  {title}: {e}")
+                failed += 1
+                continue
+            out = store.index_document(conn, factory_id=None, title=title, doc_type=item["doc_type"],
+                                       language=item.get("language", "en"), source_url=item.get("url"), docs=docs,
+                                       storage_path=None, uploaded_by=None, topics=item.get("topics"),
+                                       source=item.get("source"), year=item.get("year"), version=item.get("version"),
+                                       document_id=existing["id"] if existing else None)
+            ext = "pdf" if ctype == "application/pdf" else "html" if ctype == "text/html" else "txt"
             path = f"shared/{out['document_id']}.{ext}"
             storage.put("kb", path, data, ctype)
             conn.execute("update public.kb_documents set storage_path = %s where id = %s", (path, out["document_id"]))
             conn.commit()
-            print(f"{out['status']:6} {item['title']} ({out['chunks']} chunks)")
-    return 0
+            print(f"{out['status']:7} {title} ({out['chunks']} chunks, {out.get('sections', 0)} sections)")
+    return 1 if failed else 0
 
 
 if __name__ == "__main__":

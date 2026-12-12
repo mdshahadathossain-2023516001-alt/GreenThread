@@ -1,5 +1,11 @@
 """Compliance assistant: retrieved passages + factory-data tools + Claude (via langchain-anthropic).
 
+Retrieval (plan 3): the question's topic comes from a keyword map (small model as
+fallback); the top 4 passages within that topic are searched; if the best one is
+below 0.75 similarity, a knowledge question is answered "not found in the
+knowledge base" without calling the model. Each cited passage carries its source,
+year and section path.
+
 Grounding rules, enforced in code and not only in the prompt:
   * every answer must cite at least one source: a passage [D#] or a tool result [T#];
     an answer with no valid citation becomes "not found in your documents"
@@ -24,7 +30,8 @@ from zoneinfo import ZoneInfo
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, SystemMessage, ToolMessage
 
 from ..config import get_settings
-from .store import NotConfigured, PgVectorStore, get_embeddings
+from . import topics as topic_tags
+from .store import MAX_K, NotConfigured, PgVectorStore, get_embeddings
 from .tools import build_tools
 
 MAX_TOOL_ROUNDS = 5
@@ -32,6 +39,10 @@ NOT_FOUND = "NOT_FOUND"
 NOT_FOUND_TEXT = {
     "en": "Not found in your documents. I could not find a source for this in your documents or your factory's data.",
     "bn": "আপনার নথিতে পাওয়া যায়নি। আপনার নথি বা কারখানার তথ্যে এর কোনো উৎস খুঁজে পাইনি।",
+}
+NOT_IN_KB_TEXT = {
+    "en": "Not found in the knowledge base. No passage in the indexed standards and documents answers this closely enough.",
+    "bn": "জ্ঞানভান্ডারে পাওয়া যায়নি। সংরক্ষিত মানদণ্ড ও নথির কোনো অংশ এই প্রশ্নের যথেষ্ট কাছাকাছি উত্তর দেয় না।",
 }
 UNVERIFIED_TEXT = {
     "en": "I could not give an answer whose figures all come from your data and documents, so I have not answered.",
@@ -123,15 +134,20 @@ class Sources:
     tool_results: list[dict] = field(default_factory=list)  # T1..Tn
 
     def add_passages(self, scored) -> list[dict]:
+        """Keep the top 4 when the best passage reaches the similarity threshold; none otherwise."""
         s = get_settings()
+        scored = sorted(scored, key=lambda x: -x[1])[:MAX_K]
+        if not scored or scored[0][1] < s.retrieval_min_similarity:
+            return []
         new = []
         seen = {p["chunk_id"] for p in self.passages}
         for doc, sim in scored:
-            if sim < s.retrieval_min_similarity or doc.metadata["chunk_id"] in seen:
+            if doc.metadata["chunk_id"] in seen:
                 continue
             item = {"label": f"D{len(self.passages) + 1}", "type": "document", "similarity": round(sim, 3),
                     "text": doc.page_content, **{k: doc.metadata.get(k) for k in
-                                                ("chunk_id", "document_id", "chunk_index", "title", "source_url", "page", "doc_type")}}
+                                                ("chunk_id", "document_id", "chunk_index", "title", "source_url", "page",
+                                                 "doc_type", "source", "year", "section_title", "section_path", "topic")}}
             self.passages.append(item)
             seen.add(item["chunk_id"])
             new.append(item)
@@ -142,8 +158,11 @@ class Sources:
             return "(no passage matched this question)"
         blocks = []
         for p in self.passages:
-            where = f", page {p['page']}" if p.get("page") else ""
-            blocks.append(f"[{p['label']}] {p['title']}{where}:\n{p['text']}")
+            where = p.get("section_path") or p["title"]
+            if p.get("page"):
+                where += f", page {p['page']}"
+            origin = ", ".join(str(x) for x in (p.get("source"), p.get("year")) if x)
+            blocks.append(f"[{p['label']}] {where}" + (f" ({origin})" if origin else "") + f":\n{p['text']}")
         return "\n\n".join(blocks)
 
     def context_text(self) -> str:
@@ -163,20 +182,37 @@ class Sources:
         return None
 
 
+_DEFAULT = object()
+
+
 def run(conn, user: dict, factory: dict, question: str, history: list[dict] | None = None,
-        model=None, embeddings=None) -> Iterator[tuple[str, dict]]:
+        model=None, embeddings=None, topic_classifier=_DEFAULT) -> Iterator[tuple[str, dict]]:
     """Answer one question. Yields (event, data): status, sources, tool, answer."""
     lang = language_of(question)
     tz = factory["timezone"]
     src = Sources()
 
-    yield "status", {"step": "searching_documents"}
+    if topic_classifier is _DEFAULT:
+        topic_classifier = topic_tags.model_classifier()
+    topics, how = topic_tags.classify_question(question, topic_classifier)
+    data_question = topic_tags.is_data_question(question)
+
+    yield "status", {"step": "searching_documents", "topics": topics}
+    searched = False
     try:
         store = PgVectorStore(conn, embeddings or get_embeddings(), factory_id=factory["id"], user=user)
-        found = src.add_passages(store.similarity_search_with_score(question, k=get_settings().retrieval_k))
+        found = src.add_passages(store.similarity_search_with_score(question, k=get_settings().retrieval_k, topics=topics))
+        searched = True
     except NotConfigured:
         store, found = None, []
-    yield "sources", {"passages": [{k: v for k, v in p.items() if k != "text"} for p in found]}
+    yield "sources", {"passages": [{k: v for k, v in p.items() if k != "text"} for p in found], "topics": topics,
+                      "topic_source": how}
+
+    if searched and topics and not found and not data_question:
+        # a knowledge question with no passage close enough: say so, without calling the model
+        yield "answer", {"text": NOT_IN_KB_TEXT[lang], "citations": [], "not_found": True, "outcome": "not_found_kb",
+                         "unverified_numbers": [], "language": lang, "tool_calls": [], "topics": topics}
+        return
 
     tools = {t.name: t for t in build_tools(conn, user, factory["id"], tz)}
     llm = (model or get_chat_model()).bind_tools(list(tools.values()))
@@ -246,4 +282,5 @@ def run(conn, user: dict, factory: dict, question: str, history: list[dict] | No
         citations = []
     yield "answer", {"text": text, "citations": citations, "not_found": outcome != "ok", "outcome": outcome,
                      "unverified_numbers": unverified if outcome == "unverified" else [], "language": lang,
-                     "tool_calls": [{"label": t["label"], "tool": t["tool"], "args": t["args"]} for t in src.tool_results]}
+                     "tool_calls": [{"label": t["label"], "tool": t["tool"], "args": t["args"]} for t in src.tool_results],
+                     "topics": topics}

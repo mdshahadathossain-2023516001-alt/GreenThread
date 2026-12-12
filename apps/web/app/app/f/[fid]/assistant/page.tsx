@@ -9,7 +9,9 @@ import { useFormat } from "@/lib/format";
 
 type Citation = {
   label: string; type: "document" | "tool"; title?: string; source_url?: string | null; page?: number | null;
-  excerpt?: string; tool?: string; args?: Record<string, unknown>; source?: string;
+  excerpt?: string; tool?: string; args?: Record<string, unknown>; source?: string | null;
+  // document passages (plan 3): where in the document, and its publisher and year
+  section_path?: string | null; year?: number | null; doc_type?: string;
 };
 type Message = { id: string; role: "user" | "assistant"; content: string; citations: Citation[]; not_found?: boolean; pending?: boolean };
 type Thread = { id: string; title: string; updated_at: string };
@@ -174,6 +176,9 @@ export default function Assistant() {
                         <li key={c.label}>
                           <button type="button" onClick={() => setOpen(c)} className="rounded-full px-2 py-0.5 text-ink-700 ring-1 ring-ink-200 hover:bg-ink-100">
                             [{c.label}] {c.type === "document" ? c.title : t(`tools.${c.tool}`, { defaultValue: c.tool ?? "" })}
+                            {c.type === "document" && (c.source || c.year) && (
+                              <span className="text-ink-500"> · {[c.source, c.year].filter(Boolean).join(", ")}</span>
+                            )}
                           </button>
                         </li>
                       ))}
@@ -207,6 +212,11 @@ export default function Assistant() {
             </div>
             {open.type === "document" ? (
               <>
+                {open.section_path && <p className="text-sm text-ink-700">{t("section", { path: open.section_path })}</p>}
+                {(open.source || open.year) && (
+                  <p className="text-xs text-ink-500">{t("published", { source: open.source ?? "", year: open.year ?? "" })}</p>
+                )}
+                {open.doc_type === "reference" && <p className="text-xs text-ink-500">{t("reference_note")}</p>}
                 {open.page && <p className="text-xs text-ink-500">{t("page", { page: f.num(open.page) })}</p>}
                 <blockquote className="mt-2 whitespace-pre-wrap border-l-4 border-accent-500 pl-3 text-sm text-ink-800">{open.excerpt}</blockquote>
                 {open.source_url && (

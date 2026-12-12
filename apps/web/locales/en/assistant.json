@@ -23,5 +23,8 @@
     "get_recommendations": "recommendations",
     "get_order_footprint": "order footprint",
     "get_schedule": "schedule"
-  }
+  },
+  "section": "Section: {{path}}",
+  "published": "Source: {{source}} {{year}}",
+  "reference_note": "Generated from GreenThread's own factor and tariff tables, the values the calculations use."
 }

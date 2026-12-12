@@ -23,5 +23,8 @@
     "get_recommendations": "সুপারিশ",
     "get_order_footprint": "অর্ডারের ফুটপ্রিন্ট",
     "get_schedule": "শিডিউল"
-  }
+  },
+  "section": "অংশ: {{path}}",
+  "published": "উৎস: {{source}} {{year}}",
+  "reference_note": "GreenThread-এর নিজস্ব গুণক ও ট্যারিফ টেবিল থেকে তৈরি; হিসাবে এই মানগুলোই ব্যবহার হয়।"
 }
