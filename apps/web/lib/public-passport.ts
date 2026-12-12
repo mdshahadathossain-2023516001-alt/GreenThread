@@ -33,3 +33,13 @@ export async function checkPassport(p: PublicPassport): Promise<VerifyResult> {
   }
   return verifyPassport({ payload: p.payload, sha256: p.sha256, signature: p.signature, publicKey: p.public_key });
 }
+
+export type PublicPassportText = { summary_en: string; summary_bn: string; points: { text: string; source_ref: string }[]; created_at: string };
+
+/** The AI-written summary, only when verified against the published payload (null otherwise). */
+export async function getPublicPassportText(slug: string): Promise<PublicPassportText | null> {
+  if (!SLUG.test(slug)) return null;
+  const { data, error } = await anonClient().rpc("get_public_passport_text", { p_slug: slug });
+  if (error) return null;               // the summary is optional; never block the passport page on it
+  return ((data as PublicPassportText[] | null) ?? [])[0] ?? null;
+}

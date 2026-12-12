@@ -1,0 +1,102 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "utility": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "The company that issued the bill, as printed (e.g. DESCO, Titas, REB)"
+    },
+    "account_no_last4": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Last four digits of the account number only"
+    },
+    "period_start": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Billing period start, YYYY-MM-DD"
+    },
+    "period_end": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Billing period end, YYYY-MM-DD"
+    },
+    "units": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Printed energy consumed in the period"
+    },
+    "unit": {
+      "anyOf": [
+        {
+          "enum": [
+            "kWh",
+            "m3",
+            "L"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "kWh for electricity, m3 for gas, L for liquid fuel"
+    },
+    "amount_bdt": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Total amount payable in Taka"
+    },
+    "confidence": {
+      "description": "Probability that every returned field is correct",
+      "type": "number"
+    }
+  },
+  "required": [
+    "utility",
+    "account_no_last4",
+    "period_start",
+    "period_end",
+    "units",
+    "unit",
+    "amount_bdt",
+    "confidence"
+  ],
+  "type": "object"
+}

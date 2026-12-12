@@ -1,0 +1,42 @@
+{
+  "$defs": {
+    "PassportPoint": {
+      "additionalProperties": false,
+      "properties": {
+        "text": {
+          "type": "string"
+        },
+        "source_ref": {
+          "description": "JSON path of the payload figure, e.g. emissions.kg_co2e_total",
+          "type": "string"
+        }
+      },
+      "required": [
+        "text",
+        "source_ref"
+      ],
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "summary_en": {
+      "type": "string"
+    },
+    "summary_bn": {
+      "type": "string"
+    },
+    "points": {
+      "items": {
+        "$ref": "#/$defs/PassportPoint"
+      },
+      "type": "array"
+    }
+  },
+  "required": [
+    "summary_en",
+    "summary_bn",
+    "points"
+  ],
+  "type": "object"
+}

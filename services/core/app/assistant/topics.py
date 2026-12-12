@@ -90,27 +90,23 @@ def chunk_topics(text: str, doc_topics: list[str] | None, doc_type: str | None =
     return list(dict.fromkeys([*(narrowed or base), *keep]))
 
 
-def model_classifier():
-    """The small model as a fallback classifier: returns a function question -> topics,
-    or None when no Anthropic key is configured. Topic classification is routed to
-    the small model (plan 3, model routing)."""
-    if not os.environ.get("ANTHROPIC_API_KEY"):
+def model_classifier(conn=None, factory_id: str | None = None, user_id: str | None = None):
+    """The small model (Haiku, TOPIC_MODEL) as a fallback classifier: a function
+    question -> topics, or None when no Anthropic key is configured. Calls go
+    through app.ai.client, so they are logged and count against the budget."""
+    if not os.environ.get("ANTHROPIC_API_KEY") or conn is None:
         return None
-    from langchain_anthropic import ChatAnthropic
-    from pydantic import BaseModel, Field
+    from ..ai import client as ai
+    from ..ai.schemas import Topics
 
-    from ..config import get_settings
-
-    class Topics(BaseModel):
-        topics: list[str] = Field(description="Zero to three topic tags from the allowed list")
-
-    llm = ChatAnthropic(model=get_settings().topic_model, max_tokens=200, max_retries=2, timeout=30)
-    structured = llm.with_structured_output(Topics)
-    prompt = ("Classify the question into topic tags for a garment-industry emissions knowledge base. Allowed tags: "
-              + ", ".join(TOPICS) + ". Return at most three tags, or none if the question fits none of them.\n\nQuestion: ")
+    system = ai.system_blocks("Classify the question into topic tags for a garment-industry emissions knowledge base. "
+                              "Allowed tags: " + ", ".join(TOPICS) + ". Return at most three tags, or none if the "
+                              "question fits none of them.")
 
     def classify(question: str) -> list[str]:
-        out = structured.invoke(prompt + question)
+        out = ai.structured_call(conn, ai.Request(task="topic", system=system, content=question, schema=Topics,
+                                                  max_tokens=256, effort="low"), factory_id=factory_id, user_id=user_id,
+                                 ref="topic")
         return [t for t in out.topics if t in TOPICS][:3]
 
     return classify

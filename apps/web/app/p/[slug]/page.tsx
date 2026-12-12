@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { intlLocale, type Locale } from "@/lib/i18n/config";
 import { getT } from "@/lib/i18n/server";
 import { SOURCE_TYPES, prov, sourceShares, val, type Figure } from "@/lib/figure";
-import { checkPassport, getPublicPassport } from "@/lib/public-passport";
+import { checkPassport, getPublicPassport, getPublicPassportText } from "@/lib/public-passport";
 
 export const revalidate = 60;
 
@@ -35,7 +35,7 @@ export default async function PassportPage({ params, searchParams }: Props) {
   const lang: Locale = (await searchParams).lang === "bn" ? "bn" : "en";
   const p = await getPublicPassport(slug);
   if (!p) notFound();
-  const v = await checkPassport(p);
+  const [v, summary] = await Promise.all([checkPassport(p), getPublicPassportText(slug)]);
   const pl = p.payload as Payload;
   const { t } = await getT("passport", lang);
   const { t: tc } = await getT("common", lang);
@@ -108,6 +108,17 @@ export default async function PassportPage({ params, searchParams }: Props) {
           <span className="muted">{t("data_quality")}</span>
         </div>
       </section>
+
+      {summary && v.verified && (
+        <section aria-label={t("summary_title")}>
+          <h2>{t("summary_title")}</h2>
+          <p>{lang === "bn" ? summary.summary_bn : summary.summary_en}</p>
+          {lang === "en" && summary.points.length > 0 && (
+            <ul className="small">{summary.points.map((x) => <li key={x.source_ref + x.text}>{x.text}</li>)}</ul>
+          )}
+          <p className="note small">{t("summary_note")}</p>
+        </section>
+      )}
 
       <section aria-label={t("where_from")}>
         <h2>{t("where_from")}</h2>

@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useFactory } from "@/components/app/FactoryContext";
+import { AiUsage } from "@/components/app/AiUsage";
 import { Loading, LoadError } from "@/components/app/Status";
 import { Badge, Button, Card, DataTable, EmptyState } from "@/components/ui";
 import { send, useApi, useErrorText } from "@/lib/api-client";
@@ -88,6 +89,7 @@ export default function Settings() {
       </div>
       {msg && <p role="status" className={`rounded-lg p-3 text-sm ${msg.tone === "good" ? "bg-brand-50 text-brand-700" : "bg-alert-50 text-alert-700"}`}>{msg.text}</p>}
 
+      {(factory.isAdmin || factory.isCompliance) && <AiUsage factoryId={factory.id} />}
       <Card title={t("tariff_title")}>
         <p className="mb-3 text-sm text-ink-600">{t("tariff_help")}</p>
         {tariffs.error && <LoadError error={tariffs.error} onRetry={tariffs.reload} />}

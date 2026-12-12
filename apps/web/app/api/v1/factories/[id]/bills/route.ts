@@ -19,9 +19,10 @@ export const GET = route<{ id: string }>({}, async ({ supabase, req, params }) =
   return page(data, q.limit, "created_at");
 });
 
-// POST /api/v1/factories/{id}/bills (multipart: file). Stores the bill under the
+// POST /api/v1/factories/{id}/bills (multipart: file, optional defer=true). Stores the bill under the
 // user's session (Storage RLS), then the core service extracts the fields.
 // Returns the extracted fields; bills below the confidence threshold wait for review.
+// defer=true queues the bill for the monthly batch (half the AI cost, results within a day of the run).
 export const POST = route<{ id: string }>({ write: true }, async ({ supabase, req, params, user }) => {
   const fid = id(params.id, "factory");
   await requireRole(supabase, fid, ["factory_admin", "energy_manager"]);
@@ -51,6 +52,7 @@ export const POST = route<{ id: string }>({ write: true }, async ({ supabase, re
   const upd = await supabase.from("bills").update({ file_path: path }).eq("id", bill.id);
   if (upd.error) throw fromPostgrest(upd.error);
 
-  const extracted = await callCore("/extract-bill", { json: { bill_id: bill.id } });
+  const defer = form.get("defer") === "true";
+  const extracted = await callCore("/extract-bill", { json: { bill_id: bill.id, defer } });
   return json({ data: { ...extracted, file_path: path } }, { status: 201 });
 });

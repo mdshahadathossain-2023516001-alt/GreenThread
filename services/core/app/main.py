@@ -30,6 +30,7 @@ from .ingestion.mqtt import MqttSubscriber, handle_messages
 from .ingestion.readings import rollup_touched
 from .ml import anomalies, forecast, recommendations, registry
 from .optimize import scheduler
+from .ai import batch as ai_batch, client as ai_client, passport_text
 from .assistant import agent as assistant_agent, auth as assistant_auth, store as kb_store, topics as kb_topics
 from .security import require_core_key
 
@@ -163,6 +164,7 @@ def post_fill_gaps(body: FillGapsIn, conn=Depends(get_conn)):
 
 class ExtractBillIn(BaseModel):
     bill_id: str
+    defer: bool = False         # queue for the monthly Message Batches job instead of extracting now
 
 
 @app.post("/extract-bill", dependencies=internal)
@@ -176,7 +178,7 @@ def post_extract_bill(body: ExtractBillIn, conn=Depends(get_conn)):
     data = storage.get("bills", b["file_path"])
     ctype = "application/pdf" if b["file_path"].lower().endswith(".pdf") else (
         "image/png" if b["file_path"].lower().endswith(".png") else "image/jpeg")
-    out = bills.apply_to_bill(conn, b["id"], data, ctype)
+    out = bills.apply_to_bill(conn, b["id"], data, ctype, defer=body.defer)
     return {"bill_id": b["id"], **out}
 
 
@@ -321,6 +323,9 @@ def post_ask(body: AskIn, user: dict = Depends(assistant_auth.current_user)):
                     conn.execute("update public.assistant_threads set updated_at = now() where id = %s", (thread_id,))
                     conn.commit()
                     yield _sse("done", {**data, "thread_id": thread_id, "message_id": msg})
+            except ai_client.BudgetExceeded as e:
+                conn.commit()                     # keep the usage row that records the blocked call
+                yield _sse("error", {"code": "ai_budget_exceeded", "message": str(e)})
             except Exception:  # noqa: BLE001 - report, do not leak internals
                 conn.rollback()
                 log.exception("assistant failed")
@@ -403,8 +408,9 @@ async def post_readings(request: Request, authorization: str | None = Header(def
 
 @app.post("/ingest/bill", dependencies=internal)
 async def post_ingest_bill(factory_id: str = Form(...), file: UploadFile = File(...), user_id: str | None = Form(default=None),
-                           conn=Depends(get_conn)):
-    """Store a bill file, create the bill row and extract it (used when the caller has no Storage access)."""
+                           defer: bool = Form(default=False), conn=Depends(get_conn)):
+    """Store a bill file, create the bill row and extract it (used when the caller has no Storage access).
+    defer=true queues it for the monthly Message Batches job (half price, within a day of the run)."""
     data = await file.read()
     if len(data) > 20 * 1024 * 1024:
         raise err(413, "too_large", "bills are limited to 20 MB")
@@ -418,8 +424,54 @@ async def post_ingest_bill(factory_id: str = Form(...), file: UploadFile = File(
     path = f"{factory_id}/{bill['id']}.{ext}"
     storage.put("bills", path, data, ctype)
     conn.execute("update public.bills set file_path = %s where id = %s", (path, bill["id"]))
-    out = bills.apply_to_bill(conn, bill["id"], data, ctype)
+    out = bills.apply_to_bill(conn, bill["id"], data, ctype, defer=defer)
     return {"bill_id": bill["id"], "file_path": path, **out}
+
+
+@app.post("/jobs/bill-batch/submit", dependencies=internal)
+def post_bill_batch_submit(conn=Depends(get_conn)):
+    """Monthly: send all queued bills through the Message Batches API."""
+    try:
+        return ai_batch.submit_bills(conn)
+    except ai_client.NotConfigured as e:
+        raise err(503, "not_configured", str(e)) from e
+
+
+@app.post("/jobs/bill-batch/collect", dependencies=internal)
+def post_bill_batch_collect(conn=Depends(get_conn)):
+    """Hourly: store the results of batches that have ended."""
+    try:
+        return ai_batch.collect(conn)
+    except ai_client.NotConfigured as e:
+        raise err(503, "not_configured", str(e)) from e
+
+
+class PassportTextIn(BaseModel):
+    passport_id: str
+
+
+@app.post("/ai/passport-text", dependencies=internal)
+def post_passport_text(body: PassportTextIn, user: dict = Depends(assistant_auth.current_user)):
+    """Write the passport's English and Bangla summary (Sonnet); kept only when every
+    number is in the payload. Factory admins, compliance officers and merchandisers."""
+    with connection() as conn:
+        p = conn.execute("select factory_id::text as factory_id from public.passports where id = %s",
+                         (body.passport_id,)).fetchone()
+        if not p or not assistant_auth.is_member(conn, user, p["factory_id"],
+                                                 ["factory_admin", "compliance_officer", "merchandiser"]):
+            raise err(404, "not_found", "passport not found")
+        try:
+            out = passport_text.generate(conn, body.passport_id, user["sub"])
+        except ai_client.BudgetExceeded as e:
+            conn.commit()
+            raise err(429, "ai_budget_exceeded", str(e)) from e
+        except ai_client.NotConfigured as e:
+            raise err(503, "not_configured", str(e)) from e
+        except ai_client.AIError as e:
+            conn.commit()
+            raise err(502, e.code, str(e)) from e
+        conn.commit()
+        return out
 
 
 # ---------------------------------------------------------------------------

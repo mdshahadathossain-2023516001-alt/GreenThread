@@ -6,6 +6,7 @@ import { Badge, Button, Card } from "@/components/ui";
 import { send, useApi, useErrorText } from "@/lib/api-client";
 import { useFormat } from "@/lib/format";
 import { useFactory } from "./FactoryContext";
+import { PassportText } from "./PassportText";
 
 type Flag = {
   id: string; rule: string; severity: "blocking" | "info"; message: string; details: Record<string, unknown>;
@@ -61,6 +62,7 @@ export function PassportReview({ orderId, onChange }: { orderId: string; onChang
   const notesComplete = blocking.every((x) => (notes[x.id] ?? "").trim().length >= 3);
 
   return (
+    <>
     <Card title={t("review.title")}>
       <div className="flex flex-wrap items-center gap-2 text-sm">
         <Badge tone={TONE[open.status]}>{t(`status.${open.status}`)} · {t("version", { v: f.num(open.version) })}</Badge>
@@ -113,5 +115,7 @@ export function PassportReview({ orderId, onChange }: { orderId: string; onChang
         {open.status === "approved" && !factory.isAdmin && <p className="text-sm text-ink-600">{t("review.waiting_publish")}</p>}
       </div>
     </Card>
+    <PassportText passportId={open.id} />
+    </>
   );
 }

@@ -42,5 +42,23 @@
   "no_templates_yet": "No BERC templates have been entered yet. Type the rates from your bill.",
   "template_hint": "Leave a field empty to use the template's value. Source:",
   "tariff_order": "BERC tariff order",
-  "override_hint": "Filled fields override the template for this factory only."
+  "override_hint": "Filled fields override the template for this factory only.",
+  "ai_title": "AI use this month",
+  "ai_spent": "{{spent}} of {{limit}} used",
+  "ai_default_limit": "the platform default limit",
+  "ai_task": "Task",
+  "ai_calls": "Model calls",
+  "ai_cache_hits": "Answered from cache",
+  "ai_batched": "Batched",
+  "ai_blocked": "Blocked by budget",
+  "ai_cost": "Cost (USD)",
+  "ai_note": "Bills use the small model and are cached by file; repeat uploads cost nothing. Calls stop for the rest of the month once the limit is reached.",
+  "ai_empty": "No AI use yet this month.",
+  "ai_tasks": {
+    "bill_extraction": "Bill reading",
+    "topic": "Question topics",
+    "passport_writer": "Passport summaries",
+    "standards_qa": "Standards answers",
+    "assistant": "Assistant (factory data)"
+  }
 }

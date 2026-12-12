@@ -111,6 +111,29 @@ only to the facilitator's site, so the version and date are not recorded yet.
 EUR-Lex refuses automated downloads, so index the ESPR from a copy downloaded by
 hand: `--file "Regulation (EU) 2024/1781 ...=path.pdf"`.
 
+**Prompts and AI cost controls (plan 3, phase I; `services/core/prompts/`, `app/ai/`).**
+Each AI task has its own prompt, model and JSON schema: `bill_extraction` (Claude
+Haiku 5.5, three masked few-shot bills), `passport_writer` and `standards_qa`
+(Claude Sonnet 5.5); topic classification also uses Haiku. Language models only
+read documents and write explanations; Python checks what they return:
+- a bill's units times the factory's tariff must be within 15% of the billed
+  amount, else it goes to human review (no tariff set also means review);
+- passport text is rejected and regenerated (at most three attempts) if any
+  number is not in the payload or a point's `source_ref` is not a payload path;
+- standards answers must cite passages that were sent, with numbers from them.
+
+Every reply is validated with Pydantic and retried once. System prompts, few-shot
+examples and the emission-factor table carry `cache_control`. A bill file's
+SHA-256 (`bills.file_hash`) returns the earlier result without a model call, and
+the repeat upload waits for review so its energy is not counted twice. Bills sent
+with `defer=true` go out monthly through the Message Batches API (half price).
+`ai_usage` logs tokens and cost for every call; a factory past its monthly limit
+(`ai_budgets`, default `AI_MONTHLY_BUDGET_USD`) gets no more calls: bills fall back
+to the regex reader and review, and the assistant says the budget is used up.
+Settings shows the month's use. A verified passport summary appears on the public
+page only while it describes the published payload. The few-shot bills are
+synthetic layouts with masked accounts (TODO: replace with redacted real bills).
+
 **Screens (`apps/web/app/app`).** Sign-in, factory picker, dashboard, orders,
 scheduler, assistant (streamed, with cited sources that open the passage),
 knowledge base and settings. Tailwind uses only the brand tokens in

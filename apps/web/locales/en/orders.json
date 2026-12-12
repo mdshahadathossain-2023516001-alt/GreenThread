@@ -68,5 +68,18 @@
     "unverified_factor": "An emission factor has not been checked against its source",
     "simulated_data": "Part of the footprint is simulated demo data",
     "benchmark_missing": "No peer benchmark is loaded, so the benchmark check could not run"
+  },
+  "text": {
+    "title": "AI summary",
+    "write": "Write summary",
+    "rewrite": "Write again",
+    "writing": "Writing and checking…",
+    "verified": "Every number checked against the passport ({{attempts}} attempt(s)).",
+    "rejected": "The AI could not write a summary whose numbers all match the passport, so none is shown.",
+    "none": "No summary yet. The summary is written from the passport's figures and shown on the public page once published.",
+    "done": "Summary written and checked.",
+    "points": "Key points",
+    "english": "English",
+    "bangla": "Bangla"
   }
 }

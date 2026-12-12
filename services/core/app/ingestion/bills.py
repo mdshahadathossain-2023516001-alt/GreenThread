@@ -1,19 +1,28 @@
 """Bill extraction: DESCO, DPDC, REB (electricity) and Titas (gas) bills.
 
-1. OCR: text layer of a PDF (pypdf), or Tesseract for photos when installed.
-2. A language model (Claude) reads the bill itself plus the OCR text and
-   returns structured fields with a self-reported confidence.
-3. Plausibility checks lower the confidence (wrong unit for the source, odd
-   tariff, impossible period). Under BILL_AUTO_APPROVE (0.9) the bill waits for
-   a human check; at or above it the bill is approved and spread into emissions.
+1. Result cache: the SHA-256 of the file is stored in bills.file_hash. The same
+   file uploaded again for the factory reuses the earlier extraction without a
+   model call, and is held for review as a possible duplicate.
+2. OCR: text layer of a PDF (pypdf), or Tesseract for photos when installed.
+3. Claude Haiku (prompts/bill_extraction.md, three few-shot examples, JSON schema)
+   reads the bill and the OCR text. Pydantic validates the reply; one retry.
+   Bills uploaded with defer=true wait for the monthly Message Batches job
+   (app/ai/batch.py) at half the price.
+4. Python checks the result: plausibility (unit, period, quantity) and, for
+   electricity, that units x the factory's tariff is within 15% of the billed
+   amount. Any failed check, or confidence under BILL_AUTO_APPROVE (0.9), sends
+   the bill to human review; otherwise it is approved and spread into emissions.
 
-Without Anthropic credentials a regex extractor runs instead; its confidence is
-capped at 0.5, so its results always go to a human.
+Without Anthropic credentials, or once the factory's monthly AI budget is spent, a
+regex extractor runs instead; its confidence is capped at 0.5, so its results
+always go to a human.
 """
 from __future__ import annotations
 
 import base64
+import hashlib
 import io
+import json
 import logging
 import os
 import re
@@ -21,44 +30,55 @@ from datetime import date
 
 from pydantic import BaseModel, Field
 
+from ..ai import client as ai
+from ..ai import prompts
+from ..ai.schemas import BillExtraction
 from ..config import get_settings
 
 log = logging.getLogger("greenthread.bills")
 
-PROVIDERS = {"DESCO": "grid_electricity", "DPDC": "grid_electricity", "REB": "grid_electricity",
-             "BPDB": "grid_electricity", "NESCO": "grid_electricity", "WZPDCL": "grid_electricity",
-             "TITAS": "natural_gas", "BAKHRABAD": "natural_gas", "KARNAPHULI": "natural_gas"}
+PROVIDERS = {"DESCO": "grid_electricity", "DPDC": "grid_electricity", "REB": "grid_electricity", "PBS": "grid_electricity",
+             "PALLI BIDYUT": "grid_electricity", "BPDB": "grid_electricity", "NESCO": "grid_electricity",
+             "WZPDCL": "grid_electricity", "TITAS": "natural_gas", "BAKHRABAD": "natural_gas", "KARNAPHULI": "natural_gas",
+             "JALALABAD": "natural_gas"}
 SOURCE_UNIT = {"grid_electricity": "kWh", "natural_gas": "m3", "diesel": "L", "lpg": "L"}
-# plausible BDT per unit ranges (2024-2026 tariffs, generous bounds)
-TARIFF_RANGE = {"grid_electricity": (4.0, 25.0), "natural_gas": (8.0, 80.0)}
+UNIT_SOURCE = {"kWh": "grid_electricity", "m3": "natural_gas"}
+# plausible BDT per unit ranges for sources without a factory tariff (generous bounds)
+TARIFF_RANGE = {"natural_gas": (8.0, 80.0)}
 
 
 class BillFields(BaseModel):
-    provider: str | None = Field(description="Utility name, e.g. DESCO, DPDC, REB, Titas")
-    period_start: str | None = Field(description="Billing period start, YYYY-MM-DD")
-    period_end: str | None = Field(description="Billing period end, YYYY-MM-DD")
-    energy_source: str | None = Field(description="One of: grid_electricity, natural_gas, diesel, lpg")
-    quantity: float | None = Field(description="Energy consumed in the period (not a meter register reading)")
-    unit: str | None = Field(description="Unit of quantity: kWh for electricity, m3 for gas")
-    cost_bdt: float | None = Field(description="Total amount payable in Bangladeshi Taka")
-    confidence: float = Field(description="Your confidence from 0 to 1 that every field above is correct")
-    notes: str | None = Field(default=None, description="Anything unclear, e.g. unreadable digits")
+    """The fields stored on the bill row (the model's reply, mapped by Python)."""
+    provider: str | None = Field(default=None, description="Utility name, e.g. DESCO, DPDC, REB, Titas")
+    period_start: str | None = Field(default=None, description="Billing period start, YYYY-MM-DD")
+    period_end: str | None = Field(default=None, description="Billing period end, YYYY-MM-DD")
+    energy_source: str | None = Field(default=None, description="grid_electricity, natural_gas, diesel, lpg")
+    quantity: float | None = Field(default=None, description="Energy consumed in the period")
+    unit: str | None = Field(default=None, description="kWh for electricity, m3 for gas")
+    cost_bdt: float | None = Field(default=None, description="Total amount payable in Taka")
+    confidence: float = 0.0
+    account_no_last4: str | None = None
+    notes: str | None = None
 
 
-PROMPT = """You are reading a utility bill from a garment factory in Bangladesh (DESCO, DPDC, REB/PBS, \
-BPDB, NESCO or WZPDCL for electricity; Titas or another gas distributor for natural gas). Bills may mix \
-Bangla and English and use Bangla digits (০-৯).
+def source_of(utility: str | None, unit: str | None) -> str | None:
+    """The energy source is decided in Python from the utility name (or the unit)."""
+    up = (utility or "").upper()
+    for name, src in PROVIDERS.items():
+        if name in up:
+            return src
+    return UNIT_SOURCE.get(unit or "")
 
-Extract the billing period, the energy consumed in that period, its unit, and the total amount payable in Taka.
-- quantity is consumption for the period. If the bill shows previous and present meter readings and a \
-multiplying factor, consumption = (present - previous) x factor; use the printed consumption when present.
-- For electricity with peak/off-peak split, report the total kWh.
-- Dates as YYYY-MM-DD. Leave a field null if it is not on the bill rather than guessing.
-- confidence: your honest probability that all extracted fields are correct.
 
-OCR text (may contain errors):
-{ocr}
-"""
+def from_extraction(x: BillExtraction) -> BillFields:
+    return BillFields(provider=x.utility, period_start=x.period_start.isoformat() if x.period_start else None,
+                      period_end=x.period_end.isoformat() if x.period_end else None,
+                      energy_source=source_of(x.utility, x.unit), quantity=x.units, unit=x.unit, cost_bdt=x.amount_bdt,
+                      confidence=x.confidence, account_no_last4=x.account_no_last4)
+
+
+def file_hash(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
 
 
 def ocr_text(data: bytes, content_type: str) -> str:
@@ -116,19 +136,11 @@ def regex_extract(text: str) -> BillFields:
                       confidence=0.5 if (qty and source) else 0.2, notes="regex fallback")
 
 
-def llm_extract(data: bytes, content_type: str, ocr: str) -> BillFields | None:
-    """Claude reads the bill. Returns None when credentials are not configured."""
-    if os.environ.get("BILL_LLM", "on").lower() in ("off", "0", "false"):
-        return None
-    try:
-        import anthropic
-    except ImportError:
-        return None
-    try:
-        client = anthropic.Anthropic()
-    except Exception:  # noqa: BLE001 - no credentials configured
-        return None
-
+# ---------------------------------------------------------------------------
+# The model call
+# ---------------------------------------------------------------------------
+def request(data: bytes, content_type: str, ocr: str) -> ai.Request:
+    """The bill_extraction request: cached system prompt + examples, then the bill."""
     b64 = base64.standard_b64encode(data).decode()
     if content_type == "application/pdf" or data[:4] == b"%PDF":
         block = {"type": "document", "source": {"type": "base64", "media_type": "application/pdf", "data": b64}}
@@ -136,43 +148,29 @@ def llm_extract(data: bytes, content_type: str, ocr: str) -> BillFields | None:
         block = {"type": "image", "source": {"type": "base64", "media_type": content_type, "data": b64}}
     else:
         block = None
-    content = ([block] if block else []) + [{"type": "text", "text": PROMPT.format(ocr=ocr[:20000] or "(none)")}]
+    text = "Extract the fields from this bill.\n\nOCR text (may contain errors):\n" + (ocr[:20000] or "(none)")
+    content = ([block] if block else []) + [{"type": "text", "text": text}]
+    return ai.Request(task="bill_extraction", system=ai.system_blocks(prompts.text("bill_extraction"), prompts.bill_examples()),
+                      content=content, schema=BillExtraction, max_tokens=2048, effort="low")
 
+
+def llm_extract(conn, factory_id: str, data: bytes, content_type: str, ocr: str, ref: str | None = None) -> BillFields | None:
+    """Claude Haiku reads the bill. None (regex fallback) when the model is not
+    configured, the budget is spent, or the reply fails validation twice.
+    BILL_LLM=off forces the regex extractor."""
+    if os.environ.get("BILL_LLM", "on").lower() in ("off", "0", "false"):
+        return None
     try:
-        resp = client.beta.messages.parse(
-            model=get_settings().bill_model,
-            max_tokens=16000,
-            betas=["server-side-fallback-2026-07-01"],
-            fallbacks="default",
-            output_config={"effort": "medium"},
-            messages=[{"role": "user", "content": content}],
-            output_format=BillFields,
-        )
-    except anthropic.AuthenticationError:
-        log.warning("Anthropic credentials rejected; using regex extractor")
+        out = ai.structured_call(conn, request(data, content_type, ocr), factory_id=factory_id, ref=ref)
+    except ai.AIError as e:
+        log.warning("bill extraction unavailable (%s): %s", e.code, e)
         return None
-    except anthropic.BadRequestError as e:
-        log.warning("bill extraction request rejected: %s", e.message)
-        return None
-    except anthropic.RateLimitError:
-        log.warning("rate limited after retries; using regex extractor")
-        return None
-    except anthropic.APIStatusError as e:
-        log.warning("Anthropic API error %s: %s", e.status_code, e.message)
-        return None
-    except anthropic.APIConnectionError:
-        log.warning("could not reach the Anthropic API; using regex extractor")
-        return None
-    except anthropic.AnthropicError as e:  # e.g. no credentials could be resolved
-        log.warning("bill extraction unavailable (%s); using regex extractor", e)
-        return None
-
-    if resp.stop_reason == "refusal" or resp.parsed_output is None:
-        log.warning("bill extraction returned no structured output (stop_reason=%s)", resp.stop_reason)
-        return None
-    return resp.parsed_output
+    return from_extraction(out)
 
 
+# ---------------------------------------------------------------------------
+# Checks
+# ---------------------------------------------------------------------------
 def plausibility(f: BillFields) -> tuple[float, list[str]]:
     """Multiply the model confidence down for each failed check."""
     issues: list[str] = []
@@ -209,37 +207,114 @@ def plausibility(f: BillFields) -> tuple[float, list[str]]:
     return max(0.0, min(1.0, f.confidence * factor)), issues
 
 
-def extract(data: bytes, content_type: str) -> dict:
-    ocr = ocr_text(data, content_type)
-    fields = llm_extract(data, content_type, ocr)
-    method = "llm"
-    if fields is None:
-        fields = regex_extract(ocr)
-        method = "regex"
-        fields.confidence = min(fields.confidence, 0.5)
-    confidence, issues = plausibility(fields)
-    return {"fields": fields.model_dump(), "confidence": round(confidence, 3), "issues": issues,
-            "method": method, "ocr_chars": len(ocr)}
+def tariff_check(conn, factory_id: str, f: BillFields) -> dict | None:
+    """Electricity: units x the factory's tariff must be within 15% of the billed
+    amount. Without a peak/off-peak split on the bill, the expected amount is a
+    range from all units at the off-peak rate to all at the peak rate; the billed
+    amount must fall within that range widened by 15% on each side."""
+    if f.energy_source != "grid_electricity" or not f.quantity or not f.cost_bdt:
+        return None
+    on = f.period_end or date.today().isoformat()
+    t = conn.execute(
+        """select coalesce(own_offpeak_bdt_per_kwh, offpeak_bdt_per_kwh) as off, coalesce(own_peak_bdt_per_kwh, peak_bdt_per_kwh) as peak,
+                  name, template_source_url
+             from public.effective_tariffs where factory_id = %s and active and valid_from <= %s
+            order by valid_from desc limit 1""", (factory_id, on)).fetchone()
+    if not t or t["off"] is None or t["peak"] is None:
+        return {"ok": False, "issue": "no_tariff_to_check", "detail": "no tariff is set for this factory"}
+    tol = get_settings().bill_tariff_tolerance
+    lo, hi = f.quantity * float(min(t["off"], t["peak"])), f.quantity * float(max(t["off"], t["peak"]))
+    ok = lo * (1 - tol) <= f.cost_bdt <= hi * (1 + tol)
+    return {"ok": ok, "issue": None if ok else "amount_does_not_match_tariff", "tariff": t["name"],
+            "expected_bdt": [round(lo, 2), round(hi, 2)], "billed_bdt": f.cost_bdt, "tolerance": tol}
 
 
-def apply_to_bill(conn, bill_id: str, data: bytes, content_type: str) -> dict:
-    """Run extraction for a stored bill and update its row."""
-    import json
+def checks(conn, factory_id: str, f: BillFields) -> tuple[float, list[str], dict | None]:
+    confidence, issues = plausibility(f)
+    tc = tariff_check(conn, factory_id, f)
+    if tc and not tc["ok"]:
+        issues.append(tc["issue"])
+    return confidence, issues, tc
 
-    out = extract(data, content_type)
+
+# ---------------------------------------------------------------------------
+# Applying to a bill row
+# ---------------------------------------------------------------------------
+def _cached(conn, factory_id: str, digest: str, bill_id: str) -> dict | None:
+    row = conn.execute(
+        """select id::text as id, extracted from public.bills
+            where factory_id = %s and file_hash = %s and id <> %s and extraction_status = 'done'
+              and extracted ->> 'method' in ('llm', 'llm_batch')
+            order by created_at limit 1""", (factory_id, digest, bill_id)).fetchone()
+    return row
+
+
+def save(conn, bill_id: str, factory_id: str, fields: BillFields, method: str, *, ocr_chars: int = 0,
+         extra_issues: list[str] | None = None, extra: dict | None = None) -> dict:
+    """Run the checks, store the result and decide approve or review."""
+    confidence, issues, tc = checks(conn, factory_id, fields)
+    if method == "regex":
+        confidence = min(confidence, 0.5)
+    issues = issues + list(extra_issues or [])
+    out = {"fields": fields.model_dump(), "confidence": round(confidence, 3), "issues": issues, "method": method,
+           "ocr_chars": ocr_chars, "tariff_check": tc, **(extra or {})}
+    auto = out["confidence"] >= get_settings().bill_auto_approve and not issues
     f = out["fields"]
-    auto = out["confidence"] >= get_settings().bill_auto_approve and not out["issues"]
     row = conn.execute(
         """update public.bills set provider = coalesce(%s, provider), period_start = %s, period_end = %s,
                   energy_source = %s::public.energy_source, quantity = %s, unit = %s, cost_bdt = %s,
-                  extraction_confidence = %s, extracted = %s::jsonb,
+                  extraction_confidence = %s, extracted = %s::jsonb, extraction_status = 'done',
                   status = case when %s then 'approved'::public.bill_status else 'pending_review'::public.bill_status end
             where id = %s returning id::text, status::text""",
         (f["provider"], f["period_start"], f["period_end"],
          f["energy_source"] if f["energy_source"] in SOURCE_UNIT else None,
-         f["quantity"], f["unit"], f["cost_bdt"], out["confidence"], json.dumps(out), auto, bill_id)).fetchone()
+         f["quantity"], f["unit"], f["cost_bdt"], out["confidence"], json.dumps(out, default=str), auto, bill_id)).fetchone()
     if row is None:
         raise LookupError("bill not found")
     out["status"] = row["status"] if isinstance(row, dict) else row[1]
     out["needs_review"] = out["status"] != "approved"
     return out
+
+
+def apply_to_bill(conn, bill_id: str, data: bytes, content_type: str, *, defer: bool = False) -> dict:
+    """Extract a stored bill now, from the result cache, or (defer) queue it for the
+    monthly batch."""
+    b = conn.execute("select factory_id::text as factory_id from public.bills where id = %s", (bill_id,)).fetchone()
+    if b is None:
+        raise LookupError("bill not found")
+    factory_id = b["factory_id"]
+    digest = file_hash(data)
+    conn.execute("update public.bills set file_hash = %s where id = %s", (digest, bill_id))
+
+    hit = _cached(conn, factory_id, digest, bill_id)
+    if hit:
+        # same file as an earlier bill: no model call; hold for review so it is not counted twice
+        prev = hit["extracted"]
+        ai.log_usage(conn, task="bill_extraction", model=prev.get("model") or "cache", outcome="cache_hit",
+                     factory_id=factory_id, cached_result=True, ref=bill_id)
+        fields = BillFields(**prev["fields"])
+        return save(conn, bill_id, factory_id, fields, "cache", ocr_chars=prev.get("ocr_chars", 0),
+                    extra_issues=[f"duplicate_of_bill_{hit['id']}"], extra={"cached_from": hit["id"]})
+
+    if defer:
+        conn.execute("update public.bills set extraction_status = 'queued' where id = %s", (bill_id,))
+        return {"status": "pending_review", "needs_review": True, "method": "queued", "extraction_status": "queued",
+                "issues": [], "confidence": None, "fields": None}
+
+    ocr = ocr_text(data, content_type)
+    fields = llm_extract(conn, factory_id, data, content_type, ocr, ref=bill_id)
+    method = "llm"
+    if fields is None:
+        fields = regex_extract(ocr)
+        method = "regex"
+    return save(conn, bill_id, factory_id, fields, method, ocr_chars=len(ocr),
+                extra={"model": ai.model_for("bill_extraction")} if method == "llm" else None)
+
+
+def extract(data: bytes, content_type: str) -> dict:
+    """Offline extraction without a bill row (regex only): used by tooling and tests."""
+    ocr = ocr_text(data, content_type)
+    fields = regex_extract(ocr)
+    confidence, issues = plausibility(fields)
+    return {"fields": fields.model_dump(), "confidence": round(min(confidence, 0.5), 3), "issues": issues,
+            "method": "regex", "ocr_chars": len(ocr)}

@@ -103,3 +103,17 @@ def user_headers(headers):
     def make(name: str) -> dict:
         return {**headers, "Authorization": f"Bearer {token_for(name)}"}
     return make
+
+
+@pytest.fixture(autouse=True)
+def fake_ai():
+    """Every test runs with an offline Anthropic stand-in (tests/fake_anthropic.py);
+    a test scripts it by setting fake_ai.script / fake_ai.batch_script."""
+    from app.ai import client as ai
+
+    from .fake_anthropic import FakeAnthropic
+
+    fake = FakeAnthropic()
+    ai.set_client(fake)
+    yield fake
+    ai.set_client(None)

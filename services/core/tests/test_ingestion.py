@@ -126,7 +126,7 @@ def test_bill_low_confidence_goes_to_review_and_high_confidence_is_spread(conn, 
 
     good = bills.BillFields(provider="Titas", period_start="2026-03-01", period_end="2026-03-31", energy_source="natural_gas",
                             quantity=3100, unit="m3", cost_bdt=93000, confidence=0.97)
-    monkeypatch.setattr(bills, "llm_extract", lambda *a: good)
+    monkeypatch.setattr(bills, "llm_extract", lambda *a, **k: good)
     bill2 = conn.execute("insert into public.bills (factory_id, file_path) values (%s, 'y.pdf') returning id::text as id", (FACTORY,)).fetchone()["id"]
     out = bills.apply_to_bill(conn, bill2, b"%PDF-1.4", "application/pdf")
     assert out["status"] == "approved" and not out["needs_review"]

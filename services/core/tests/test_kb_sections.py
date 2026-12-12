@@ -28,6 +28,10 @@ def never_called(messages):
     raise AssertionError("the model must not be called")
 
 
+def no_ai_call(params):
+    raise AssertionError("no AI call expected")
+
+
 GUIDE = """Scope 2 Guidance
 1 Introduction
 This guidance explains how companies account for emissions from purchased electricity.
@@ -171,14 +175,17 @@ def test_search_within_topic_returns_at_most_four(conn, scope2_doc):
     assert row["topic"] == ["scope2"] and row["embedding_model"] == "text-embedding-3-small"
 
 
-def test_citations_carry_source_year_and_section(client, user_headers, scope2_doc, monkeypatch):
+def test_citations_carry_source_year_and_section(client, user_headers, scope2_doc, monkeypatch, fake_ai):
     title, _ = scope2_doc
 
-    def script(messages):
-        assert f"[D1] {title} > 6." in messages[0].content and "(GHG Protocol, 2015)" in messages[0].content
-        return AIMessage("The market-based method uses contractual instruments such as renewable energy certificates [D1].")
+    def script(params):
+        content = params["messages"][0]["content"]
+        assert f"[D1] {title} > 6." in content and "(GHG Protocol, 2015)" in content
+        return {"answer": "The market-based method uses contractual instruments such as renewable energy certificates [D1].",
+                "citations": ["D1"], "found": True}
 
-    use_model(monkeypatch, script)
+    use_model(monkeypatch, never_called)
+    fake_ai.script = script
     _, events = ask(client, user_headers, "Which instruments does the Scope 2 market-based method use?")
     sources = next(d for e, d in events if e == "sources")
     assert sources["topics"] == ["scope2"] and len(sources["passages"]) <= 4
@@ -188,8 +195,9 @@ def test_citations_carry_source_year_and_section(client, user_headers, scope2_do
     assert c["source"] == "GHG Protocol" and c["year"] == 2015 and c["section_path"].startswith(title + " > 6.")
 
 
-def test_standards_question_without_matching_chunk_is_not_found(client, user_headers, monkeypatch):
+def test_standards_question_without_matching_chunk_is_not_found(client, user_headers, monkeypatch, fake_ai):
     use_model(monkeypatch, never_called)
+    fake_ai.script = no_ai_call
     _, events = ask(client, user_headers, "What does the PEFCR for apparel say about allocation of dyeing energy?")
     d = done(events)
     assert d["outcome"] == "not_found_kb" and d["not_found"] is True and d["citations"] == []
@@ -198,7 +206,7 @@ def test_standards_question_without_matching_chunk_is_not_found(client, user_hea
     assert done(events)["text"].startswith("জ্ঞানভান্ডারে পাওয়া যায়নি")
 
 
-def test_best_passage_below_threshold_is_not_found(client, user_headers, scope2_doc, monkeypatch):
+def test_best_passage_below_threshold_is_not_found(client, user_headers, scope2_doc, monkeypatch, fake_ai):
     threshold(monkeypatch, 0.75)
     use_model(monkeypatch, never_called)
     _, events = ask(client, user_headers, "Does Scope 2 cover heat bought from a neighbouring plant?")
@@ -206,7 +214,8 @@ def test_best_passage_below_threshold_is_not_found(client, user_headers, scope2_
 
     # the same question as the text clears 0.75 even with hashing embeddings
     title, _ = scope2_doc
-    use_model(monkeypatch, lambda m: AIMessage("Contractual instruments such as renewable energy certificates [D1]."))
+    fake_ai.script = lambda p: {"answer": "Contractual instruments such as renewable energy certificates [D1].",
+                                "citations": ["D1"], "found": True}
     _, events = ask(client, user_headers, "6.3 Market-based method part 3: the Scope 2 market-based method uses "
                                           "contractual instruments such as renewable energy certificates, rule 3. " * 3)
     d = done(events)
@@ -239,7 +248,7 @@ def test_upload_takes_topics(client, headers, conn):
 # ---------------------------------------------------------------------------
 # Reference tables from the database
 # ---------------------------------------------------------------------------
-def test_reference_documents_match_the_tables(client, user_headers, conn, monkeypatch):
+def test_reference_documents_match_the_tables(client, user_headers, conn, monkeypatch, fake_ai):
     out = reference.refresh(conn)
     conn.commit()
     factors = next(r for r in out if r["title"] == reference.FACTORS_TITLE)
@@ -259,11 +268,12 @@ def test_reference_documents_match_the_tables(client, user_headers, conn, monkey
     assert next(r for r in out if r["title"] == reference.TARIFFS_TITLE)["status"] == "ready"
     conn.commit()
 
-    def script(messages):
-        assert reference.FACTORS_TITLE in messages[0].content
-        return AIMessage("The grid electricity factor is 0.62 kg CO2e per kWh [D1].")
+    def script(params):
+        assert reference.FACTORS_TITLE in params["messages"][0]["content"]
+        return {"answer": "The grid electricity factor is 0.62 kg CO2e per kWh [D1].", "citations": ["D1"], "found": True}
 
-    use_model(monkeypatch, script)
+    use_model(monkeypatch, never_called)
+    fake_ai.script = script
     _, events = ask(client, user_headers, "What grid emission factor does GreenThread use for Bangladesh?")
     d = done(events)
     assert d["outcome"] == "ok" and d["citations"][0]["doc_type"] == "reference"

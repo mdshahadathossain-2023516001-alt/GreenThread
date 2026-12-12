@@ -60,6 +60,10 @@ def done(events):
     return next(d for e, d in events if e == "done")
 
 
+def never_called(messages):
+    raise AssertionError("the tool agent must not be called")
+
+
 def tool_result(messages) -> dict:
     tm = [m for m in messages if isinstance(m, ToolMessage)][-1]
     return json.loads(tm.content.split("] ", 1)[1])
@@ -125,7 +129,7 @@ def test_numbers_must_come_from_sources(client, user_headers, monkeypatch):
     assert calls["n"] >= 3          # tool round, answer, one rewrite attempt
 
 
-def test_document_answers_cite_passages(client, headers, user_headers, monkeypatch):
+def test_document_answers_cite_passages(client, headers, user_headers, monkeypatch, fake_ai):
     text = ("GHG Protocol Corporate Standard. Scope 3 emissions are all indirect emissions in the value chain of the "
             "reporting company, including purchased goods, upstream transportation and use of sold products. "
             "Scope 3 has 15 categories.")
@@ -136,13 +140,15 @@ def test_document_answers_cite_passages(client, headers, user_headers, monkeypat
     assert r.status_code == 201, r.text
     assert r.json()["chunks"] == 1 and r.json()["storage_path"].startswith("shared/")
 
-    def script(messages):
-        system = messages[0].content
-        assert "[D1] GHG Protocol Corporate Standard (excerpt)" in system
-        return AIMessage("Scope 3 covers indirect emissions in the value chain, such as purchased goods and upstream "
-                         "transportation [D1]. It has 15 categories [D1].")
+    def script(params):
+        # knowledge questions go to the standards_qa prompt (plan 3), not the tool agent
+        content = params["messages"][0]["content"]
+        assert "[D1] GHG Protocol Corporate Standard (excerpt)" in content
+        return {"answer": "Scope 3 covers indirect emissions in the value chain, such as purchased goods and upstream "
+                          "transportation [D1]. It has 15 categories [D1].", "citations": ["D1"], "found": True}
 
-    use_model(monkeypatch, script)
+    use_model(monkeypatch, never_called)
+    fake_ai.script = script
     _, events = ask(client, user_headers, "What does Scope 3 cover in the GHG Protocol value chain?", user="merch")
     sources = next(d for e, d in events if e == "sources")["passages"]
     assert sources and sources[0]["title"].startswith("GHG Protocol")

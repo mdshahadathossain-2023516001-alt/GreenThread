@@ -23,7 +23,6 @@ class Settings:
     # secret for HS256 tokens, else the JWKS published at {SUPABASE_URL}/auth/v1/.well-known/jwks.json
     supabase_jwt_secret: str = field(default_factory=lambda: os.environ.get("SUPABASE_JWT_SECRET", ""))
     # compliance assistant
-    assistant_model: str = field(default_factory=lambda: os.environ.get("ASSISTANT_MODEL", "claude-opus-5-5"))
     embedding_model: str = field(default_factory=lambda: os.environ.get("EMBEDDING_MODEL", "text-embedding-3-small"))
     # "openai" in production; "hashing" = offline token-hashing embeddings for tests and local dev only
     embeddings_provider: str = field(default_factory=lambda: os.environ.get("EMBEDDINGS_PROVIDER", "openai"))
@@ -31,11 +30,13 @@ class Settings:
     # cosine similarity the answer is "not found in the knowledge base"
     retrieval_k: int = 4
     retrieval_min_similarity: float = field(default_factory=lambda: _float("RETRIEVAL_MIN_SIMILARITY", 0.75))
-    # small model for topic classification when no keyword matches
-    topic_model: str = field(default_factory=lambda: os.environ.get("TOPIC_MODEL", "claude-haiku-5-5"))
+    # AI models per task: app/ai/models.py (BILL_MODEL, TOPIC_MODEL, PASSPORT_MODEL,
+    # STANDARDS_MODEL, ASSISTANT_MODEL). A factory's monthly AI budget when it has no
+    # ai_budgets row:
+    ai_monthly_budget_usd: float = field(default_factory=lambda: _float("AI_MONTHLY_BUDGET_USD", 20.0))
     # used when Supabase Storage is not configured (local dev, tests)
     local_storage_dir: str = field(default_factory=lambda: os.environ.get("LOCAL_STORAGE_DIR", ".data/storage"))
-    bill_model: str = field(default_factory=lambda: os.environ.get("BILL_MODEL", "claude-opus-5-5"))
+    bill_tariff_tolerance: float = 0.15      # units x tariff within 15% of the billed amount
     bill_auto_approve: float = field(default_factory=lambda: _float("BILL_AUTO_APPROVE", 0.9))
     mqtt_url: str = field(default_factory=lambda: os.environ.get("MQTT_URL", ""))
     late_data_days: int = 7

@@ -6,6 +6,11 @@ below 0.75 similarity, a knowledge question is answered "not found in the
 knowledge base" without calling the model. Each cited passage carries its source,
 year and section path.
 
+Routing (plan 3): a knowledge question with matching passages goes to the
+standards_qa prompt (Sonnet, JSON schema: answer, citations, found); questions
+about the factory's own data go to the tool-using agent. Every call is logged to
+ai_usage and stops once the factory's monthly AI budget is spent.
+
 Grounding rules, enforced in code and not only in the prompt:
   * every answer must cite at least one source: a passage [D#] or a tool result [T#];
     an answer with no valid citation becomes "not found in your documents"
@@ -29,6 +34,10 @@ from zoneinfo import ZoneInfo
 
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, SystemMessage, ToolMessage
 
+from ..ai import client as ai
+from ..ai import prompts
+from ..ai.models import model_for
+from ..ai.schemas import StandardsAnswer
 from ..config import get_settings
 from . import topics as topic_tags
 from .store import MAX_K, NotConfigured, PgVectorStore, get_embeddings
@@ -90,7 +99,7 @@ def numbers_in(text: str) -> list[float]:
     return out
 
 
-def unverified_numbers(answer: str, context: str) -> list[str]:
+def unverified_numbers(answer: str, context: str, scales: tuple[float, ...] = SCALES) -> list[str]:
     """Numbers in the answer that no source supports. Small integers (0-10, e.g.
     "Scope 3", list counts) are exempt; citation labels and list markers are ignored."""
     body = LABEL.sub(" ", to_ascii_digits(answer))
@@ -106,7 +115,7 @@ def unverified_numbers(answer: str, context: str) -> list[str]:
             continue
         decimals = len(raw.split(".")[1]) if "." in raw else 0
         tol = max(0.5 * 10 ** -decimals, 1e-9)
-        ok = any(abs(a - c * s) <= max(tol, 0.005 * abs(c * s)) for c in known for s in SCALES)
+        ok = any(abs(a - c * s) <= max(tol, 0.005 * abs(c * s)) for c in known for s in scales)
         if not ok:
             bad.append(raw)
     return bad
@@ -125,7 +134,7 @@ def get_chat_model():
         raise NotConfigured("ANTHROPIC_API_KEY is not set")
     from langchain_anthropic import ChatAnthropic
 
-    return ChatAnthropic(model=get_settings().assistant_model, max_tokens=4096, max_retries=2, timeout=120)
+    return ChatAnthropic(model=model_for("assistant"), max_tokens=4096, max_retries=2, timeout=120)
 
 
 @dataclass
@@ -183,6 +192,48 @@ class Sources:
 
 
 _DEFAULT = object()
+PASSAGE_CHARS = 1600            # context trimming: four passages of about 400 tokens each
+
+
+def log_chat_usage(conn, reply, factory_id: str, user_id: str | None) -> None:
+    """ai_usage row for one LangChain chat call (the data agent)."""
+    meta = getattr(reply, "usage_metadata", None)
+    if not meta:
+        return
+    details = meta.get("input_token_details") or {}
+    read, write = int(details.get("cache_read") or 0), int(details.get("cache_creation") or 0)
+    usage = {"input_tokens": max(int(meta.get("input_tokens") or 0) - read - write, 0),
+             "output_tokens": int(meta.get("output_tokens") or 0), "cache_read_input_tokens": read,
+             "cache_creation_input_tokens": write}
+    ai.log_usage(conn, task="assistant", model=model_for("assistant"), outcome="ok", factory_id=factory_id, user_id=user_id,
+                 usage=usage)
+
+
+def standards_answer(conn, user: dict, factory: dict, question: str, src: "Sources", lang: str, topics: list[str]) -> dict:
+    """standards_qa: answer only from the (at most 4, trimmed) passages, then check
+    the citations and numbers in Python."""
+    blocks = []
+    for p in src.passages:
+        where = p.get("section_path") or p["title"]
+        origin = ", ".join(str(x) for x in (p.get("source"), p.get("year")) if x)
+        blocks.append(f"[{p['label']}] {where}" + (f" ({origin})" if origin else "") + f":\n{p['text'][:PASSAGE_CHARS]}")
+    content = "Question:\n" + question + "\n\nPassages:\n\n" + "\n\n".join(blocks)
+    req = ai.Request(task="standards_qa", system=ai.system_blocks(prompts.text("standards_qa")), content=content,
+                     schema=StandardsAnswer, max_tokens=2048)
+    out = ai.structured_call(conn, req, factory_id=factory["id"], user_id=user.get("sub"), ref="assistant")
+    base = {"language": lang, "tool_calls": [], "topics": topics, "unverified_numbers": [], "route": "standards_qa"}
+    labels = {p["label"] for p in src.passages}
+    cited = [c for c in dict.fromkeys(out.citations + [f"{k}{n}" for k, n in LABEL.findall(out.answer)]) if c in labels]
+    if not out.found or not cited:
+        return {**base, "text": NOT_IN_KB_TEXT[lang], "citations": [], "not_found": True, "outcome": "not_found_kb"}
+    context = "\n".join(p["text"][:PASSAGE_CHARS] for p in src.passages) + "\n" + question
+    bad = unverified_numbers(out.answer, context)
+    if bad:
+        return {**base, "text": UNVERIFIED_TEXT[lang], "citations": [], "not_found": True, "outcome": "unverified",
+                "unverified_numbers": bad}
+    text = LABEL.sub(lambda m: m.group(0) if f"{m.group(1)}{m.group(2)}" in labels else "", out.answer).strip()
+    return {**base, "text": text, "citations": [c for c in (src.citation(lb) for lb in cited) if c], "not_found": False,
+            "outcome": "ok"}
 
 
 def run(conn, user: dict, factory: dict, question: str, history: list[dict] | None = None,
@@ -193,7 +244,7 @@ def run(conn, user: dict, factory: dict, question: str, history: list[dict] | No
     src = Sources()
 
     if topic_classifier is _DEFAULT:
-        topic_classifier = topic_tags.model_classifier()
+        topic_classifier = topic_tags.model_classifier(conn, factory["id"], user.get("sub"))
     topics, how = topic_tags.classify_question(question, topic_classifier)
     data_question = topic_tags.is_data_question(question)
 
@@ -213,6 +264,11 @@ def run(conn, user: dict, factory: dict, question: str, history: list[dict] | No
         yield "answer", {"text": NOT_IN_KB_TEXT[lang], "citations": [], "not_found": True, "outcome": "not_found_kb",
                          "unverified_numbers": [], "language": lang, "tool_calls": [], "topics": topics}
         return
+    if found and topics and not data_question:
+        yield "status", {"step": "answering_from_documents"}
+        yield "answer", standards_answer(conn, user, factory, question, src, lang, topics)
+        return
+    ai.check_budget(conn, factory["id"], task="assistant", model=model_for("assistant"), user_id=user.get("sub"))
 
     tools = {t.name: t for t in build_tools(conn, user, factory["id"], tz)}
     llm = (model or get_chat_model()).bind_tools(list(tools.values()))
@@ -230,11 +286,13 @@ def run(conn, user: dict, factory: dict, question: str, history: list[dict] | No
     def agent_turn() -> Iterator[tuple[str, dict]]:
         """Tool loop; yields tool events and returns the final text (None if it never settles)."""
         for _ in range(MAX_TOOL_ROUNDS):
-            ai = llm.invoke([system(), *convo])
-            convo.append(ai)
-            if not ai.tool_calls:
-                return text_of(ai).strip()
-            for tc in ai.tool_calls:
+            ai.check_budget(conn, factory["id"], task="assistant", model=model_for("assistant"), user_id=user.get("sub"))
+            reply = llm.invoke([system(), *convo])
+            log_chat_usage(conn, reply, factory["id"], user.get("sub"))
+            convo.append(reply)
+            if not reply.tool_calls:
+                return text_of(reply).strip()
+            for tc in reply.tool_calls:
                 yield "tool", {"name": tc["name"], "args": tc["args"]}
                 tool = tools.get(tc["name"])
                 if tool is None:
