@@ -83,7 +83,8 @@ LT-C1, MT-3, HT-3, EHT-1 and EHT-2. They come from BERC notification
 June 2026 bill month, with peak 17:00-23:00. Each factory has a
 `sanctioned_load_kw`, a `tariff_class` and a `rate_mode` (`tou` or `flat`). The
 demo factories are MT-3: 300 kW for the seed factory and 1,200 kW for each
-simulated one, above their simulated 15-minute peaks.
+simulated one, above their simulated 15-minute peaks. Every value was checked against
+the notification PDF on 2026-12-12.
 
 **Compliance assistant (`app/assistant/`).** Documents are split into
 1,000-character passages (150 overlap), embedded with `text-embedding-3-small`
@@ -395,11 +396,7 @@ audit log. See `services/mcp/README.md`.
 - **Plan 3 reference data still to confirm.** IPCC per-TJ factors and calorific
   values are seeded but marked unverified: the IPCC site refused automated
   downloads, so a person must check them against the cited tables. Gas and
-  diesel densities are empty TODOs. The BERC rates in `supabase/seed_tariffs.sql`
-  (notification 28.01.0000.012.04.003.26.2521, BERC order 2026/22) were supplied
-  by the team. berc.org.bd could not be reached from the build environment, so
-  check them against the published notification before relying on them. The EU
-  PEFCR
+  diesel densities are empty TODOs. The EU PEFCR
   for apparel and footwear is listed with a TODO: the Commission page links only
   to the facilitator's site. The ESPR must be indexed from a copy downloaded by
   hand, because EUR-Lex refuses automated downloads.

@@ -5,10 +5,15 @@
 -- Rates in BDT per kWh; demand charge in BDT per kW per month.
 -- Peak 17:00-23:00, off-peak 23:00-17:00.
 --
--- TODO: the values below were supplied by the team from the notification. berc.org.bd
--- could not be reached from the build environment, so nobody has yet re-checked them
--- here against the published PDF. Check each row against the notification before
--- relying on them for billing.
+-- Checked on 2026-12-12 against the notification itself (the 4-page Bangla PDF signed by
+-- the BERC secretary): every rate, demand charge and load range below matches its
+-- tables for LT-C1 (এলটি—সি ১), MT-3 (এমটি—৩), HT-3 (এইচটি—৩), EHT-1 and EHT-2.
+-- The demand basis is footnote 2 of the notification: sanctioned load for all LT and
+-- MT customers; for HT and EHT, the higher of the recorded maximum demand and 80% of the
+-- sanctioned load. Peak and off-peak hours are footnotes 6 and 4. Existing demand
+-- charges are unchanged (item 2). Prepaid customers get a 0.5% rebate on the net bill
+-- excluding VAT (item 4). That is a bill fee, so it is outside the energy and demand
+-- check.
 
 insert into public.tariff_templates (name, customer_class, class_code, voltage_level, min_load_kw, max_load_kw,
                                      peak_start, peak_end, flat_rate, offpeak_rate, peak_rate, demand_charge, demand_basis,
