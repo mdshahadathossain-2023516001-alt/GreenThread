@@ -65,7 +65,7 @@ export function id(value: string, what = "id"): string {
   return value;
 }
 
-export type Role = "factory_admin" | "energy_manager" | "merchandiser" | "auditor";
+export type Role = "factory_admin" | "energy_manager" | "merchandiser" | "auditor" | "compliance_officer";
 
 /**
  * Require one of `roles` in the factory. Non-members get 404 (no hint that the

@@ -16,8 +16,8 @@ set local role authenticated;
 do $$ declare p jsonb; begin
   select payload into p from public.passports where order_id = '00000000-0000-4000-8000-0000000000c9' and status = 'draft';
   assert jsonb_array_length(p -> 'breakdown') >= 1, 'breakdown present';
-  assert abs((select sum((b ->> 'kg_co2e')::numeric) from jsonb_array_elements(p -> 'breakdown') b)
-             - (p -> 'emissions' ->> 'kg_co2e_total')::numeric) < 0.001, 'breakdown sums to the order total';
+  assert abs((select sum(public.pv_value(b -> 'kg_co2e')) from jsonb_array_elements(p -> 'breakdown') b)
+             - public.pv_value(p -> 'emissions' -> 'kg_co2e_total')) < 0.001, 'breakdown sums to the order total';
   assert (p -> 'breakdown' -> 0 ->> 'line_name') = 'Sewing 1', 'line named';
 end $$;
 reset role;

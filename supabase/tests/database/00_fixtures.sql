@@ -46,3 +46,14 @@ insert into public.recommendations (id, factory_id, type, title, saving_kwh, con
   ('d0000000-0000-4000-8000-000000000001', 'f0000000-0000-4000-8000-000000000001', 'compressed_air_leak', 'Fix air leaks', 1000, 0.8);
 
 insert into public.signing_keys (key_id, public_key) values ('test-key-1', 'AAAA');
+
+-- Test helper (plan 3): move a draft through review to approved, as the compliance flow
+-- would, so tests about publishing can publish. The flow itself is tested in 12_compliance.
+create function pg_temp.approve(p_passport uuid) returns void language plpgsql as $$
+begin
+  perform set_config('app.reviewing', 'on', true);
+  update public.passports set status = 'in_review', submitted_at = now() where id = p_passport and status = 'draft';
+  update public.passports set status = 'approved', approved_by = 'c0000000-0000-4000-8000-000000000001', approved_at = now()
+   where id = p_passport and status = 'in_review';
+  perform set_config('app.reviewing', 'off', true);
+end $$;

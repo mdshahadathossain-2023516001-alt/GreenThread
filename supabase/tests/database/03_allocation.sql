@@ -34,17 +34,17 @@ reset role;
 do $$ declare p jsonb; begin
   select payload into p from public.passports where order_id = '00000000-0000-4000-8000-0000000000c1' and status = 'draft';
   -- Sewing 1: 74.4 kg x 6/10 = 44.64; Sewing 2: 37.2 x 2/10 = 7.44; shared 37.2 x 500/2000 = 9.3
-  assert abs((p #>> '{emissions,kg_co2e_lines}')::numeric - 52.08) < 1e-4, format('lines 52.08, got %s', p #>> '{emissions,kg_co2e_lines}');
-  assert abs((p #>> '{emissions,kg_co2e_shared}')::numeric - 9.3) < 1e-4, 'shared 9.3';
-  assert abs((p #>> '{emissions,kg_co2e_total}')::numeric - 61.38) < 1e-4, 'total 61.38';
-  assert abs((p #>> '{emissions,kg_co2e_per_piece}')::numeric - 0.12276) < 1e-6, 'per piece 0.12276';
+  assert abs(public.pv_value(p #> '{emissions,kg_co2e_lines}') - 52.08) < 1e-4, format('lines 52.08, got %s', p #>> '{emissions,kg_co2e_lines}');
+  assert abs(public.pv_value(p #> '{emissions,kg_co2e_shared}') - 9.3) < 1e-4, 'shared 9.3';
+  assert abs(public.pv_value(p #> '{emissions,kg_co2e_total}') - 61.38) < 1e-4, 'total 61.38';
+  assert abs(public.pv_value(p #> '{emissions,kg_co2e_per_piece}') - 0.12276) < 1e-6, 'per piece 0.12276';
   assert (p #>> '{data_quality,score}')::numeric = 100, 'all metered => score 100';
   assert jsonb_array_length(p -> 'emission_factors') = 1, 'one factor used';
   assert jsonb_array_length(p -> 'warnings') = 0, format('no warnings, got %s', p -> 'warnings');
-  assert (p #>> '{energy_by_source,0,energy}')::numeric = 0.6 * 120 + 0.2 * 60 + 0.25 * 60, 'energy by source';
+  assert public.pv_value(p #> '{energy_by_source,0,energy}') = 0.6 * 120 + 0.2 * 60 + 0.25 * 60, 'energy by source';
 
   select payload into p from public.passports where order_id = '00000000-0000-4000-8000-0000000000c2' and status = 'draft';
-  assert abs((p #>> '{emissions,kg_co2e_total}')::numeric - 35.34) < 1e-4, 'order 2 total 35.34';
+  assert abs(public.pv_value(p #> '{emissions,kg_co2e_total}') - 35.34) < 1e-4, 'order 2 total 35.34';
 end $$;
 
 -- the 100% check: factory 148.8 kg = 61.38 + 35.34 + 52.08 unallocated

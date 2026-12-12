@@ -136,15 +136,18 @@ do $$ begin
 end $$;
 reset role;
 
--- publish (as service) and check buyer visibility, then revoke
+-- approve and publish (as service) and check buyer visibility, then revoke
+select pg_temp.approve(id) from public.passports where order_id = '00000000-0000-4000-8000-0000000000a1' and status = 'draft';
 select public.publish_passport(p.id, p.payload || '{"passport":{"version":1}}', repeat('a', 64), 'sig', 'test-key-1',
                                'slug-rls-1', now(), 'c0000000-0000-4000-8000-000000000001')
-  from public.passports p where p.order_id = '00000000-0000-4000-8000-0000000000a1' and p.status = 'draft';
+  from public.passports p where p.order_id = '00000000-0000-4000-8000-0000000000a1' and p.status = 'approved';
 
 select set_config('request.jwt.claims', '{"sub":"c0000000-0000-4000-8000-000000000007","role":"authenticated"}', true);
 set local role authenticated;
 do $$ begin
-  assert (select count(*) from public.passports where status = 'published') = 1, 'buyer sees the published passport';
+  -- plan 3: buyers read the published passport through buyer_passport(), limited to the shared fields
+  assert public.buyer_passport('00000000-0000-4000-8000-0000000000a1') ->> 'status' = 'published', 'buyer sees the published passport';
+  assert (select count(*) from public.passports) = 0, 'buyers do not read passport rows directly';
 end $$;
 reset role;
 update public.buyer_access set revoked_at = now() where order_id = '00000000-0000-4000-8000-0000000000a1';
@@ -153,6 +156,7 @@ set local role authenticated;
 do $$ begin
   assert (select count(*) from public.orders) = 0, 'revoked buyer loses the order';
   assert (select count(*) from public.passports) = 0, 'revoked buyer loses the passport';
+  assert public.buyer_passport('00000000-0000-4000-8000-0000000000a1') is null, 'revoked buyer loses the passport (function)';
 end $$;
 reset role;
 

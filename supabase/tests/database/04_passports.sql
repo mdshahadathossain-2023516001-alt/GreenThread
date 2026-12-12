@@ -18,9 +18,20 @@ do $$ declare ok boolean := false; begin
   assert ok, 'status cannot be set to published directly';
 end $$;
 
--- a non-admin actor cannot publish; a tampered payload is refused
+-- a draft cannot be published (plan 3: approval first)
 do $$ declare ok boolean := false; d public.passports; begin
   select * into d from public.passports where order_id = '00000000-0000-4000-8000-0000000000a1' and status = 'draft';
+  begin
+    perform public.publish_passport(d.id, d.payload || '{"passport":{}}', repeat('a', 64), 'sig', 'test-key-1', 'v0', now(),
+                                    'c0000000-0000-4000-8000-000000000001');
+  exception when check_violation then ok := true; end;
+  assert ok, 'an unapproved passport cannot be published';
+end $$;
+select pg_temp.approve(id) from public.passports where order_id = '00000000-0000-4000-8000-0000000000a1' and status = 'draft';
+
+-- a non-admin actor cannot publish; a tampered payload is refused
+do $$ declare ok boolean := false; d public.passports; begin
+  select * into d from public.passports where order_id = '00000000-0000-4000-8000-0000000000a1' and status = 'approved';
   begin
     perform public.publish_passport(d.id, d.payload || '{"passport":{}}', repeat('a', 64), 'sig', 'test-key-1', 'v1', now(),
                                     'c0000000-0000-4000-8000-000000000003');
@@ -43,7 +54,7 @@ end $$;
 -- publish v1
 select public.publish_passport(p.id, p.payload || '{"passport":{"version":1}}', repeat('a', 64), 'sig1', 'test-key-1', 'v1-slug',
                                now(), 'c0000000-0000-4000-8000-000000000001')
-  from public.passports p where p.order_id = '00000000-0000-4000-8000-0000000000a1' and p.status = 'draft';
+  from public.passports p where p.order_id = '00000000-0000-4000-8000-0000000000a1' and p.status = 'approved';
 
 do $$ declare ok boolean := false; begin
   begin
@@ -63,9 +74,10 @@ do $$ begin
   assert (select version from public.passports where order_id = '00000000-0000-4000-8000-0000000000a1' and status = 'draft') = 2,
     'correction creates version 2';
 end $$;
+select pg_temp.approve(id) from public.passports where order_id = '00000000-0000-4000-8000-0000000000a1' and status = 'draft';
 select public.publish_passport(p.id, p.payload || '{"passport":{"version":2}}', repeat('c', 64), 'sig2', 'test-key-1', 'v2-slug',
                                now(), 'c0000000-0000-4000-8000-000000000001', 'machine hours corrected')
-  from public.passports p where p.order_id = '00000000-0000-4000-8000-0000000000a1' and p.status = 'draft';
+  from public.passports p where p.order_id = '00000000-0000-4000-8000-0000000000a1' and p.status = 'approved';
 
 do $$ declare v1 jsonb; v2 jsonb; ok boolean := false; begin
   v1 := public.get_public_passport('v1-slug');

@@ -2,13 +2,14 @@
 // Pure functions of their inputs so tests can run them without a database.
 import { PDFDocument, rgb, StandardFonts, type PDFFont, type PDFPage } from "pdf-lib";
 import QRCode from "qrcode";
+import { sourceShares, val, type Figure } from "./figure";
 
 export type PassportRow = {
   id: string;
   order_id: string;
   factory_id: string;
   version: number;
-  status: "draft" | "published" | "superseded";
+  status: "draft" | "in_review" | "approved" | "rejected" | "published" | "superseded";
   payload: unknown;
   sha256: string | null;
   signature: string | null;
@@ -26,17 +27,17 @@ type Payload = {
   factory?: { id?: string; name?: string; country?: string; city?: string | null; mib_id?: string | null };
   period?: { start?: string; end?: string };
   allocations?: { line_name?: string; line_type?: string; share?: number; machine_hours?: number }[];
-  energy_by_source?: { energy_source: string; unit: string; energy: number; kg_co2e: number }[];
+  energy_by_source?: { energy_source: string; unit: string; energy: Figure; kg_co2e: Figure }[];
   emissions?: {
-    kg_co2e_total?: number;
-    kg_co2e_per_piece?: number;
-    kg_co2e_lines?: number;
-    kg_co2e_shared?: number;
+    kg_co2e_total?: Figure;
+    kg_co2e_per_piece?: Figure;
+    kg_co2e_lines?: Figure;
+    kg_co2e_shared?: Figure;
     shared_output_share?: number;
   };
-  data_quality?: { score?: number; metered_share?: number; filled_share?: number; estimated_share?: number };
+  data_quality?: { score?: number; shares?: Record<string, number>; metered_share?: number; filled_share?: number; estimated_share?: number };
   emission_factors?: { energy_source: string; country: string; kg_co2e_per_unit: number; unit: string; source_name: string; source_url?: string | null }[];
-  warnings?: string[];
+  warnings?: (string | { code: string; note?: string })[];
 };
 
 export function siteUrl(): string {
@@ -60,7 +61,7 @@ export function dppJson(p: PassportRow) {
     format_version: "1.0",
     status: p.status,
     verification: {
-      verified_by_signature: p.status !== "draft",
+      verified_by_signature: p.status === "published" || p.status === "superseded",
       algorithm: "Ed25519 over SHA-256 of RFC 8785 canonical JSON",
       sha256: p.sha256,
       signature: p.signature,
@@ -83,9 +84,12 @@ export function dppJson(p: PassportRow) {
     carbon_footprint: {
       scope: "factory energy (scope 1 and 2) for the manufacturing stage",
       declared_unit: "1 piece",
-      kg_co2e_per_unit: e.kg_co2e_per_piece ?? null,
-      kg_co2e_total: e.kg_co2e_total ?? null,
-      breakdown: { production_lines_kg: e.kg_co2e_lines ?? null, shared_loads_kg: e.kg_co2e_shared ?? null },
+      kg_co2e_per_unit: val(e.kg_co2e_per_piece),
+      kg_co2e_total: val(e.kg_co2e_total),
+      breakdown: { production_lines_kg: val(e.kg_co2e_lines), shared_loads_kg: val(e.kg_co2e_shared) },
+      // provenance of each figure (payload v2): source type, confidence and source reference
+      provenance: typeof e.kg_co2e_total === "object" ? { kg_co2e_total: e.kg_co2e_total, kg_co2e_per_unit: e.kg_co2e_per_piece } : null,
+      source_type_shares: sourceShares(pl.data_quality),
       energy_by_source: pl.energy_by_source ?? [],
       method: pl.method_version ?? null,
       emission_factors: pl.emission_factors ?? [],
@@ -144,8 +148,8 @@ export async function reportPdf(p: PassportRow): Promise<Uint8Array> {
 
   text("GreenThread carbon passport", 40, 20, bold, green);
   y -= 22;
-  if (p.status === "draft") {
-    text("DRAFT - not signed, not for distribution", 40, 11, bold, rgb(0.75, 0.1, 0.1));
+  if (p.status !== "published" && p.status !== "superseded") {
+    text(`${p.status.replace("_", " ").toUpperCase()} - not signed, not for distribution`, 40, 11, bold, rgb(0.75, 0.1, 0.1));
     y -= 16;
   } else if (p.status === "superseded") {
     text(`SUPERSEDED${p.superseded_reason ? `: ${p.superseded_reason}` : ""} - see the latest version online`, 40, 10, bold, rgb(0.75, 0.4, 0));
@@ -160,15 +164,15 @@ export async function reportPdf(p: PassportRow): Promise<Uint8Array> {
 
   // headline numbers
   const e = pl.emissions ?? {};
-  text(`${fmt(e.kg_co2e_per_piece, 3)} kg CO2e per piece`, 40, 22, bold);
+  text(`${fmt(val(e.kg_co2e_per_piece), 3)} kg CO2e per piece`, 40, 22, bold);
   y -= 20;
-  text(`${fmt(e.kg_co2e_total, 0)} kg CO2e for the order   |   data quality ${fmt(pl.data_quality?.score, 0)}/100`, 40, 10, font, grey);
+  text(`${fmt(val(e.kg_co2e_total), 0)} kg CO2e for the order   |   data quality ${fmt(pl.data_quality?.score, 0)}/100`, 40, 10, font, grey);
   y -= 10;
 
   heading("Energy by source");
   row([["Source", 40], ["Energy", 220], ["kg CO2e", 340]], 9, bold);
   for (const s of pl.energy_by_source ?? []) {
-    row([[s.energy_source.replace(/_/g, " "), 40], [`${fmt(s.energy, 0)} ${s.unit}`, 220], [fmt(s.kg_co2e, 0), 340]]);
+    row([[s.energy_source.replace(/_/g, " "), 40], [`${fmt(val(s.energy), 0)} ${s.unit}`, 220], [fmt(val(s.kg_co2e), 0), 340]]);
   }
 
   heading("Where the emissions come from");
@@ -180,14 +184,14 @@ export async function reportPdf(p: PassportRow): Promise<Uint8Array> {
   if (allocs.length > 12) row([[`+ ${allocs.length - 12} more allocations (see report.json)`, 40]]);
   y -= 4;
   text(
-    `Production lines ${fmt(e.kg_co2e_lines, 0)} kg; shared loads (utilities, lighting, generator) ${fmt(e.kg_co2e_shared, 0)} kg at ${pct(e.shared_output_share)} of factory output.`,
+    `Production lines ${fmt(val(e.kg_co2e_lines), 0)} kg; shared loads (utilities, lighting, generator) ${fmt(val(e.kg_co2e_shared), 0)} kg at ${pct(e.shared_output_share)} of factory output.`,
     40, 8.5, font, grey,
   );
   y -= 12;
 
   heading("Data quality");
-  const dq = pl.data_quality ?? {};
-  text(`Metered ${pct(dq.metered_share)}   |   gap-filled ${pct(dq.filled_share)}   |   estimated from bills ${pct(dq.estimated_share)}`, 40, 9);
+  const sh = sourceShares(pl.data_quality);
+  text(`Measured ${pct(sh.measured)}   |   from bills ${pct(sh.bill)}   |   AI-estimated ${pct(sh.estimated)}   |   simulated (demo) ${pct(sh.simulated)}`, 40, 9);
   y -= 14;
 
   heading("Emission factors");
@@ -198,7 +202,7 @@ export async function reportPdf(p: PassportRow): Promise<Uint8Array> {
   if (pl.warnings?.length) {
     heading("Warnings");
     for (const w of pl.warnings.slice(0, 4)) {
-      text(w.slice(0, 120), 40, 8, font, rgb(0.75, 0.4, 0));
+      text((typeof w === "string" ? w : w.note ?? w.code).slice(0, 120), 40, 8, font, rgb(0.75, 0.4, 0));
       y -= 12;
     }
   }

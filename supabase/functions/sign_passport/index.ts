@@ -1,4 +1,4 @@
-// sign_passport: freeze a reviewed draft, hash it and sign it with
+// sign_passport: freeze an approved passport, hash it and sign it with
 // GreenThread's Ed25519 key, then publish it through publish_passport().
 //
 // POST { "passport_id": uuid }  or  { "order_id": uuid, "version": n }
@@ -64,7 +64,10 @@ Deno.serve(async (req) => {
     });
     if (roleErr) throw roleErr;
     if (!isAdmin) return error(403, "forbidden", "only a factory_admin can publish passports");
-    if (draft.status !== "draft") return error(409, "not_draft", `passport is ${draft.status}`);
+    // plan 3: only a passport approved by a compliance officer is signed
+    if (draft.status !== "approved") {
+      return error(409, "not_approved", `passport is ${draft.status}; a compliance officer must approve it before it is signed`);
+    }
 
     const keyId = requireEnv("PASSPORT_KEY_ID");
     signingKey ??= importPrivateKey(requireEnv("PASSPORT_SIGNING_KEY"));

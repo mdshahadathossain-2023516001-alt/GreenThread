@@ -1,6 +1,7 @@
 import { Pagination } from "@greenthread/schema";
 import { afterCursorFilter, decodeCursor, fromPostgrest, page } from "@/lib/http";
 import { query, route } from "@/lib/route";
+import { prov, val, type Figure } from "@/lib/figure";
 import { siteUrl } from "@/lib/report";
 
 // GET /api/v1/buyer/orders: orders shared with the caller's buyer org, with the
@@ -21,23 +22,25 @@ export const GET = route({}, async ({ supabase, req, user }) => {
   const orderIds = pg.data.map((a) => a.order_id);
   if (!orderIds.length) return pg;
 
-  const [orders, passports] = await Promise.all([
+  // buyers read passports through buyer_passport(): published only, shared fields only
+  const [orders, ...shared] = await Promise.all([
     supabase.from("orders").select("id, po_number, product, pieces, start_date, end_date").in("id", orderIds),
-    supabase
-      .from("passports")
-      .select("order_id, version, public_slug, published_at, sha256, payload->emissions")
-      .in("order_id", orderIds)
-      .eq("status", "published"),
+    ...orderIds.map((oid) => supabase.rpc("buyer_passport", { p_order: oid })),
   ]);
   if (orders.error) throw fromPostgrest(orders.error);
-  if (passports.error) throw fromPostgrest(passports.error);
   const byOrder = new Map(orders.data.map((o) => [o.id, o]));
-  const pass = new Map(passports.data.map((p) => [p.order_id, p]));
+  type Shared = { order_id: string; version: number; public_slug: string; published_at: string; sha256: string;
+                  payload: { emissions?: { kg_co2e_per_piece?: Figure; kg_co2e_total?: Figure } } };
+  const pass = new Map<string, Shared>();
+  for (const r of shared) {
+    if (r.error) throw fromPostgrest(r.error);
+    if (r.data) pass.set((r.data as Shared).order_id, r.data as Shared);
+  }
 
   return {
     data: pg.data.map((a) => {
       const p = pass.get(a.order_id);
-      const em = (p?.emissions ?? null) as { kg_co2e_per_piece?: number; kg_co2e_total?: number } | null;
+      const em = p?.payload.emissions ?? null;
       return {
         order: byOrder.get(a.order_id) ?? { id: a.order_id },
         shared_at: a.granted_at,
@@ -46,8 +49,9 @@ export const GET = route({}, async ({ supabase, req, user }) => {
               version: p.version,
               published_at: p.published_at,
               sha256: p.sha256,
-              kg_co2e_per_piece: em?.kg_co2e_per_piece ?? null,
-              kg_co2e_total: em?.kg_co2e_total ?? null,
+              kg_co2e_per_piece: val(em?.kg_co2e_per_piece),
+              kg_co2e_total: val(em?.kg_co2e_total),
+              per_piece_provenance: prov(em?.kg_co2e_per_piece),
               verify_url: `${siteUrl()}/p/${p.public_slug}`,
               report_pdf: `/api/v1/orders/${a.order_id}/report.pdf`,
               report_json: `/api/v1/orders/${a.order_id}/report.json`,

@@ -134,10 +134,23 @@ export const SetAllocations = z.object({ allocations: z.array(Allocation).min(1)
 
 export const Publish = z.object({ reason: z.string().trim().max(500).optional() });
 
+export const SHARE_FIELDS = ["emissions", "energy_by_source", "breakdown", "data_quality", "emission_factors", "period", "factory",
+  "warnings", "allocations"] as const;
 export const Share = z.object({
   buyer_org_id: Id,
   action: z.enum(["grant", "revoke"]).default("grant"),
+  // which passport fields this buyer sees (plan 3); default: everything except line allocations
+  share_fields: z.array(z.enum(SHARE_FIELDS)).min(1).optional(),
 });
+
+export const SubmitPassport = z.object({});
+export const ReviewPassport = z
+  .object({
+    decision: z.enum(["approve", "reject"]),
+    comment: z.string().trim().max(2000).optional(),
+    cleared: z.array(z.object({ flag_id: Id, note: z.string().trim().min(3).max(1000) })).max(50).default([]),
+  })
+  .refine((v) => v.decision !== "reject" || (v.comment && v.comment.length >= 3), { message: "say why the passport is rejected", path: ["comment"] });
 
 export const CreateBuyerOrg = z.object({
   name: z.string().trim().min(2).max(200),
