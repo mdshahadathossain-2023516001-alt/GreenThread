@@ -15,9 +15,14 @@ Scope      a global model (pre-trained on the UCI Steel data by
            scripts/pretrain_models.py, plus every factory in the database); a
            factory gets its own model, fine-tuned from the global one, once it
            has 30 days of data.
-Storage    models/{factory_id|global}/forecast/{version}.json plus a row in ml_models.
+Storage    models/{factory_id|global}/forecast/{version}.json in Supabase Storage plus a row
+           in ml_models. If a model's file is missing when it is needed, the row is
+           marked, a warning is logged, and a replacement is trained from the
+           factory's data (or the global model is used or rebuilt) instead of failing.
 """
 from __future__ import annotations
+
+import logging
 
 import json
 from datetime import datetime, timedelta, timezone
@@ -28,6 +33,7 @@ import xgboost as xgb
 
 from . import data, features, registry
 
+log = logging.getLogger("greenthread.forecast")
 ALGORITHM = "xgboost"
 PARAMS = dict(n_estimators=500, max_depth=6, learning_rate=0.05, objective="reg:squarederror", tree_method="hist",
               subsample=0.9, colsample_bytree=0.9, min_child_weight=5, random_state=0, n_jobs=4)
@@ -175,11 +181,14 @@ def _global_booster(conn, factory_id: str) -> xgb.Booster | None:
     row = registry.latest(conn, None, "forecast", own_only=True)
     if not _usable(row) or factory_id in ((row.get("metrics") or {}).get("sources") or []):
         return None
-    return ForecastModel.from_document(registry.load_json(row)).booster
+    try:
+        return ForecastModel.from_document(registry.load_json(row, conn)).booster
+    except registry.ModelFileMissing:
+        return None             # trained from scratch instead; the global row is now marked missing
 
 
 def train(conn, factory_id: str | None, days: int = 90, extra: pd.DataFrame | None = None,
-          include_factories: bool = True) -> dict:
+          include_factories: bool = True, reason: str | None = None) -> dict:
     """Train a factory model (fine-tuned from the global one) or the global model (factory_id=None).
     extra: pre-training frames for the global model (e.g. UCI Steel); include_factories=False
     pre-trains on those alone, so every factory can later be fine-tuned and evaluated fairly."""
@@ -192,6 +201,8 @@ def train(conn, factory_id: str | None, days: int = 90, extra: pd.DataFrame | No
     base = _global_booster(conn, factory_id) if factory_id else None
     model, metrics = fit_and_evaluate(df, base, tz)
     metrics["sources"] = sorted(set(df["line"].astype(str).str.split(":").str[0]))
+    if reason:
+        metrics["trained_because"] = reason
     trained = _rows(df)["hour_ts"]
     row = registry.save_json(conn, factory_id=factory_id, kind="forecast", algorithm=ALGORITHM, document=model.document(),
                              trained_from=trained.min(), trained_to=trained.max(), test_error=metrics["wape"], metrics=metrics)
@@ -205,13 +216,17 @@ def _usable(row: dict | None) -> bool:
         and (row.get("metrics") or {}).get("feature_version") == features.FEATURE_VERSION
 
 
-def ensure_model(conn, factory_id: str, min_days: int, max_age_days: int = 7) -> dict:
-    """The factory model (trained once 30 days of data exist and refreshed weekly), else the global one."""
-    row = registry.latest(conn, factory_id, "forecast")
+def _metered_days(conn, factory_id: str) -> float:
     span = conn.execute(
         "select extract(epoch from max(hour) - min(hour)) / 86400 as days from public.emissions_hourly where factory_id = %s and basis = 'meter'",
         (factory_id,)).fetchone()
-    days = float((span["days"] if isinstance(span, dict) else span[0]) or 0)
+    return float((span["days"] if isinstance(span, dict) else span[0]) or 0)
+
+
+def ensure_model(conn, factory_id: str, min_days: int, max_age_days: int = 7) -> dict:
+    """The factory model (trained once 30 days of data exist and refreshed weekly), else the global one."""
+    row = registry.latest(conn, factory_id, "forecast")
+    days = _metered_days(conn, factory_id)
     fresh = _usable(row) and row["created_at"] > datetime.now(timezone.utc) - timedelta(days=max_age_days)
     if days >= min_days and (not row or row["factory_id"] != factory_id or not fresh):
         train(conn, factory_id)
@@ -220,10 +235,33 @@ def ensure_model(conn, factory_id: str, min_days: int, max_age_days: int = 7) ->
     return registry.latest(conn, factory_id, "forecast")
 
 
+def load_model(conn, factory_id: str, min_days: int = 30) -> tuple[dict, ForecastModel]:
+    """The model to serve. A missing model file never fails the forecast: the row is
+    marked missing and a replacement is trained from the factory's data when it has
+    enough, else the global model is used (and rebuilt if its file is gone too)."""
+    for _ in range(3):
+        row = ensure_model(conn, factory_id, min_days)
+        if row is None:
+            break
+        try:
+            return row, ForecastModel.from_document(registry.load_json(row, conn))
+        except registry.ModelFileMissing as e:
+            lost = e.row
+            if _metered_days(conn, factory_id) >= min_days:
+                log.warning("forecast model file %s is missing; retraining from factory %s's data", lost["file_path"], factory_id)
+                train(conn, factory_id, reason=f"replaces model {lost['id']}, whose file was missing")
+            elif lost["factory_id"] is None:
+                log.warning("global forecast model file %s is missing; rebuilding the global model", lost["file_path"])
+                train(conn, None, reason=f"replaces model {lost['id']}, whose file was missing")
+            else:
+                log.warning("forecast model file %s is missing; factory %s has too little data to retrain, "
+                            "falling back to the global model", lost["file_path"], factory_id)
+    raise LookupError(f"no forecast model could be loaded or rebuilt for factory {factory_id}")
+
+
 def forecast(conn, factory_id: str, horizon: str = "day", min_days: int = 30) -> dict:
     hours = {"day": 24, "week": 168}[horizon]
-    row = ensure_model(conn, factory_id, min_days)
-    model = ForecastModel.from_document(registry.load_json(row))
+    row, model = load_model(conn, factory_id, min_days)
     now = datetime.now(timezone.utc).replace(minute=0, second=0, microsecond=0)
     df = features.factory_frame(conn, factory_id, now - timedelta(days=21), now, until=now, horizon_hours=hours)
     if df.empty:

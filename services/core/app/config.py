@@ -36,6 +36,10 @@ class Settings:
     ai_monthly_budget_usd: float = field(default_factory=lambda: _float("AI_MONTHLY_BUDGET_USD", 20.0))
     # used when Supabase Storage is not configured (local dev, tests)
     local_storage_dir: str = field(default_factory=lambda: os.environ.get("LOCAL_STORAGE_DIR", ".data/storage"))
+    # trained models go to Supabase Storage only; writing them to the local directory
+    # (lost when a container restarts) needs this explicit opt-in: tests and offline dev
+    allow_local_model_storage: bool = field(
+        default_factory=lambda: os.environ.get("ALLOW_LOCAL_MODEL_STORAGE", "").lower() in ("1", "true", "yes"))
     bill_tariff_tolerance: float = 0.15      # units x tariff within 15% of the billed amount
     bill_auto_approve: float = field(default_factory=lambda: _float("BILL_AUTO_APPROVE", 0.9))
     mqtt_url: str = field(default_factory=lambda: os.environ.get("MQTT_URL", ""))

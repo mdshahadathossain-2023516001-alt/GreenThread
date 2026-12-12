@@ -98,7 +98,11 @@ def load(conn) -> tuple[xgb.Booster, dict] | None:
     row = registry.latest(conn, None, "fault", own_only=True)
     if not row:
         return None
-    doc = registry.load_json(row)
+    try:
+        doc = registry.load_json(row, conn)
+    except registry.ModelFileMissing:
+        # the row is now marked missing; scripts/pretrain_models.py rebuilds the fault model
+        return None
     booster = xgb.Booster()
     booster.load_model(bytearray(json.dumps(doc["booster"]).encode()))
     return booster, {**doc["meta"], "model_id": row["id"]}

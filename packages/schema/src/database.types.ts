@@ -1169,6 +1169,8 @@ export type Database = {
           metrics: Json;
           file_path: string | null;
           created_at: string;
+          storage_backend: string | null;
+          missing_at: string | null;
         };
         Insert: {
           id?: string;
@@ -1182,6 +1184,8 @@ export type Database = {
           metrics?: Json;
           file_path?: string | null;
           created_at?: string;
+          storage_backend?: string | null;
+          missing_at?: string | null;
         };
         Update: {
           id?: string;
@@ -1195,6 +1199,8 @@ export type Database = {
           metrics?: Json;
           file_path?: string | null;
           created_at?: string;
+          storage_backend?: string | null;
+          missing_at?: string | null;
         };
         Relationships: [];
       };

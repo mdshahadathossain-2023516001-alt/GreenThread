@@ -28,6 +28,8 @@ os.environ["SUPABASE_JWT_SECRET"] = "test-jwt-secret-with-at-least-32-bytes"
 os.environ.pop("ANTHROPIC_API_KEY", None)
 os.environ.pop("OPENAI_API_KEY", None)
 os.environ.setdefault("LOCAL_STORAGE_DIR", str(Path(__file__).parent / ".storage"))
+# no Supabase Storage in tests: model files go to the local directory, by explicit opt-in
+os.environ["ALLOW_LOCAL_MODEL_STORAGE"] = "1"
 
 FACTORY = "f0000000-0000-4000-8000-000000000001"
 FACTORY_B = "f0000000-0000-4000-8000-0000000000b2"

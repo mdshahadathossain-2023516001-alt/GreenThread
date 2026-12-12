@@ -60,6 +60,17 @@ fine-tune from it once they have 30 days and are scored on days it never saw. Th
 same script trains the fault classifier on UCI AI4I 2020. `/anomalies` accepts
 machine readings and adds the failure probability to anomaly evidence.
 
+**Model files (`app/ml/registry.py`).** Every trained model is saved to Supabase
+Storage at `models/{factory_id|global}/{kind}/{version}.json`, and its `ml_models`
+row holds that path and `storage_backend`. A missing private bucket is created on
+the first upload. Saving a model to local disk alone is refused unless
+`ALLOW_LOCAL_MODEL_STORAGE=1`, which is for tests and offline development and logs
+a warning. If a model's file is missing when it is needed, the row is marked
+`missing_at` and a warning is logged. The forecast then retrains from the
+factory's data, or uses the global model when the factory has too little data
+and rebuilds it if its file is gone too. `scripts/move_models_to_storage.py`
+uploads models that were saved locally.
+
 **Peak-load scheduler (`app/optimize/scheduler.py`).** OR-Tools CP-SAT on a
 15-minute grid for one day, with a 20 s limit. The base load is the XGBoost
 forecast minus the flexible jobs at their usual times. Constraints: each job's

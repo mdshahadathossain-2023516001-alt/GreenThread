@@ -19,11 +19,11 @@ def test_trains_on_seed_data_under_60s_and_beats_baseline(conn):
     assert out["test_mape_daily"] < 0.10, "day-ahead target: MAPE under 10 %"
 
     row = registry.latest(conn, FACTORY, "forecast", own_only=True)
-    assert row["file_path"] == f"{FACTORY}/forecast/{row['version']}.json"
+    assert row["file_path"] == f"models/{FACTORY}/forecast/{row['version']}.json"      # the full Storage path
     m = row["metrics"]
     assert m["holdout_days"] == 14 and m["valid_days"] == 7
     assert m["feature_version"] == features.FEATURE_VERSION and "lag_1" not in m["features"]
-    doc = json.loads(storage.get("models", row["file_path"]))
+    doc = registry.load_json(row)
     assert doc["meta"]["serve"] == "xgboost" and doc["booster"]["learner"]
     model = forecast.ForecastModel.from_document(doc)
     assert model.booster.num_boosted_rounds() == m["trees"] <= 500

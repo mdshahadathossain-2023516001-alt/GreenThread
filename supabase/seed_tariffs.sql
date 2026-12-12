@@ -5,9 +5,10 @@
 -- Rates in BDT per kWh; demand charge in BDT per kW per month.
 -- Peak 17:00-23:00, off-peak 23:00-17:00.
 --
--- Checked on 2026-12-12 against the notification itself (the 4-page Bangla PDF signed by
--- the BERC secretary): every rate, demand charge and load range below matches its
--- tables for LT-C1 (এলটি—সি ১), MT-3 (এমটি—৩), HT-3 (এইচটি—৩), EHT-1 and EHT-2.
+-- Rates confirmed: checked against the PDF by the team, 2026-12-12 (BERC notification
+-- no. 28.01.0000.012.04.003.26.2521, 3 June 2026; the 4-page Bangla PDF signed by the
+-- BERC secretary). Every rate, demand charge and load range below matches its tables
+-- for LT-C1 (এলটি—সি ১), MT-3 (এমটি—৩), HT-3 (এইচটি—৩), EHT-1 and EHT-2.
 -- The demand basis is footnote 2 of the notification: sanctioned load for all LT and
 -- MT customers; for HT and EHT, the higher of the recorded maximum demand and 80% of the
 -- sanctioned load. Peak and off-peak hours are footnotes 6 and 4. Existing demand
