@@ -160,8 +160,8 @@ def fit_and_evaluate(df: pd.DataFrame, base: xgb.Booster | None = None, tz: str 
     return ForecastModel(final.get_booster(), meta), metrics
 
 
-def _training_frame(conn, factory_id: str | None, days: int) -> pd.DataFrame:
-    end = datetime.now(timezone.utc).replace(minute=0, second=0, microsecond=0)
+def _training_frame(conn, factory_id: str | None, days: int, end: datetime | None = None) -> pd.DataFrame:
+    end = (end or datetime.now(timezone.utc)).replace(minute=0, second=0, microsecond=0)
     start = end - timedelta(days=days)
     fids = [factory_id] if factory_id else [r["id"] if isinstance(r, dict) else r[0] for r in
                                             conn.execute("select id::text as id from public.factories").fetchall()]
@@ -188,11 +188,13 @@ def _global_booster(conn, factory_id: str) -> xgb.Booster | None:
 
 
 def train(conn, factory_id: str | None, days: int = 90, extra: pd.DataFrame | None = None,
-          include_factories: bool = True, reason: str | None = None) -> dict:
+          include_factories: bool = True, reason: str | None = None, end: datetime | None = None) -> dict:
     """Train a factory model (fine-tuned from the global one) or the global model (factory_id=None).
     extra: pre-training frames for the global model (e.g. UCI Steel); include_factories=False
-    pre-trains on those alone, so every factory can later be fine-tuned and evaluated fairly."""
-    df = _training_frame(conn, factory_id, days) if (factory_id or include_factories) else pd.DataFrame()
+    pre-trains on those alone, so every factory can later be fine-tuned and evaluated fairly.
+    end: the training window is the `days` before this hour (default: now), so a fixed
+    dataset gives the same split and metrics whenever it is trained."""
+    df = _training_frame(conn, factory_id, days, end) if (factory_id or include_factories) else pd.DataFrame()
     if extra is not None and not extra.empty:
         df = pd.concat([df, extra], ignore_index=True) if not df.empty else extra
     if df.empty:

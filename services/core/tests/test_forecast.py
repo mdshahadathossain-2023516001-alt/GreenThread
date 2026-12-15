@@ -1,16 +1,20 @@
 """XGBoost forecast: trains fast, beats the same-hour-last-week baseline, stored as JSON."""
 import json
 import time
+from datetime import timedelta
 
 from app import storage
 from app.ml import features, forecast, registry
 
-from .conftest import FACTORY
+from .conftest import FACTORY, FIXED_END
 
 
-def test_trains_on_seed_data_under_60s_and_beats_baseline(conn):
+def test_trains_on_seed_data_under_60s_and_beats_baseline(fixed_conn):
+    """On seed data that ends at a fixed hour, so the 14-day hold-out and the metrics
+    do not move with the date and hour the suite runs at."""
+    conn = fixed_conn
     t = time.perf_counter()
-    out = forecast.train(conn, FACTORY)
+    out = forecast.train(conn, FACTORY, end=FIXED_END)
     elapsed = time.perf_counter() - t
     assert elapsed < 60, f"training took {elapsed:.1f}s"
     assert out["algorithm"] == "xgboost" and out["serve"] == "xgboost"
@@ -20,6 +24,7 @@ def test_trains_on_seed_data_under_60s_and_beats_baseline(conn):
 
     row = registry.latest(conn, FACTORY, "forecast", own_only=True)
     assert row["file_path"] == f"models/{FACTORY}/forecast/{row['version']}.json"      # the full Storage path
+    assert row["trained_to"] == FIXED_END - timedelta(hours=1)
     m = row["metrics"]
     assert m["holdout_days"] == 14 and m["valid_days"] == 7
     assert m["feature_version"] == features.FEATURE_VERSION and "lag_1" not in m["features"]

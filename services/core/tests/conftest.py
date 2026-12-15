@@ -7,6 +7,7 @@ from __future__ import annotations
 import os
 import subprocess
 import sys
+from datetime import datetime, timezone
 from pathlib import Path
 
 import psycopg
@@ -16,6 +17,13 @@ ROOT = Path(__file__).resolve().parents[3]
 ADMIN_URL = os.environ.get("TEST_DATABASE_ADMIN_URL", "postgresql://postgres@127.0.0.1:54329/postgres")
 DB_NAME = "greenthread_core_test"
 DB_URL = ADMIN_URL.rsplit("/", 1)[0] + "/" + DB_NAME
+# Most tests want data that ends now (anomalies, dashboards, tomorrow's schedule). Tests
+# that check model quality use a second database whose data ends at a fixed hour, so the
+# series, the hold-out and the metrics are the same whenever the suite runs.
+FIXED_DB_NAME = "greenthread_core_test_fixed"
+FIXED_DB_URL = ADMIN_URL.rsplit("/", 1)[0] + "/" + FIXED_DB_NAME
+FIXED_END = datetime(2026, 12, 12, 0, tzinfo=timezone.utc)
+SEED_DAYS = 45
 
 os.environ["DATABASE_URL"] = DB_URL
 os.environ["CORE_API_KEY"] = "test-core-key"
@@ -44,6 +52,7 @@ USERS = {   # name -> (id, factory, role)
 def _build_db() -> None:
     with psycopg.connect(ADMIN_URL, autocommit=True) as c:
         c.execute(f"drop database if exists {DB_NAME} with (force)")
+        c.execute(f"drop database if exists {FIXED_DB_NAME} with (force)")
         c.execute(f"create database {DB_NAME}")
     files = [ROOT / "supabase/tests/shim/supabase_shim.sql", *sorted((ROOT / "supabase/migrations").glob("*.sql")),
              ROOT / "supabase/seed.sql", ROOT / "supabase/seed_tariffs.sql"]
@@ -54,14 +63,21 @@ def _build_db() -> None:
         for name, (uid, fid, role) in USERS.items():
             c.execute("insert into auth.users (id, email) values (%s, %s)", (uid, f"{name}@test"))
             c.execute("insert into public.factory_members (user_id, factory_id, role) values (%s, %s, %s)", (uid, fid, role))
+    # copy schema + seed before any readings go in (a template copy needs no open connections)
+    with psycopg.connect(ADMIN_URL, autocommit=True) as c:
+        c.execute(f"create database {FIXED_DB_NAME} template {DB_NAME}")
+
+
+def _seed_readings(url: str, *extra: str) -> None:
+    subprocess.run([sys.executable, str(ROOT / "scripts/seed_readings.py"), "--days", str(SEED_DAYS),
+                    "--database-url", url, *extra], check=True, capture_output=True)
 
 
 @pytest.fixture(scope="session", autouse=True)
 def database():
     _build_db()
     # 45 days of synthetic data is enough for the factory model and anomaly baselines
-    subprocess.run([sys.executable, str(ROOT / "scripts/seed_readings.py"), "--days", "45", "--database-url", DB_URL],
-                   check=True, capture_output=True)
+    _seed_readings(DB_URL)
     yield DB_URL
     from app.db import close_pool
 
@@ -71,6 +87,21 @@ def database():
 @pytest.fixture
 def conn(database):
     with psycopg.connect(database, row_factory=psycopg.rows.dict_row) as c:
+        yield c
+        c.rollback()
+
+
+@pytest.fixture(scope="session")
+def fixed_database(database):
+    """The same schema and seed, with readings that end at FIXED_END instead of now
+    (seeded on first use). Train on it with end=FIXED_END."""
+    _seed_readings(FIXED_DB_URL, "--end", FIXED_END.isoformat())
+    return FIXED_DB_URL
+
+
+@pytest.fixture
+def fixed_conn(fixed_database):
+    with psycopg.connect(fixed_database, row_factory=psycopg.rows.dict_row) as c:
         yield c
         c.rollback()
 
