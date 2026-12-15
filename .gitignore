@@ -17,3 +17,5 @@ dist/
 .storage/
 *.tsbuildinfo
 data/external/
+kb/manual/pefcr_v31/
+kb/manual/*.zip

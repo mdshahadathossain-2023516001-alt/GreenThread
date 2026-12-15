@@ -132,11 +132,15 @@ tariff table (`tariff_templates`) are written out from the database as
 `scripts/load_kb.py --reference`. `EMBEDDING_MODEL` picks `text-embedding-3-small` (column
 `embedding`) or `bge-m3` (column `embedding_bge`, its own HNSW index), and
 `scripts/reembed_kb.py` re-embeds the chunks after a change. Re-index documents
-from plan 2 by section with `scripts/load_kb.py --rechunk`. The EU PEF Category
-Rules for apparel and footwear are listed with a TODO: the Commission page links
-only to the facilitator's site, so the version and date are not recorded yet.
-EUR-Lex refuses automated downloads, so index the ESPR from a copy downloaded by
-hand: `--file "Regulation (EU) 2024/1781 ...=path.pdf"`.
+from plan 2 by section with `scripts/load_kb.py --rechunk`. Two documents are
+indexed from copies kept in `kb/manual/` (the only files there that are committed):
+the EU PEF Category Rules for Apparel and Footwear, version 3.1 (approved
+2025-05-14), from the 2B Policy facilitator package that the Commission's PEF page
+links to; and the ESPR, because EUR-Lex refuses automated downloads:
+
+    services/core/.venv/bin/python scripts/load_kb.py \
+      --file "EU PEF Category Rules for Apparel and Footwear=kb/manual/pefcr_apparel_footwear_v3.1.pdf" \
+      --file "Regulation (EU) 2024/1781 Ecodesign for Sustainable Products Regulation (ESPR)=kb/manual/espr_2024_1781.pdf"
 
 **Prompts and AI cost controls (plan 3, phase I; `services/core/prompts/`, `app/ai/`).**
 Each AI task has its own prompt, model and JSON schema: `bill_extraction` (Claude
@@ -407,10 +411,7 @@ audit log. See `services/mcp/README.md`.
 - **Plan 3 reference data still to confirm.** IPCC per-TJ factors and calorific
   values are seeded but marked unverified: the IPCC site refused automated
   downloads, so a person must check them against the cited tables. Gas and
-  diesel densities are empty TODOs. The EU PEFCR
-  for apparel and footwear is listed with a TODO: the Commission page links only
-  to the facilitator's site. The ESPR must be indexed from a copy downloaded by
-  hand, because EUR-Lex refuses automated downloads.
+  diesel densities are empty TODOs.
 - **Plan 3 AI tasks not run against the live APIs.** Bill extraction, passport
   text, standards answers, topic classification, the monthly batch and the MCP
   server were tested offline. The tests use an Anthropic stand-in

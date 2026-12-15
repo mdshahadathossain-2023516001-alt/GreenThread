@@ -323,12 +323,14 @@ def test_unknown_embedding_model_is_refused():
         store.get_embeddings("text-embedding-ada-002")
 
 
-def test_starter_list_has_tags_and_marks_the_pefcr_todo():
+def test_starter_list_has_tags_and_records_the_pefcr_version():
     import json
 
     items = json.loads((ROOT / "scripts/kb_starter.json").read_text())["documents"]
     for it in items:
         assert set(it["topics"]) <= set(topics.TOPICS), it["title"]
         assert it.get("skip") or it["url"].startswith("https://")
+        assert "TODO" not in it, it["title"]
     pef = next(it for it in items if "PEF" in it["title"])
-    assert pef["skip"] and "TODO" in pef and pef["version"] is None
+    assert not pef.get("skip")
+    assert (pef["version"], pef["year"], pef["url"]) == ("3.1", 2025, "https://www.2bpolicy.eu/facilitation")

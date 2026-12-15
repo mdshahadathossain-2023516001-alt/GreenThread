@@ -22,9 +22,9 @@
      "url": "https://environment.ec.europa.eu/strategy/textiles-strategy_en",
      "source": "European Commission", "year": 2022, "topics": ["dpp", "regulation"]},
     {"title": "EU PEF Category Rules for Apparel and Footwear", "doc_type": "standard",
-     "url": null, "skip": true,
-     "source": "European Commission", "year": null, "version": null, "topics": ["pef", "product_footprint", "allocation"],
-     "TODO": "Not indexed yet. The Commission page https://green-business.ec.europa.eu/environmental-footprint-methods/pef-method_en lists 'Apparel and Footwear' among the existing PEFCRs, but its link goes to the facilitator site https://www.2bpolicy.eu/facilitation, not to the document. Find the latest version the Commission publishes, then set url, version and year (publication date) here and remove skip."},
+     "url": "https://www.2bpolicy.eu/facilitation",
+     "_checked": "Version 3.1, approved 2025-05-14, from the 2B Policy facilitator package that the Commission's PEF page (https://green-business.ec.europa.eu/environmental-footprint-methods/pef-method_en) links to. The url is the facilitator page, not the PDF: index the local copy with --file (kb/manual/pefcr_apparel_footwear_v3.1.pdf).",
+     "source": "European Commission", "year": 2025, "version": "3.1", "topics": ["pef", "product_footprint", "allocation"]},
     {"title": "ISO 14064 (summary)", "doc_type": "standard",
      "url": "https://en.wikipedia.org/wiki/ISO_14064",
      "source": "Wikipedia", "year": null, "topics": ["iso14064"]}
