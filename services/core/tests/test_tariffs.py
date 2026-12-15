@@ -7,7 +7,9 @@ inside each test's transaction (rolled back afterwards).
 from __future__ import annotations
 
 import random
-from datetime import date, time
+import calendar
+from datetime import date, datetime, time, timedelta
+from zoneinfo import ZoneInfo
 
 import numpy as np
 import pytest
@@ -18,8 +20,9 @@ from app.optimize.scheduler import Job, build_schedule, solve
 
 from .conftest import FACTORY, FACTORY_B
 
-DAY = date(2026, 12, 15)          # December: 31 days
-DAYS = 31
+# tomorrow in Dhaka: the seed data ends now, so the week forecast covers the whole day
+DAY = datetime.now(ZoneInfo("Asia/Dhaka")).date() + timedelta(days=1)
+DAYS = calendar.monthrange(DAY.year, DAY.month)[1]
 MT3 = {"flat": 12.85, "off": 11.56, "peak": 16.06, "demand": 90.00}
 
 
