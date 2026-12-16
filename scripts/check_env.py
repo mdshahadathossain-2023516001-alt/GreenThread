@@ -149,6 +149,20 @@ def main() -> int:
                 issues.append(f"starts with {u.scheme or '?'}:// instead of postgresql://")
             if u.password is None and "password=" not in db:
                 issues.append("has no password")
+            m = re.match(r"^[a-z]+://([^:/@]*):(.*)@[^@]*$", db)
+            if m:
+                user, pw = m.group(1), m.group(2)
+                kinds = []
+                if pw[:1] == "[" or pw[-1:] == "]":
+                    issues.append("the password is wrapped in [ ] brackets: remove them, they were part of the placeholder")
+                odd = sorted({c for c in pw if not c.isalnum() and c not in "-_.~%"})
+                if odd:
+                    issues.append("the password contains " + " ".join(odd) + ": %-encode these (e.g. @ as %40) or use "
+                                  "a letters-and-digits password")
+                kinds.append(f"password {len(pw)} characters")
+                if "pooler.supabase.com" in (u.hostname or "") and not user.startswith("postgres."):
+                    issues.append(f"the pooler needs the user postgres.<project-ref>, not {user!r}")
+                where += f", user {user}, " + ", ".join(kinds)
         if any(c.isspace() for c in db):
             issues.append("contains spaces")
         say("WARN" if issues else "OK", "DATABASE_URL", where + (": " + "; ".join(issues) if issues else ""))
