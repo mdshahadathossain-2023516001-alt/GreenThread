@@ -87,7 +87,7 @@ do $$ declare v1 jsonb; v2 jsonb; ok boolean := false; begin
   assert v1 ->> 'latest_slug' = 'v2-slug', 'v1 links to latest';
   assert v1 ->> 'sha256' = repeat('a', 64), 'v1 hash unchanged';
   assert v2 ->> 'status' = 'published' and v2 ->> 'latest_slug' is null, 'v2 is current';
-  assert v2 ->> 'public_key' = 'AAAA', 'public key returned';
+  assert v2 ->> 'public_key' = repeat('A', 43), 'public key returned';
   begin
     update public.passports set superseded_reason = 'edited' where public_slug = 'v1-slug';
   exception when insufficient_privilege then ok := true; end;

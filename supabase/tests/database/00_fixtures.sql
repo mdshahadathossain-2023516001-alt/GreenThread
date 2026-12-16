@@ -45,7 +45,7 @@ select '20000000-0000-4000-8000-0000000000b1', ts, 1.0
 insert into public.recommendations (id, factory_id, type, title, saving_kwh, confidence) values
   ('d0000000-0000-4000-8000-000000000001', 'f0000000-0000-4000-8000-000000000001', 'compressed_air_leak', 'Fix air leaks', 1000, 0.8);
 
-insert into public.signing_keys (key_id, public_key) values ('test-key-1', 'AAAA');
+insert into public.signing_keys (key_id, public_key) values ('test-key-1', 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA');   -- 43 base64url chars, like a real Ed25519 public key
 
 -- Test helper (plan 3): move a draft through review to approved, as the compliance flow
 -- would, so tests about publishing can publish. The flow itself is tested in 12_compliance.
