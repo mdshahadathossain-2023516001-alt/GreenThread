@@ -190,7 +190,8 @@ call goes to one provider; the Claude and OpenAI code paths stay available.
 | `EMBEDDINGS_PROVIDER=openai` | `OPENAI_API_KEY` | `text-embedding-3-small` |
 | `EMBEDDINGS_PROVIDER=hashing` | none | offline word hashing, tests and local development only |
 
-A Gemini key alone runs everything. The Gemini models were chosen from Google's
+A Gemini key alone runs everything. `scripts/check_gemini.py` checks a key against the real API
+(one bill extraction, one topic classification, one embedding pair; well under a cent). The Gemini models were chosen from Google's
 model list on 2026-12-16: Flash-Lite is Google's model for structured JSON
 extraction at scale, and Gemini 4 Hydrogen is the stronger model on the free tier.
 `gemini-4-neon` and `gemini-4-carbon` need a paid key; set them per task in the
