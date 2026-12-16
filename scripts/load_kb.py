@@ -47,6 +47,12 @@ def main() -> int:
     from psycopg.rows import dict_row
 
     logging.getLogger("pypdf").setLevel(logging.ERROR)     # font-encoding notices from some PDFs are harmless
+    progress = logging.StreamHandler(sys.stdout)            # "<title>: N passages ...", "embedded 50/N passages"
+    progress.setFormatter(logging.Formatter("        %(message)s"))
+    kb_log = logging.getLogger("greenthread.kb")
+    kb_log.addHandler(progress)
+    kb_log.setLevel(logging.INFO)
+    kb_log.propagate = False
     from app import storage
     from app.assistant import reference, store
 
@@ -81,6 +87,7 @@ def main() -> int:
                 print(f"failed  {title}: {e}")
                 failed += 1
                 continue
+            print(f"loading {title}", flush=True)
             try:
                 out = store.index_document(conn, factory_id=None, title=title, doc_type=item["doc_type"],
                                            language=item.get("language", "en"), source_url=item.get("url"), docs=docs,

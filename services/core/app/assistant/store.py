@@ -257,10 +257,23 @@ class GeminiEmbeddings(Embeddings):
         fmt = (lambda t: f"task: question answering | query: {t}") if query else (lambda t: f"title: none | text: {t}")
         if len(texts) == 1:
             return self._call(fmt(texts[0]), None)
+        import logging
+        import threading
         from concurrent.futures import ThreadPoolExecutor
 
+        log = logging.getLogger("greenthread.kb")
+        done, lock, total = [0], threading.Lock(), len(texts)
+
+        def one(t: str) -> list[float]:
+            v = self._call(fmt(t), None)[0]
+            with lock:
+                done[0] += 1
+                if done[0] % 50 == 0 or done[0] == total:
+                    log.info("embedded %d/%d passages", done[0], total)
+            return v
+
         with ThreadPoolExecutor(max_workers=self.workers) as pool:
-            return list(pool.map(lambda t: self._call(fmt(t), None)[0], texts))
+            return list(pool.map(one, texts))
 
     def embed_documents(self, texts: list[str]) -> list[list[float]]:
         return self._embed(list(texts), query=False)
@@ -731,6 +744,11 @@ def index_document(conn, *, factory_id: str | None, title: str, doc_type: str, l
         conn.execute("update public.kb_documents set status = 'failed', error = 'no text could be extracted' where id = %s",
                      (doc_id,))
         return {"document_id": doc_id, "status": "failed", "chunks": 0, "error": "no text could be extracted"}
+    import logging
+
+    rpm = getattr(getattr(embeddings, "inner", None), "pacer", None)
+    minutes = f", about {max(1, round(len(chunks) * rpm.gap / 60))} min" if rpm is not None and rpm.gap else ""
+    logging.getLogger("greenthread.kb").info("%s: %d passages to embed%s", title, len(chunks), minutes)
     store = PgVectorStore(conn, embeddings)
     keep = ("page", "source", "section_title", "section_path", "year", "topic")
     metas = [{k: v for k, v in c.metadata.items() if k in keep} for c in chunks]
