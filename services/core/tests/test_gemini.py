@@ -370,3 +370,44 @@ def test_googles_reason_is_passed_through_and_bills_fall_back(conn, fake_gemini,
     data = b"%PDF-1.4 gemini billing bill"
     out = bills.apply_to_bill(conn, new_bill(conn, data), data, "application/pdf")
     assert out["method"] == "regex" and out["needs_review"], "without the model the bill goes to review"
+
+
+def quota_error(per: str, delay: str):
+    return errors.ClientError(429, {"error": {
+        "code": 429, "status": "RESOURCE_EXHAUSTED",
+        "message": f"You exceeded your current quota. Embed content requests {per} limit exceeded on Free Tier. "
+                   f"Please retry in {delay}.",
+        "details": [{"@type": "type.googleapis.com/google.rpc.QuotaFailure", "violations": [
+                        {"quotaId": f"EmbedContentRequests{'PerMinute' if per == 'per minute' else 'PerDay'}PerUserPerProjectPerModel-FreeTier"}]},
+                    {"@type": "type.googleapis.com/google.rpc.RetryInfo", "retryDelay": delay}]}})
+
+
+def test_embedding_rate_limits_wait_per_minute_and_stop_on_daily_quota(monkeypatch, fake_gemini):
+    """Seen live: indexing a long PDF hit the free tier's 100 embed requests per minute."""
+    import time
+
+    slept = []
+    monkeypatch.setattr(time, "sleep", lambda s: slept.append(s))
+    monkeypatch.setenv("EMBEDDINGS_PROVIDER", "gemini")
+    emb = store.get_embeddings()
+    fake_gemini.embed_errors = [quota_error("per minute", "59.44s")]
+    v = emb.embed_query("market-based method")
+    assert len(v) == 1536 and slept == [pytest.approx(59.44)], "waits as long as Google asks, then succeeds"
+
+    fake_gemini.embed_errors = [quota_error("per day", "3600s")]
+    with pytest.raises(store.QuotaExceeded, match="per day"):
+        emb.embed_query("market-based method")
+
+
+def test_embedding_calls_are_paced(monkeypatch):
+    import time
+
+    slept = []
+    clock = [1000.0]
+    monkeypatch.setattr(time, "monotonic", lambda: clock[0])
+    monkeypatch.setattr(time, "sleep", lambda s: slept.append(round(s, 3)))
+    pacer = store._Pacer(600)                    # 600 per minute: one every 0.1 s
+    for _ in range(3):
+        pacer.wait()
+    assert slept == [0.1, 0.2], "calls in the same instant are spread out"
+    assert store._Pacer(0).gap == 0, "0 turns pacing off"

@@ -148,6 +148,48 @@ class ModelEmbeddings(Embeddings):
         return self.inner.embed_query(text)
 
 
+class QuotaExceeded(RuntimeError):
+    """A provider quota that waiting a minute does not fix (e.g. requests per day)."""
+
+
+class _Pacer:
+    """At most `rpm` calls per minute, shared by all threads (0 = no pacing)."""
+
+    def __init__(self, rpm: float):
+        import threading
+
+        self.gap = 60.0 / rpm if rpm > 0 else 0.0
+        self.lock = threading.Lock()
+        self.next = 0.0
+
+    def wait(self) -> None:
+        import time
+
+        if not self.gap:
+            return
+        with self.lock:
+            now = time.monotonic()
+            at = max(now, self.next)
+            self.next = at + self.gap
+        if at > now:
+            time.sleep(at - now)
+
+
+_PACERS: dict[tuple[str, float], _Pacer] = {}
+
+
+def _retry_delay(e) -> float | None:
+    """Seconds Google asks us to wait (RetryInfo.retryDelay, or "retry in Ns" in the message)."""
+    details = ((getattr(e, "details", None) or {}).get("error") or {}).get("details") or []
+    for d in details:
+        if isinstance(d, dict) and str(d.get("@type", "")).endswith("RetryInfo"):
+            m = re.match(r"([\d.]+)s", str(d.get("retryDelay", "")))
+            if m:
+                return float(m.group(1))
+    m = re.search(r"retry in ([\d.]+)s", getattr(e, "message", None) or str(e))
+    return float(m.group(1)) if m else None
+
+
 class GeminiEmbeddings(Embeddings):
     """Gemini text embeddings at 1,536 dimensions (fits kb_chunks.embedding).
 
@@ -157,10 +199,20 @@ class GeminiEmbeddings(Embeddings):
     vector), a few calls at a time. gemini-embedding-001 takes task_type
     RETRIEVAL_DOCUMENT / RETRIEVAL_QUERY and up to 100 texts per call. Vectors are
     L2-normalised here (001 needs it below 3,072 dimensions; 2 already is).
+
+    Rate limits: calls are paced to GEMINI_EMBED_RPM per minute (default 90, under the
+    free tier's 100). On a 429 the call waits as long as Google asks (up to 2 minutes)
+    and tries again; a longer wait (e.g. the daily quota) raises QuotaExceeded.
     """
 
-    def __init__(self, client, model: str = "gemini-embedding-2", dims: int = DIMENSIONS, workers: int = 8):
+    MAX_WAIT = 120.0
+    MAX_TRIES = 6
+
+    def __init__(self, client, model: str = "gemini-embedding-2", dims: int = DIMENSIONS, workers: int = 8,
+                 rpm: float | None = None):
         self.client, self.model, self.dims, self.workers = client, model, dims, workers
+        rpm = float(os.environ.get("GEMINI_EMBED_RPM", "90")) if rpm is None else rpm
+        self.pacer = _PACERS.setdefault((model, rpm), _Pacer(rpm))
 
     @staticmethod
     def _norm(v) -> list[float]:
@@ -171,17 +223,29 @@ class GeminiEmbeddings(Embeddings):
     def _call(self, contents, task_type: str | None):
         from google.genai import errors, types
 
-        cfg = types.EmbedContentConfig(output_dimensionality=self.dims, **({"task_type": task_type} if task_type else {}))
-        try:
-            r = self.client.models.embed_content(model=self.model, contents=contents, config=cfg)
-        except errors.APIError as e:
-            from ..ai.client import gemini_error
+        import time
 
-            msg = gemini_error(e)
-            if getattr(e, "code", None) in (401, 403) or "API key" in msg or "API_KEY" in msg:
-                raise NotConfigured(f"Gemini refused the request: {msg}") from e
-            raise
-        return [self._norm(e.values) for e in r.embeddings]
+        cfg = types.EmbedContentConfig(output_dimensionality=self.dims, **({"task_type": task_type} if task_type else {}))
+        for attempt in range(1, self.MAX_TRIES + 1):
+            self.pacer.wait()
+            try:
+                r = self.client.models.embed_content(model=self.model, contents=contents, config=cfg)
+                return [self._norm(e.values) for e in r.embeddings]
+            except errors.APIError as e:
+                from ..ai.client import gemini_error
+
+                msg = gemini_error(e)
+                code = getattr(e, "code", None)
+                if code in (401, 403) or "API key" in msg or "API_KEY" in msg:
+                    raise NotConfigured(f"Gemini refused the request: {msg}") from e
+                if code != 429:
+                    raise
+                delay = _retry_delay(e)
+                per_day = "PerDay" in str(getattr(e, "details", "")) or "per day" in msg.lower()
+                if per_day or (delay is not None and delay > self.MAX_WAIT) or attempt == self.MAX_TRIES:
+                    raise QuotaExceeded(f"Gemini embedding quota reached: {msg.splitlines()[0][:300]}") from e
+                time.sleep(delay if delay is not None else 30.0)
+        raise QuotaExceeded("Gemini embedding quota reached")  # pragma: no cover
 
     def _embed(self, texts: list[str], query: bool) -> list[list[float]]:
         if self.model == "gemini-embedding-001":

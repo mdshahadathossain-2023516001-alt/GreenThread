@@ -21,6 +21,7 @@ os.environ["DATABASE_URL"] = DB_URL
 os.environ["CORE_API_KEY"] = "test-core-key"
 os.environ["BILL_LLM"] = "off"
 os.environ["EMBEDDINGS_PROVIDER"] = "hashing"          # offline embeddings for tests
+os.environ["GEMINI_EMBED_RPM"] = "0"                 # no pacing against the offline Gemini stand-in
 # hashing vectors score lower than real embeddings for the same match; tests of the
 # 0.75 production threshold set it explicitly (test_kb_sections.py)
 os.environ["RETRIEVAL_MIN_SIMILARITY"] = "0.3"

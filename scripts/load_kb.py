@@ -41,9 +41,12 @@ def main() -> int:
     os.environ["DATABASE_URL"] = args.database_url
     files = dict(f.split("=", 1) for f in args.file)
 
+    import logging
+
     import psycopg
     from psycopg.rows import dict_row
 
+    logging.getLogger("pypdf").setLevel(logging.ERROR)     # font-encoding notices from some PDFs are harmless
     from app import storage
     from app.assistant import reference, store
 
@@ -78,16 +81,28 @@ def main() -> int:
                 print(f"failed  {title}: {e}")
                 failed += 1
                 continue
-            out = store.index_document(conn, factory_id=None, title=title, doc_type=item["doc_type"],
-                                       language=item.get("language", "en"), source_url=item.get("url"), docs=docs,
-                                       storage_path=None, uploaded_by=None, topics=item.get("topics"),
-                                       source=item.get("source"), year=item.get("year"), version=item.get("version"),
-                                       document_id=existing["id"] if existing else None)
-            ext = "pdf" if ctype == "application/pdf" else "html" if ctype == "text/html" else "txt"
-            path = f"shared/{out['document_id']}.{ext}"
-            storage.put("kb", path, data, ctype)
-            conn.execute("update public.kb_documents set storage_path = %s where id = %s", (path, out["document_id"]))
-            conn.commit()
+            try:
+                out = store.index_document(conn, factory_id=None, title=title, doc_type=item["doc_type"],
+                                           language=item.get("language", "en"), source_url=item.get("url"), docs=docs,
+                                           storage_path=None, uploaded_by=None, topics=item.get("topics"),
+                                           source=item.get("source"), year=item.get("year"), version=item.get("version"),
+                                           document_id=existing["id"] if existing else None)
+                ext = "pdf" if ctype == "application/pdf" else "html" if ctype == "text/html" else "txt"
+                path = f"shared/{out['document_id']}.{ext}"
+                storage.put("kb", path, data, ctype)
+                conn.execute("update public.kb_documents set storage_path = %s where id = %s", (path, out["document_id"]))
+                conn.commit()                    # each finished document is kept, so a rerun resumes here
+            except store.QuotaExceeded as e:
+                conn.rollback()
+                print(f"stopped {title}: {e}")
+                print("        Documents above are saved. Run the same command again once the quota resets;"
+                      " finished documents are skipped.")
+                return 1
+            except Exception as e:  # noqa: BLE001 - report and carry on with the other documents
+                conn.rollback()
+                print(f"failed  {title}: {e}")
+                failed += 1
+                continue
             print(f"{out['status']:7} {title} ({out['chunks']} chunks, {out.get('sections', 0)} sections)")
     return 1 if failed else 0
 

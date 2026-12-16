@@ -67,6 +67,8 @@ class Models:
 
     def embed_content(self, *, model, contents, config=None):
         self.owner.embed_calls.append({"model": model, "contents": contents, "config": config})
+        if self.owner.embed_errors:
+            raise self.owner.embed_errors.pop(0)
         if model == "gemini-embedding-2" and isinstance(contents, list):
             raise AssertionError("gemini-embedding-2 merges a list into one vector: send one text per call")
         texts = contents if isinstance(contents, list) else [contents]
@@ -114,6 +116,7 @@ class FakeGemini:
         self.drop_batch_keys = False
         self.calls: list[dict] = []
         self.embed_calls: list[dict] = []
+        self.embed_errors: list[Exception] = []          # raised, in order, before the next embed calls succeed
         self.models = Models(self)
         self.batches = Batches(self)
 
