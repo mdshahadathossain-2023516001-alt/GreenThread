@@ -175,9 +175,11 @@ class GeminiEmbeddings(Embeddings):
         try:
             r = self.client.models.embed_content(model=self.model, contents=contents, config=cfg)
         except errors.APIError as e:
-            msg = getattr(e, "message", None) or str(e)
+            from ..ai.client import gemini_error
+
+            msg = gemini_error(e)
             if getattr(e, "code", None) in (401, 403) or "API key" in msg or "API_KEY" in msg:
-                raise NotConfigured("Gemini credentials were rejected") from e
+                raise NotConfigured(f"Gemini refused the request: {msg}") from e
             raise
         return [self._norm(e.values) for e in r.embeddings]
 

@@ -216,6 +216,10 @@ model variables. Gemini specifics:
   are logged as output in `ai_usage`; cached tokens are logged separately.
 - **Free tier.** Google's free tier is free of charge, but Google may use its content
   to improve its products. Bills carry account data: use a paid key for real bills.
+  Some Google projects get no free tier at all: every call then fails with "403
+  PERMISSION_DENIED: The Gemini API free tier is not available for this project"
+  until billing is set up in AI Studio (aistudio.google.com/billing). The service
+  shows Google's message as is, bills fall back to the regex reader and review.
 - **Embeddings.** `gemini-embedding-2` is called once per text (it merges a list
   into one vector), with Google's task prefixes (`title: none | text: …` for
   passages, `task: question answering | query: …` for questions), at 1,536

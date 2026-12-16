@@ -304,15 +304,23 @@ def gemini_reply(resp) -> Reply:
     return Reply(text, stop, usage, rid, content)
 
 
+def gemini_error(e) -> str:
+    """Google's own explanation (status and message; it never contains the key), e.g.
+    "403 PERMISSION_DENIED: The Gemini API free tier is not available for this project ..."."""
+    msg = (getattr(e, "message", None) or str(e)).strip()
+    head = " ".join(str(x) for x in (getattr(e, "code", None), getattr(e, "status", None)) if x)
+    return f"{head}: {msg}" if head else msg
+
+
 def _gemini_call(conn, cl, req: Request, model: str, turns: list[dict], **who) -> Reply:
     from google.genai import errors
 
     try:
         resp = cl.models.generate_content(model=model, contents=gemini_contents(turns), config=gemini_config(req))
     except errors.APIError as e:
-        msg = getattr(e, "message", None) or str(e)
+        msg = gemini_error(e)
         if getattr(e, "code", None) in (401, 403) or "API key" in msg or "API_KEY" in msg:
-            raise NotConfigured("Gemini credentials were rejected") from e
+            raise NotConfigured(f"Gemini refused the request: {msg}") from e
         log_usage(conn, task=req.task, model=model, outcome="error", **who)
         raise AIError(f"the {req.task} call failed: {msg}") from e
     return gemini_reply(resp)

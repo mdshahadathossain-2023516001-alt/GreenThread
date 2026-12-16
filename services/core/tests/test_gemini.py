@@ -353,3 +353,20 @@ def test_search_compares_only_chunks_of_the_query_model_and_reembed_switches(con
     assert mod.reembed(conn, gem) >= 1 and out["document_id"] in docs(gem), "and back"
     conn.execute("delete from public.kb_documents where id = %s", (out["document_id"],))
     conn.commit()
+
+
+def test_googles_reason_is_passed_through_and_bills_fall_back(conn, fake_gemini, bill_llm):
+    """Seen live: a valid key whose project has no free tier and no billing gets 403."""
+    refusal = errors.ClientError(403, {"error": {"code": 403, "status": "PERMISSION_DENIED", "message":
+                                                 "The Gemini API free tier is not available for this project. To use "
+                                                 "the Gemini API, please set up billing to upgrade to the paid tier."}})
+
+    def script(call):
+        raise refusal
+
+    fake_gemini.script = script
+    with pytest.raises(ai.NotConfigured, match="403 PERMISSION_DENIED: The Gemini API free tier is not available"):
+        ai.structured_call(conn, bill_request(), factory_id=FACTORY, ref="g-billing")
+    data = b"%PDF-1.4 gemini billing bill"
+    out = bills.apply_to_bill(conn, new_bill(conn, data), data, "application/pdf")
+    assert out["method"] == "regex" and out["needs_review"], "without the model the bill goes to review"
