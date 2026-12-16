@@ -351,8 +351,11 @@ DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:54322/postgres services/co
 Run the services:
 
 ```bash
-cd services/core && .venv/bin/uvicorn app.main:app --port 8000
+cd services/core && .venv/bin/uvicorn app.main:app --port 8000 --env-file .env
 ```
+
+`--env-file .env` loads `services/core/.env` (keys such as `GEMINI_API_KEY`); the code itself
+does not read `.env`, and neither do the scripts in `scripts/`, so set their variables in the shell.
 
 ```bash
 supabase functions serve sign_passport --env-file supabase/functions/.env
