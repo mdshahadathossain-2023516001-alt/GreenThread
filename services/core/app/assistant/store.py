@@ -190,6 +190,22 @@ def _retry_delay(e) -> float | None:
     return float(m.group(1)) if m else None
 
 
+def _quota_text(e, msg: str) -> str:
+    """Which quota Google says was hit, its limit and the retry hint, e.g.
+    "EmbedContentRequestsPerDayPerUserPerProjectPerModel-FreeTier (limit 1000), retry in 3600s"."""
+    details = ((getattr(e, "details", None) or {}).get("error") or {}).get("details") or []
+    parts = []
+    for d in details:
+        if isinstance(d, dict) and str(d.get("@type", "")).endswith("QuotaFailure"):
+            for v in d.get("violations") or []:
+                qid = v.get("quotaId") or v.get("quotaMetric") or "quota"
+                kind = "daily limit" if "PerDay" in qid else "per-minute limit" if "PerMinute" in qid else "limit"
+                parts.append(f"{kind} {qid}" + (f" (limit {v['quotaValue']})" if v.get("quotaValue") else ""))
+    delay = _retry_delay(e)
+    text = ", ".join(parts) or msg.splitlines()[0][:200]
+    return text + (f", retry in {delay:.0f}s" if delay is not None else "")
+
+
 class GeminiEmbeddings(Embeddings):
     """Gemini text embeddings at 1,536 dimensions (fits kb_chunks.embedding).
 
@@ -203,16 +219,51 @@ class GeminiEmbeddings(Embeddings):
     Rate limits: calls are paced to GEMINI_EMBED_RPM per minute (default 90, under the
     free tier's 100). On a 429 the call waits as long as Google asks (up to 2 minutes)
     and tries again; a longer wait (e.g. the daily quota) raises QuotaExceeded.
+
+    Cache: with cache_file (load_kb.py sets one; env GEMINI_EMBED_CACHE), every passage
+    vector is appended to a JSON-lines file as soon as it arrives, keyed by the SHA-256
+    of model, size and text. A rerun after a quota stop only sends the missing passages,
+    so a document larger than a day's quota still finishes over several runs.
     """
 
     MAX_WAIT = 120.0
     MAX_TRIES = 6
 
     def __init__(self, client, model: str = "gemini-embedding-2", dims: int = DIMENSIONS, workers: int = 8,
-                 rpm: float | None = None):
+                 rpm: float | None = None, cache_file: str | None = None):
+        import threading
+
         self.client, self.model, self.dims, self.workers = client, model, dims, workers
         rpm = float(os.environ.get("GEMINI_EMBED_RPM", "90")) if rpm is None else rpm
         self.pacer = _PACERS.setdefault((model, rpm), _Pacer(rpm))
+        self.cache_file = cache_file if cache_file is not None else (os.environ.get("GEMINI_EMBED_CACHE") or None)
+        self._cache: dict[str, list[float]] | None = None
+        self._cache_lock = threading.Lock()
+
+    def _key(self, text: str) -> str:
+        return hashlib.sha256(f"{self.model}|{self.dims}|{text}".encode()).hexdigest()
+
+    def _cached(self) -> dict[str, list[float]]:
+        if self._cache is None:
+            self._cache = {}
+            if self.cache_file and os.path.exists(self.cache_file):
+                with open(self.cache_file, encoding="utf-8") as f:
+                    for line in f:
+                        try:
+                            row = json.loads(line)
+                            self._cache[row["k"]] = row["v"]
+                        except (ValueError, KeyError):
+                            continue          # a line cut off by an interrupted run
+        return self._cache
+
+    def _remember(self, key: str, vec: list[float]) -> None:
+        if not self.cache_file:
+            return
+        with self._cache_lock:
+            self._cached()[key] = vec
+            os.makedirs(os.path.dirname(os.path.abspath(self.cache_file)), exist_ok=True)
+            with open(self.cache_file, "a", encoding="utf-8") as f:
+                f.write(json.dumps({"k": key, "v": [float(f"{x:.7g}") for x in vec]}) + "\n")
 
     @staticmethod
     def _norm(v) -> list[float]:
@@ -243,37 +294,59 @@ class GeminiEmbeddings(Embeddings):
                 delay = _retry_delay(e)
                 per_day = "PerDay" in str(getattr(e, "details", "")) or "per day" in msg.lower()
                 if per_day or (delay is not None and delay > self.MAX_WAIT) or attempt == self.MAX_TRIES:
-                    raise QuotaExceeded(f"Gemini embedding quota reached: {msg.splitlines()[0][:300]}") from e
+                    raise QuotaExceeded(f"Gemini embedding quota reached: {_quota_text(e, msg)}") from e
                 time.sleep(delay if delay is not None else 30.0)
         raise QuotaExceeded("Gemini embedding quota reached")  # pragma: no cover
 
     def _embed(self, texts: list[str], query: bool) -> list[list[float]]:
+        import logging
+
+        log = logging.getLogger("greenthread.kb")
         if self.model == "gemini-embedding-001":
             task = "RETRIEVAL_QUERY" if query else "RETRIEVAL_DOCUMENT"
             out: list[list[float]] = []
             for i in range(0, len(texts), 100):
-                out += self._call(texts[i:i + 100], task)
+                part = texts[i:i + 100]
+                keys = [self._key(task + "|" + t) for t in part]
+                cache = self._cached() if self.cache_file and not query else {}
+                if all(k in cache for k in keys):
+                    out += [cache[k] for k in keys]
+                    continue
+                vecs = self._call(part, task)
+                if not query:
+                    for k, v in zip(keys, vecs):
+                        self._remember(k, v)
+                out += vecs
             return out
         fmt = (lambda t: f"task: question answering | query: {t}") if query else (lambda t: f"title: none | text: {t}")
-        if len(texts) == 1:
+        if len(texts) == 1 and query:
             return self._call(fmt(texts[0]), None)
-        import logging
         import threading
         from concurrent.futures import ThreadPoolExecutor
 
-        log = logging.getLogger("greenthread.kb")
-        done, lock, total = [0], threading.Lock(), len(texts)
+        cache = self._cached() if self.cache_file else {}
+        keys = [self._key(fmt(t)) for t in texts]
+        missing = [i for i, k in enumerate(keys) if k not in cache]
+        if self.cache_file and len(missing) < len(texts):
+            log.info("%d of %d passages already embedded (cache)", len(texts) - len(missing), len(texts))
+        done, lock, total = [len(texts) - len(missing)], threading.Lock(), len(texts)
 
-        def one(t: str) -> list[float]:
-            v = self._call(fmt(t), None)[0]
+        def one(i: int) -> tuple[int, list[float]]:
+            v = self._call(fmt(texts[i]), None)[0]
+            self._remember(keys[i], v)               # kept even if a later passage hits the quota
             with lock:
                 done[0] += 1
                 if done[0] % 50 == 0 or done[0] == total:
                     log.info("embedded %d/%d passages", done[0], total)
-            return v
+            return i, v
 
-        with ThreadPoolExecutor(max_workers=self.workers) as pool:
-            return list(pool.map(one, texts))
+        got: dict[int, list[float]] = {}
+        if len(missing) == 1:
+            got[missing[0]] = one(missing[0])[1]
+        elif missing:
+            with ThreadPoolExecutor(max_workers=self.workers) as pool:
+                got = dict(pool.map(one, missing))
+        return [got[i] if i in got else cache[keys[i]] for i in range(len(texts))]
 
     def embed_documents(self, texts: list[str]) -> list[list[float]]:
         return self._embed(list(texts), query=False)

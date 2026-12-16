@@ -395,7 +395,7 @@ def test_embedding_rate_limits_wait_per_minute_and_stop_on_daily_quota(monkeypat
     assert len(v) == 1536 and slept == [pytest.approx(59.44)], "waits as long as Google asks, then succeeds"
 
     fake_gemini.embed_errors = [quota_error("per day", "3600s")]
-    with pytest.raises(store.QuotaExceeded, match="per day"):
+    with pytest.raises(store.QuotaExceeded, match="daily limit .*PerDay"):
         emb.embed_query("market-based method")
 
 
@@ -411,3 +411,37 @@ def test_embedding_calls_are_paced(monkeypatch):
         pacer.wait()
     assert slept == [0.1, 0.2], "calls in the same instant are spread out"
     assert store._Pacer(0).gap == 0, "0 turns pacing off"
+
+
+def test_embedding_cache_resumes_after_a_quota_stop(tmp_path, fake_gemini):
+    """A document larger than a day's quota finishes over several runs: passages embedded
+    before the stop are cached and not sent again."""
+    cache = tmp_path / "embed-cache.jsonl"
+    texts = [f"Scope 2 passage number {i} about market-based instruments" for i in range(6)]
+    real = fake_gemini.models.embed_content
+    calls = []
+
+    def limited(**kw):
+        calls.append(kw["contents"])
+        if len(calls) > 4:
+            raise quota_error("per day", "3600s")
+        return real(**kw)
+
+    fake_gemini.models.embed_content = limited
+    emb = store.GeminiEmbeddings(fake_gemini, workers=1, rpm=0, cache_file=str(cache))
+    with pytest.raises(store.QuotaExceeded, match=r"daily limit .*PerDay.*retry in 3600s"):
+        emb.embed_documents(texts)
+    assert len(cache.read_text().splitlines()) == 4, "the 4 passages embedded before the stop are kept"
+
+    calls.clear()
+    fake_gemini.models.embed_content = real
+    again = store.GeminiEmbeddings(fake_gemini, workers=1, rpm=0, cache_file=str(cache))     # a new run
+    sent = []
+    fake_gemini.models.embed_content = lambda **kw: sent.append(kw["contents"]) or real(**kw)
+    vecs = again.embed_documents(texts)
+    assert len(sent) == 2 and len(vecs) == 6, "only the 2 missing passages are sent"
+    assert len(again.embed_documents(texts)) == 6 and len(sent) == 2, "a third run sends nothing"
+    fake_gemini.models.embed_content = real
+    fresh = store.GeminiEmbeddings(fake_gemini, workers=1, rpm=0).embed_documents(texts)
+    assert all(math.isclose(a, b, rel_tol=1e-5, abs_tol=1e-6) for u, w in zip(vecs, fresh) for a, b in zip(u, w)), \
+        "cached vectors match freshly embedded ones"

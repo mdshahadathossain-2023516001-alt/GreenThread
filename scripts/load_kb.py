@@ -39,6 +39,9 @@ def main() -> int:
     if not args.database_url:
         ap.error("set DATABASE_URL or --database-url")
     os.environ["DATABASE_URL"] = args.database_url
+    # every Gemini passage vector is kept here as it arrives, so a run stopped by a quota
+    # resumes without sending the same passages again (services/core/.data is not committed)
+    os.environ.setdefault("GEMINI_EMBED_CACHE", str(ROOT / "services/core/.data/embed-cache.jsonl"))
     files = dict(f.split("=", 1) for f in args.file)
 
     import logging
@@ -102,8 +105,9 @@ def main() -> int:
             except store.QuotaExceeded as e:
                 conn.rollback()
                 print(f"stopped {title}: {e}")
-                print("        Documents above are saved. Run the same command again once the quota resets;"
-                      " finished documents are skipped.")
+                print("        Finished documents are saved, and every passage embedded so far is cached. Run the"
+                      " same command again once the quota resets: it skips finished documents and only sends"
+                      " the passages still missing.")
                 return 1
             except Exception as e:  # noqa: BLE001 - report and carry on with the other documents
                 conn.rollback()

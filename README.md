@@ -228,7 +228,9 @@ model variables. Gemini specifics:
   share that column but are never compared with each other. Calls are paced to
   `GEMINI_EMBED_RPM` per minute (default 90; the free tier allows 100), a per-minute
   limit is waited out and a daily one stops `load_kb.py`, which keeps finished
-  documents and skips them on the next run. After switching
+  documents and caches every passage vector as it arrives
+  (`services/core/.data/embed-cache.jsonl`), so the next run sends only what is
+  missing. After switching
   provider or model, re-embed:
 
 ```bash
