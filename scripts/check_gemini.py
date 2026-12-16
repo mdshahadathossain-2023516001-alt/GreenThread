@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Live check of the Gemini path against the real API (run by hand, a few times at most).
 
-    GEMINI_API_KEY=... services/core/.venv/bin/python scripts/check_gemini.py
-    GEMINI_API_KEY=... DATABASE_URL=... services/core/.venv/bin/python scripts/check_gemini.py
+    services/core/.venv/bin/python scripts/check_gemini.py              # reads services/core/.env
+    services/core/.venv/bin/python scripts/check_gemini.py --no-db      # skip the database even if set
+    GEMINI_API_KEY=... services/core/.venv/bin/python scripts/check_gemini.py --env-file none
 
 Runs, through the same code the service uses: one bill extraction (fast model, JSON
 schema, Pydantic validation), one topic classification, and one question/passage
@@ -10,7 +11,8 @@ embedding pair (gemini-embedding-2 at 1,536 dimensions). Prints what came back a
 the tokens of each call; costs well under one US cent on a paid key, nothing on the
 free tier. Never prints the key.
 
-With DATABASE_URL, the calls are logged to ai_usage and priced from ai_model_prices
+Settings come from services/core/.env (or --env-file PATH; variables already set in the
+shell win). With DATABASE_URL, the calls are logged to ai_usage and priced from ai_model_prices
 inside a transaction that is rolled back, so nothing is kept. Without it, usage is
 recorded in memory and not priced.
 """
@@ -64,9 +66,34 @@ class MemoryConn:
         pass
 
 
+def load_env_file(argv: list[str]) -> str | None:
+    """Read KEY=VALUE settings from services/core/.env (or --env-file PATH) into os.environ,
+    without overriding variables already set. Returns the file used, or None."""
+    path = ROOT / "services/core/.env"
+    if "--env-file" in argv:
+        arg = argv[argv.index("--env-file") + 1]
+        if arg.lower() == "none":
+            return None
+        path = Path(arg)
+    if not path.exists():
+        return None
+    sys.path.insert(0, str(ROOT / "scripts"))
+    from check_env import parse
+
+    for k, v in parse(path)[0].items():
+        if v and k not in os.environ:
+            os.environ[k] = v
+    return str(path)
+
+
 def main() -> int:
+    used = load_env_file(sys.argv[1:])
+    if "--no-db" in sys.argv[1:]:
+        os.environ.pop("DATABASE_URL", None)
+    if used:
+        print(f"settings from {used}", file=sys.stderr)
     if not (os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY")):
-        print("set GEMINI_API_KEY first", file=sys.stderr)
+        print("GEMINI_API_KEY is not set (in services/core/.env or the shell)", file=sys.stderr)
         return 2
     os.environ["LLM_PROVIDER"] = "gemini"
     os.environ["EMBEDDINGS_PROVIDER"] = "gemini"
@@ -83,7 +110,12 @@ def main() -> int:
         import psycopg
         from psycopg.rows import dict_row
 
-        conn = psycopg.connect(db, row_factory=dict_row)
+        try:
+            conn = psycopg.connect(db, row_factory=dict_row, connect_timeout=15)
+        except psycopg.OperationalError as e:
+            print(f"could not connect to DATABASE_URL ({str(e).splitlines()[0]}); fix it, or run with --no-db",
+                  file=sys.stderr)
+            return 2
     else:
         conn = MemoryConn()
 
