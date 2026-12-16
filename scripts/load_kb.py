@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Index the shared knowledge-base documents for the compliance assistant (platform admin task).
 
-    DATABASE_URL=... OPENAI_API_KEY=... services/core/.venv/bin/python scripts/load_kb.py [options]
+    DATABASE_URL=... GEMINI_API_KEY=... services/core/.venv/bin/python scripts/load_kb.py [options]
+    (embeddings: EMBEDDINGS_PROVIDER=gemini by default; =openai needs OPENAI_API_KEY)
 
     --list FILE        documents to index (default scripts/kb_starter.json)
     --rechunk          re-index documents that are already indexed (by section, with topics)

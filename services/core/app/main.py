@@ -452,7 +452,7 @@ class PassportTextIn(BaseModel):
 
 @app.post("/ai/passport-text", dependencies=internal)
 def post_passport_text(body: PassportTextIn, user: dict = Depends(assistant_auth.current_user)):
-    """Write the passport's English and Bangla summary (Sonnet); kept only when every
+    """Write the passport's English and Bangla summary (the strong model); kept only when every
     number is in the payload. Factory admins, compliance officers and merchandisers."""
     with connection() as conn:
         p = conn.execute("select factory_id::text as factory_id from public.passports where id = %s",

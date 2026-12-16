@@ -4,7 +4,7 @@
    file uploaded again for the factory reuses the earlier extraction without a
    model call, and is held for review as a possible duplicate.
 2. OCR: text layer of a PDF (pypdf), or Tesseract for photos when installed.
-3. Claude Haiku (prompts/bill_extraction.md, three few-shot examples, JSON schema)
+3. The fast model, Gemini Flash-Lite or Claude Haiku (prompts/bill_extraction.md, three few-shot examples, JSON schema)
    reads the bill and the OCR text. Pydantic validates the reply; one retry.
    Bills uploaded with defer=true wait for the monthly Message Batches job
    (app/ai/batch.py) at half the price.
@@ -16,7 +16,7 @@
    BILL_AUTO_APPROVE (0.9), sends the bill to human review; otherwise it is
    approved and spread into emissions.
 
-Without Anthropic credentials, or once the factory's monthly AI budget is spent, a
+Without the LLM provider's key, or once the factory's monthly AI budget is spent, a
 regex extractor runs instead; its confidence is capped at 0.5, so its results
 always go to a human.
 """
@@ -166,7 +166,7 @@ def request(data: bytes, content_type: str, ocr: str) -> ai.Request:
 
 
 def llm_extract(conn, factory_id: str, data: bytes, content_type: str, ocr: str, ref: str | None = None) -> BillFields | None:
-    """Claude Haiku reads the bill. None (regex fallback) when the model is not
+    """The fast model (BILL_MODEL) reads the bill, as a PDF or image plus OCR text. None (regex fallback) when the model is not
     configured, the budget is spent, or the reply fails validation twice.
     BILL_LLM=off forces the regex extractor."""
     if os.environ.get("BILL_LLM", "on").lower() in ("off", "0", "false"):

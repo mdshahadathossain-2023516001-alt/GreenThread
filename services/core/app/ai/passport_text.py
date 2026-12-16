@@ -1,4 +1,4 @@
-"""Passport text (plan 3: passport_writer on Sonnet).
+"""Passport text (plan 3: passport_writer on the strong model: Gemini 4 Hydrogen or Claude Sonnet).
 
 The model writes a plain English and Bangla summary of a passport payload, with
 key points that each name the payload figure they state. Python then checks:

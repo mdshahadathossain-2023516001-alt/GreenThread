@@ -172,7 +172,7 @@ def test_search_within_topic_returns_at_most_four(conn, scope2_doc):
     row = conn.execute("select section_path, source, year, topic, embedding_model from public.kb_chunks "
                        "where document_id = %s order by chunk_index limit 1", (out["document_id"],)).fetchone()
     assert row["section_path"].startswith(title + " > 6.1") and row["source"] == "GHG Protocol" and row["year"] == 2015
-    assert row["topic"] == ["scope2"] and row["embedding_model"] == "text-embedding-3-small"
+    assert row["topic"] == ["scope2"] and row["embedding_model"] == "hashing/hash-1536"
 
 
 def test_citations_carry_source_year_and_section(client, user_headers, scope2_doc, monkeypatch, fake_ai):
@@ -296,12 +296,12 @@ def test_reference_documents_match_the_tables(client, user_headers, conn, monkey
 # ---------------------------------------------------------------------------
 def test_bge_column_and_reembed(conn):
     bge = store.get_embeddings("bge-m3")
-    assert store.spec_of(bge) == ("bge-m3", 1024)
+    assert store.spec_of(bge) == ("hashing/hash-1024", 1024)
     out = index(conn, f"BGE doc {uuid.uuid4().hex[:6]}", "স্কোপ ২ নির্গমন হলো কেনা বিদ্যুতের পরোক্ষ নির্গমন। Scope 2 Bangla text.",
                 ["scope2"], emb=bge)
     row = conn.execute("select embedding is null as no_openai, embedding_bge is not null as has_bge, embedding_model "
                        "from public.kb_chunks where document_id = %s", (out["document_id"],)).fetchone()
-    assert row == {"no_openai": True, "has_bge": True, "embedding_model": "bge-m3"}
+    assert row == {"no_openai": True, "has_bge": True, "embedding_model": "hashing/hash-1024"}
     hits = store.PgVectorStore(conn, bge, factory_id=FACTORY).similarity_search_with_score("স্কোপ ২ নির্গমন", topics=["scope2"])
     assert hits and hits[0][0].metadata["document_id"] == out["document_id"]
 
@@ -312,7 +312,7 @@ def test_bge_column_and_reembed(conn):
     assert n >= 1
     row = conn.execute("select embedding is not null as has_openai, embedding_bge is not null as has_bge, embedding_model "
                        "from public.kb_chunks where document_id = %s", (out["document_id"],)).fetchone()
-    assert row == {"has_openai": True, "has_bge": True, "embedding_model": "text-embedding-3-small"}
+    assert row == {"has_openai": True, "has_bge": True, "embedding_model": "hashing/hash-1536"}
     assert mod.reembed(conn, store.get_embeddings("text-embedding-3-small")) == 0, "nothing left to re-embed"
     conn.execute("delete from public.kb_documents where id = %s", (out["document_id"],))
     conn.commit()

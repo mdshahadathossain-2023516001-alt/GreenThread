@@ -1,4 +1,6 @@
-"""Compliance assistant: retrieved passages + factory-data tools + Claude (via langchain-anthropic).
+"""Compliance assistant: retrieved passages + factory-data tools + a chat model through LangChain
+(Gemini via langchain-google-genai with LLM_PROVIDER=gemini, the default; Claude via
+langchain-anthropic with LLM_PROVIDER=anthropic).
 
 Retrieval (plan 3): the question's topic comes from a keyword map (small model as
 fallback); the top 4 passages within that topic are searched; if the best one is
@@ -7,7 +9,7 @@ knowledge base" without calling the model. Each cited passage carries its source
 year and section path.
 
 Routing (plan 3): a knowledge question with matching passages goes to the
-standards_qa prompt (Sonnet, JSON schema: answer, citations, found); questions
+standards_qa prompt (the strong model, JSON schema: answer, citations, found); questions
 about the factory's own data go to the tool-using agent. Every call is logged to
 ai_usage and stops once the factory's monthly AI budget is spent.
 
@@ -19,7 +21,7 @@ Grounding rules, enforced in code and not only in the prompt:
     otherwise the model gets one chance to fix it, then the answer is withheld
   * the model never sees another factory's data: tools and search run as the user
 
-Newer Claude models do not take a temperature parameter, so determinism comes
+No temperature is set (newer Claude models do not take one), so determinism comes
 from these checks rather than from sampling settings.
 """
 from __future__ import annotations
@@ -36,7 +38,7 @@ from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, System
 
 from ..ai import client as ai
 from ..ai import prompts
-from ..ai.models import model_for
+from ..ai.models import model_for, provider
 from ..ai.schemas import StandardsAnswer
 from ..config import get_settings
 from . import topics as topic_tags
@@ -129,7 +131,17 @@ def text_of(msg: BaseMessage) -> str:
 
 
 def get_chat_model():
-    """Claude through langchain-anthropic. Credentials come from ANTHROPIC_API_KEY."""
+    """The assistant's chat model for LLM_PROVIDER: Gemini through langchain-google-genai
+    (GEMINI_API_KEY) or Claude through langchain-anthropic (ANTHROPIC_API_KEY)."""
+    if provider() == "gemini":
+        key = ai.gemini_key()
+        if not key:
+            raise NotConfigured("GEMINI_API_KEY is not set")
+        from langchain_google_genai import ChatGoogleGenerativeAI
+
+        # thinking tokens count against max_output_tokens on Gemini: leave room for them
+        return ChatGoogleGenerativeAI(model=model_for("assistant"), google_api_key=key,
+                                      max_output_tokens=4096 + ai.THINKING_ALLOWANCE["medium"], max_retries=2, timeout=120)
     if not os.environ.get("ANTHROPIC_API_KEY"):
         raise NotConfigured("ANTHROPIC_API_KEY is not set")
     from langchain_anthropic import ChatAnthropic

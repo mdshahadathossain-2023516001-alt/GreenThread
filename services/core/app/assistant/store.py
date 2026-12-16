@@ -6,8 +6,11 @@ Split  by section (PDF outline, else heading detection: chapters, articles, anne
        numbered and Markdown headings), then any section over 1,500 characters with
        a 150-character overlap; every piece keeps its section title and path
 Tag    topics from the document's tags narrowed by the chunk's own text (topics.py)
-Embed  EMBEDDING_MODEL: OpenAI text-embedding-3-small (1,536 dimensions, column
-       `embedding`, the default) or BGE-M3 (1,024 dimensions, column `embedding_bge`)
+Embed  EMBEDDINGS_PROVIDER (gemini, the default; openai; hashing for tests) and
+       EMBEDDING_MODEL: Gemini gemini-embedding-2 or OpenAI text-embedding-3-small at
+       1,536 dimensions (column `embedding`), or BGE-M3 (1,024, column
+       `embedding_bge`). Each chunk records "provider/model" in embedding_model and a
+       search compares only chunks of the query's own model
 Store  PgVectorStore, a LangChain VectorStore over Supabase pgvector (kb_chunks);
        writes use the service connection, searches run as the asking user and
        return at most 4 passages, optionally within topics
@@ -18,6 +21,7 @@ import hashlib
 import io
 import json
 import math
+import os
 import re
 from collections.abc import Iterable
 from html.parser import HTMLParser
@@ -28,13 +32,15 @@ from langchain_core.embeddings import Embeddings
 from langchain_core.vectorstores import VectorStore
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 
-from ..config import get_settings
 from . import topics as topic_tags
 from .auth import as_user
 
-DIMENSIONS = 1536                       # text-embedding-3-small, column kb_chunks.embedding
+DIMENSIONS = 1536                       # kb_chunks.embedding: OpenAI text-embedding-3-small, Gemini at 1,536
 BGE_DIMENSIONS = 1024                   # BGE-M3, column kb_chunks.embedding_bge
-MODEL_DIMENSIONS = {"text-embedding-3-small": DIMENSIONS, "bge-m3": BGE_DIMENSIONS, "BAAI/bge-m3": BGE_DIMENSIONS}
+MODEL_DIMENSIONS = {"text-embedding-3-small": DIMENSIONS, "gemini-embedding-2": DIMENSIONS,
+                    "gemini-embedding-001": DIMENSIONS, "bge-m3": BGE_DIMENSIONS, "BAAI/bge-m3": BGE_DIMENSIONS}
+PROVIDERS = ("gemini", "openai", "hashing")
+DEFAULT_MODEL = {"gemini": "gemini-embedding-2", "openai": "text-embedding-3-small", "hashing": "hash"}
 CHUNK_SIZE, CHUNK_OVERLAP = 1500, 150
 MAX_K = 4                               # never send more than 4 passages to the model
 
@@ -47,7 +53,8 @@ def model_dimensions(model: str) -> int:
     try:
         return MODEL_DIMENSIONS[model]
     except KeyError:
-        raise NotConfigured(f"EMBEDDING_MODEL {model!r} is not supported; use text-embedding-3-small or bge-m3") from None
+        raise NotConfigured(f"EMBEDDING_MODEL {model!r} is not supported; use gemini-embedding-2, gemini-embedding-001, "
+                            "text-embedding-3-small or bge-m3") from None
 
 
 def column_for(dims: int) -> str:
@@ -141,33 +148,110 @@ class ModelEmbeddings(Embeddings):
         return self.inner.embed_query(text)
 
 
-def get_embeddings(model: str | None = None) -> ModelEmbeddings:
-    """The embeddings for EMBEDDING_MODEL (or `model`)."""
-    import os
+class GeminiEmbeddings(Embeddings):
+    """Gemini text embeddings at 1,536 dimensions (fits kb_chunks.embedding).
 
-    s = get_settings()
-    model = model or s.embedding_model
+    gemini-embedding-2 (the default) takes no task_type: following Google's guide, a
+    document is sent as "title: none | text: ..." and a question as "task: question
+    answering | query: ...", one text per call (a list would be merged into one
+    vector), a few calls at a time. gemini-embedding-001 takes task_type
+    RETRIEVAL_DOCUMENT / RETRIEVAL_QUERY and up to 100 texts per call. Vectors are
+    L2-normalised here (001 needs it below 3,072 dimensions; 2 already is).
+    """
+
+    def __init__(self, client, model: str = "gemini-embedding-2", dims: int = DIMENSIONS, workers: int = 8):
+        self.client, self.model, self.dims, self.workers = client, model, dims, workers
+
+    @staticmethod
+    def _norm(v) -> list[float]:
+        v = [float(x) for x in v]
+        n = math.sqrt(sum(x * x for x in v)) or 1.0
+        return [x / n for x in v]
+
+    def _call(self, contents, task_type: str | None):
+        from google.genai import errors, types
+
+        cfg = types.EmbedContentConfig(output_dimensionality=self.dims, **({"task_type": task_type} if task_type else {}))
+        try:
+            r = self.client.models.embed_content(model=self.model, contents=contents, config=cfg)
+        except errors.APIError as e:
+            msg = getattr(e, "message", None) or str(e)
+            if getattr(e, "code", None) in (401, 403) or "API key" in msg or "API_KEY" in msg:
+                raise NotConfigured("Gemini credentials were rejected") from e
+            raise
+        return [self._norm(e.values) for e in r.embeddings]
+
+    def _embed(self, texts: list[str], query: bool) -> list[list[float]]:
+        if self.model == "gemini-embedding-001":
+            task = "RETRIEVAL_QUERY" if query else "RETRIEVAL_DOCUMENT"
+            out: list[list[float]] = []
+            for i in range(0, len(texts), 100):
+                out += self._call(texts[i:i + 100], task)
+            return out
+        fmt = (lambda t: f"task: question answering | query: {t}") if query else (lambda t: f"title: none | text: {t}")
+        if len(texts) == 1:
+            return self._call(fmt(texts[0]), None)
+        from concurrent.futures import ThreadPoolExecutor
+
+        with ThreadPoolExecutor(max_workers=self.workers) as pool:
+            return list(pool.map(lambda t: self._call(fmt(t), None)[0], texts))
+
+    def embed_documents(self, texts: list[str]) -> list[list[float]]:
+        return self._embed(list(texts), query=False)
+
+    def embed_query(self, text: str) -> list[float]:
+        return self._embed([text], query=True)[0]
+
+
+def embeddings_provider() -> str:
+    p = (os.environ.get("EMBEDDINGS_PROVIDER") or "gemini").strip().lower()
+    if p not in PROVIDERS:
+        raise NotConfigured(f"EMBEDDINGS_PROVIDER={p!r} is not supported; use gemini, openai or hashing")
+    return p
+
+
+def get_embeddings(model: str | None = None) -> ModelEmbeddings:
+    """The embeddings for EMBEDDINGS_PROVIDER and EMBEDDING_MODEL (or `model`), tagged
+    with "provider/model" (recorded on every chunk) and their size (picks the column)."""
+    prov = embeddings_provider()
+    model = model or os.environ.get("EMBEDDING_MODEL", "").strip() or DEFAULT_MODEL[prov]
+    if prov == "hashing":
+        dims = DIMENSIONS if model == DEFAULT_MODEL["hashing"] else model_dimensions(model)
+        return ModelEmbeddings(HashingEmbeddings(dims), hashing_label(dims), dims)
     dims = model_dimensions(model)
-    name = "bge-m3" if dims == BGE_DIMENSIONS else model
-    if s.embeddings_provider == "hashing":
-        return ModelEmbeddings(HashingEmbeddings(dims), name, dims)
     if dims == BGE_DIMENSIONS:
         return ModelEmbeddings(BgeM3Embeddings(os.environ.get("BGE_M3_URL") or None, os.environ.get("HF_TOKEN") or None),
-                               name, dims)
+                               "bge/bge-m3", dims)
+    if prov == "gemini":
+        if not model.startswith("gemini-"):
+            raise NotConfigured(f"EMBEDDING_MODEL {model!r} is not a Gemini model (EMBEDDINGS_PROVIDER=gemini)")
+        from ..ai import client as ai
+
+        if not ai.gemini_key() and "gemini" not in ai._clients:
+            raise NotConfigured("GEMINI_API_KEY is not set; document search needs embeddings")
+        return ModelEmbeddings(GeminiEmbeddings(ai.get_client("gemini"), model, dims), f"gemini/{model}", dims)
+    if model.startswith("gemini-"):
+        raise NotConfigured(f"EMBEDDING_MODEL {model!r} is a Gemini model; set EMBEDDINGS_PROVIDER=gemini")
     if not os.environ.get("OPENAI_API_KEY"):
         raise NotConfigured("OPENAI_API_KEY is not set; document search needs embeddings")
     from langchain_openai import OpenAIEmbeddings
 
-    return ModelEmbeddings(OpenAIEmbeddings(model=model, dimensions=DIMENSIONS), name, dims)
+    return ModelEmbeddings(OpenAIEmbeddings(model=model, dimensions=DIMENSIONS), f"openai/{model}", dims)
+
+
+def hashing_label(dims: int) -> str:
+    return f"hashing/hash-{dims}"
 
 
 def spec_of(emb: Embeddings) -> tuple[str, int]:
-    """(model name, dimensions) of an embeddings object."""
+    """("provider/model", dimensions) of an embeddings object."""
     if isinstance(emb, ModelEmbeddings):
         return emb.model, emb.dims
     if isinstance(emb, HashingEmbeddings):
-        return ("bge-m3" if emb.size == BGE_DIMENSIONS else "text-embedding-3-small"), emb.size
-    return "text-embedding-3-small", DIMENSIONS
+        return hashing_label(emb.size), emb.size
+    if isinstance(emb, GeminiEmbeddings):
+        return f"gemini/{emb.model}", emb.dims
+    return "openai/text-embedding-3-small", DIMENSIONS
 
 
 # ---------------------------------------------------------------------------
@@ -473,7 +557,8 @@ class PgVectorStore(VectorStore):
     add_documents() needs the service connection (users cannot write chunks).
     Searches run as `user` (JWT claims) when given, so RLS limits results to
     shared documents and the user's own factories. The embeddings' size picks the
-    column: 1,536 = embedding, 1,024 = embedding_bge.
+    column (1,536 = embedding, 1,024 = embedding_bge) and their "provider/model" label
+    limits the search to chunks embedded with the same model.
     """
 
     COLUMNS = ["id", "document_id", "chunk_index", "content", "metadata", "title", "source_url", "doc_type", "factory_id",
@@ -513,10 +598,11 @@ class PgVectorStore(VectorStore):
 
     def similarity_search_with_score(self, query: str, k: int = MAX_K, topics: list[str] | None = None,
                                      **kwargs) -> list[tuple[Document, float]]:
-        _, dims = spec_of(self._embeddings)
+        model, dims = spec_of(self._embeddings)
         vec = vector_literal(self._embeddings.embed_query(query), dims)
-        sql = "select * from public.match_chunks(%s::extensions.vector, %s, %s, %s::text[])"
-        args = (vec, self.factory_id, min(k, MAX_K), list(topics) if topics else None)
+        # only chunks embedded with the query's model: vectors from different models are not comparable
+        sql = "select * from public.match_chunks(%s::extensions.vector, %s, %s, %s::text[], %s)"
+        args = (vec, self.factory_id, min(k, MAX_K), list(topics) if topics else None, model)
         if self.user:
             with as_user(self.conn, self.user):
                 rows = self.conn.execute(sql, args).fetchall()

@@ -22,10 +22,12 @@ class Settings:
     # verifying users' Supabase access tokens (assistant endpoints): the project's JWT
     # secret for HS256 tokens, else the JWKS published at {SUPABASE_URL}/auth/v1/.well-known/jwks.json
     supabase_jwt_secret: str = field(default_factory=lambda: os.environ.get("SUPABASE_JWT_SECRET", ""))
-    # compliance assistant
-    embedding_model: str = field(default_factory=lambda: os.environ.get("EMBEDDING_MODEL", "text-embedding-3-small"))
-    # "openai" in production; "hashing" = offline token-hashing embeddings for tests and local dev only
-    embeddings_provider: str = field(default_factory=lambda: os.environ.get("EMBEDDINGS_PROVIDER", "openai"))
+    # AI providers are read from the environment on each call (not cached here):
+    #   LLM_PROVIDER         gemini (default, GEMINI_API_KEY) | anthropic (ANTHROPIC_API_KEY)
+    #                        -> app/ai/models.py; models per task: BILL_MODEL, TOPIC_MODEL, ...
+    #   EMBEDDINGS_PROVIDER  gemini (default) | openai (OPENAI_API_KEY) | hashing (tests only)
+    #   EMBEDDING_MODEL      overrides the provider's default model; bge-m3 picks BGE-M3
+    #                        -> app/assistant/store.py
     # knowledge base (plan 3): top 4 passages within the question's topic; below 0.75
     # cosine similarity the answer is "not found in the knowledge base"
     retrieval_k: int = 4
