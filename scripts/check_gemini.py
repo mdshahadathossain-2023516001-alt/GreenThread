@@ -118,6 +118,12 @@ def main() -> int:
             return 2
     else:
         conn = MemoryConn()
+        # prices live in the database (ai_model_prices); without it nothing is priced, so the
+        # "no price for model" fallback warning would only mislead here
+        import logging
+
+        logging.getLogger("greenthread.ai").setLevel(logging.ERROR)
+        print("no database: calls are not priced (prices are in the ai_model_prices table)", file=sys.stderr)
 
     out: dict = {}
     ok = True
