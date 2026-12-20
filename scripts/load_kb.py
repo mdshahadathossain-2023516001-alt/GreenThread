@@ -42,7 +42,18 @@ def main() -> int:
     # every Gemini passage vector is kept here as it arrives, so a run stopped by a quota
     # resumes without sending the same passages again (services/core/.data is not committed)
     os.environ.setdefault("GEMINI_EMBED_CACHE", str(ROOT / "services/core/.data/embed-cache.jsonl"))
-    files = dict(f.split("=", 1) for f in args.file)
+    items = json.loads(args.list.read_text())["documents"]
+    titles = [item["title"] for item in items]
+    files = {}
+    for f in args.file:
+        title, sep, path = f.partition("=")
+        if not sep or not title.strip() or not path.strip():
+            ap.error(f'--file needs "TITLE=PATH", got {f!r}. Titles:\n  ' + "\n  ".join(titles))
+        if title.strip() not in titles:
+            ap.error(f"--file: no document titled {title.strip()!r} in {args.list.name}. Titles:\n  " + "\n  ".join(titles))
+        if not Path(path.strip().strip('"')).is_file():
+            ap.error(f"--file: {path.strip()!r} is not a file")
+        files[title.strip()] = path.strip().strip('"')
 
     import logging
 
@@ -59,7 +70,6 @@ def main() -> int:
     from app import storage
     from app.assistant import reference, store
 
-    items = json.loads(args.list.read_text())["documents"]
     failed = 0
     with psycopg.connect(args.database_url, row_factory=dict_row) as conn:
         if args.reference:
