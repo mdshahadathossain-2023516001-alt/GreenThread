@@ -315,8 +315,8 @@ supabase db reset
 ```
 
 `db reset` applies the migrations and `supabase/seed.sql`, including demo users
-(`admin@`, `energy@`, `merch@`, `auditor@`, `buyer@demo.greenthread.test`, password
-`greenthread-demo`). Then fill in the env files:
+(`admin@`, `energy@`, `merch@`, `auditor@`, `compliance@`, `buyer@demo.greenthread.test`,
+password `greenthread-demo`). Then fill in the env files:
 
 ```bash
 cp services/core/.env.example services/core/.env
@@ -379,6 +379,20 @@ npm install && npm run dev
 
 For pg_cron to reach the core service, set `app_settings.core_url` and
 `app_settings.core_api_key` in the database.
+
+Check the whole path once the services run (the anon key is in `supabase status`):
+
+```bash
+SUPABASE_ANON_KEY=... services/core/.venv/bin/python scripts/demo_path.py
+```
+
+It signs in as the energy manager, merchandiser, compliance officer, factory admin
+and buyer and goes through bill upload and review, the emissions dashboard, a
+schedule, an order, review, signing, the buyer's view and the public page, through
+the same `/api/v1` routes the screens use. With a real AI key and the knowledge
+base loaded, `scripts/live_check.py` asks four standards questions (one with no
+answer in the documents) and reads the three example bills, and prints the
+answers, citations, extracted fields and the `ai_usage` cost.
 
 ### Plain Postgres (tests only)
 
@@ -481,58 +495,62 @@ audit log. See `services/mcp/README.md`.
 
 ## Known limitations
 
-- **Plan 3 reference data still to confirm.** IPCC per-TJ factors and calorific
-  values are seeded but marked unverified: the IPCC site refused automated
-  downloads, so a person must check them against the cited tables. Gas and
-  diesel densities are empty TODOs.
-- **Plan 3 AI tasks not run against the live APIs.** Bill extraction, passport
-  text, standards answers, topic classification, the monthly batch and the MCP
-  server were tested offline. The tests use an Anthropic stand-in
-  (`tests/fake_anthropic.py`), a Gemini stand-in built from the `google-genai`
-  3.10.0 response types (`tests/fake_gemini.py`) and hashing embeddings; no test
-  may create a real client. Claude prices in `app/ai/models.py` are from the
-  Claude API reference as of 2026-12-12; Gemini prices and model names are from
-  Google's docs as of 2026-12-16. The Gemini path has not yet been run with a real
-  key. The
-  few-shot bills are synthetic layouts with masked accounts; replace them with
-  redacted real bills.
-
-- **Not yet run end to end on a Supabase stack.** The SQL runs on plain Postgres
-  through the shim. The Edge Function has not been executed because Deno was
-  not available. The `/api/v1` routes are typechecked, built and unit tested,
-  but not exercised against a live PostgREST/GoTrue/Storage. Run the demo path
-  once on `supabase start` before relying on it.
-- **Placeholder reference data.** Benchmarks and material factors in `seed.sql`
-  are placeholders. Check them against the Climate TRACE and open LCA sources
-  before a public demo.
+- **Assumed fuel densities.** Diesel 0.84 kg/L and natural gas 0.68 kg/m3 (about
+  15 C, near-pure methane; Bangladesh gas is 95-99% methane) are assumptions
+  (`fuel_properties.status = 'assumption'`), not measured values. The gas and
+  diesel factors derived from them are marked estimated: passport figures that
+  use them show "Estimated", never "Measured", and the compliance officer sees an
+  `estimated_factor` flag. Replace them with the Titas / Petrobangla gas analysis
+  (density at billing reference conditions) and the BPC / BSTI diesel
+  specification, then run `derive_fuel_factor()`. The per-TJ factors and calorific
+  values themselves are verified (IPCC 2006 GL via EU 2018/2066 Annex VI).
+- **Other reference data.** The grid factor (0.62 t CO2/MWh) is a project decision
+  whose published source still has to be recorded; the LPG factor is unverified;
+  benchmarks and material factors in `seed.sql` are placeholders to check against
+  Climate TRACE and the open LCA sources before a public demo.
+- **Live AI checks.** Gemini bill extraction was confirmed with a real key on
+  2026-12-17 (`scripts/check_gemini.py`). Standards answers, the not-found answer,
+  the data assistant, passport text, the monthly batch and the MCP server have
+  been tested offline only (stand-ins for both providers; no test may create a
+  real client). Run `scripts/live_check.py` on a stack with the key and the
+  knowledge base loaded: it asks PEF, ESPR, Scope 2 and one unanswerable question
+  and reads the three example bills, with citations and the `ai_usage` cost.
+- **Knowledge base content.** The PEFCR v3.1 and ESPR PDFs are indexed from
+  `kb/manual/` with `load_kb.py --file`; that run happens where the PDFs are, so
+  check the documents' status after it. The textile DPP page and the ISO 14064-1
+  summary are the closest public substitutes found (`scripts/kb_starter.json`).
+- **Few-shot bills.** The DESCO, Titas and REB examples in
+  `services/core/prompts/examples/` are synthetic layouts with masked accounts.
+  Replace them with redacted real bills (no full account or meter number, name,
+  address, phone or readable QR code).
+- **End-to-end runs.** The demo path (`scripts/demo_path.py`: bill upload and
+  review, dashboard, schedule, order, review, signing, buyer view, public
+  verification, as the energy manager, merchandiser, compliance officer, factory
+  admin and buyer) passed on 2026-12-20 on a stack of GoTrue, PostgREST, the
+  `sign_passport` function under Deno, the core service and the web app, with the
+  screens checked in a browser. That stack used a small stand-in for Supabase
+  Storage (no Storage RLS policies) and no pg_cron; run the script once on
+  `supabase start` or the hosted project to cover those.
+- **Bill extraction without AI.** Without the `LLM_PROVIDER` key a regex extractor
+  reads the bill (capped at 0.5 confidence, so every bill goes to review). It
+  handles the example layouts, including Bangla digits and readings-only REB
+  bills, but not every utility's format.
 - **Forecasting.** On the synthetic data XGBoost beats the baseline by a modest
-  margin (WAPE 0.079 vs 0.091). Real factory data will decide its true value; the
-  baseline is served automatically whenever it is better. The pre-training uses
-  UCI Steel only. The "NIST machine energy data" named in the plan has no URL
-  here; add it with `--energy-csv`.
+  margin; real factory data will decide its value, and the baseline is served
+  whenever it is better. Pre-training uses UCI Steel only; the NIST machine energy
+  data named in the plan has no URL here (add it with `--energy-csv`). One
+  forecast test compares daily error against the baseline on data generated up to
+  the current hour, so its result can change with the time of day it runs.
 - **Holidays.** Lunar holiday dates in `holidays.csv` are approximate. Check them
   against the government gazette each year.
 - **Fault classifier.** It needs machine condition readings (temperatures, rpm,
   torque, tool wear) that factories do not send yet. Until they do, it adds
   nothing to the anomaly evidence.
-- **Assistant not run against the live APIs.** No Gemini, Anthropic or OpenAI keys
-  were available here. The agent, tools, citations, number checks and RLS were tested
-  with a scripted chat model and offline hashing embeddings
-  (`EMBEDDINGS_PROVIDER=hashing`, test and development use only). Try a few real
-  questions once the keys are set.
-- **Starter documents.** The textile DPP page and the ISO 14064-1 summary are the
-  closest public substitutes found; see `scripts/kb_starter.json`.
 - **Bangla.** The translations were written for this project and should be
   reviewed by a native speaker before launch. The buyer PDF stays English,
   because pdf-lib cannot shape Bangla script correctly. Recommendation titles and
   API errors are translated by type and code. Factory-entered names, such as
   lines and jobs, are shown as entered.
-- **Screens not run against a live Supabase.** They were typechecked, built and
-  rendered with real demo data at phone and desktop widths, but sign-in and the
-  data routes need a running Supabase.
 - **Optional extensions.** TimescaleDB, pg_cron, pg_net and Storage are used when
   present and skipped otherwise. Supabase no longer offers TimescaleDB on
   Postgres 17, where `readings` uses a BRIN index instead.
-- **Bill extraction.** Bill extraction uses the `LLM_PROVIDER` model when that
-  provider's key is configured. Without it a regex extractor runs, capped at 0.5 confidence, so
-  every bill goes to manual review.

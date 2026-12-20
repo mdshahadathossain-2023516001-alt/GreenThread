@@ -137,7 +137,8 @@ begin
       ('a0000000-0000-4000-8000-000000000002'::uuid, 'energy@demo.greenthread.test',  'energy_manager'),
       ('a0000000-0000-4000-8000-000000000003'::uuid, 'merch@demo.greenthread.test',   'merchandiser'),
       ('a0000000-0000-4000-8000-000000000004'::uuid, 'auditor@demo.greenthread.test', 'auditor'),
-      ('a0000000-0000-4000-8000-000000000005'::uuid, 'buyer@demo.greenthread.test',   'buyer')) as t(id, email, role)
+      ('a0000000-0000-4000-8000-000000000005'::uuid, 'buyer@demo.greenthread.test',   'buyer'),
+      ('a0000000-0000-4000-8000-000000000006'::uuid, 'compliance@demo.greenthread.test', 'compliance_officer')) as t(id, email, role)
   loop
     execute $q$
       insert into auth.users (instance_id, id, aud, role, email, encrypted_password, email_confirmed_at,
