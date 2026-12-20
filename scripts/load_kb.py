@@ -119,4 +119,7 @@ def main() -> int:
 
 
 if __name__ == "__main__":
+    import _dotenv                      # services/core/.env, unless already set in the shell
+
+    _dotenv.load()
     sys.exit(main())

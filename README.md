@@ -365,8 +365,9 @@ Run the services:
 cd services/core && .venv/bin/uvicorn app.main:app --port 8000 --env-file .env
 ```
 
-`--env-file .env` loads `services/core/.env` (keys such as `GEMINI_API_KEY`); the code itself
-does not read `.env`, and neither do the scripts in `scripts/`, so set their variables in the shell.
+`--env-file .env` loads `services/core/.env` (keys such as `GEMINI_API_KEY`) for the service.
+The scripts in `scripts/` read the same file themselves; a variable set in the shell wins, and
+`GREENTHREAD_ENV_FILE` points them at another file (or `none` to skip it).
 
 ```bash
 supabase functions serve sign_passport --env-file supabase/functions/.env
