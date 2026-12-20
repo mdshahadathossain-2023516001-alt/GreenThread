@@ -27,8 +27,10 @@ from these checks rather than from sampling settings.
 from __future__ import annotations
 
 import json
+import logging
 import os
 import re
+import time
 from collections.abc import Iterator
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -248,26 +250,37 @@ def standards_answer(conn, user: dict, factory: dict, question: str, src: "Sourc
             "outcome": "ok"}
 
 
+log = logging.getLogger("greenthread.assistant")
+
+
 def run(conn, user: dict, factory: dict, question: str, history: list[dict] | None = None,
         model=None, embeddings=None, topic_classifier=_DEFAULT) -> Iterator[tuple[str, dict]]:
     """Answer one question. Yields (event, data): status, sources, tool, answer."""
     lang = language_of(question)
     tz = factory["timezone"]
     src = Sources()
+    t0 = time.monotonic()
+
+    def took(since: float) -> str:
+        return f"{time.monotonic() - since:.1f}s"
 
     if topic_classifier is _DEFAULT:
         topic_classifier = topic_tags.model_classifier(conn, factory["id"], user.get("sub"))
+    t = time.monotonic()
     topics, how = topic_tags.classify_question(question, topic_classifier)
     data_question = topic_tags.is_data_question(question)
+    log.info("ask: topics %s (%s), data question %s, %s", topics or "none", how, data_question, took(t))
 
     yield "status", {"step": "searching_documents", "topics": topics}
     searched = False
+    t = time.monotonic()
     try:
         store = PgVectorStore(conn, embeddings or get_embeddings(), factory_id=factory["id"], user=user)
         found = src.add_passages(store.similarity_search_with_score(question, k=get_settings().retrieval_k, topics=topics))
         searched = True
     except NotConfigured:
         store, found = None, []
+    log.info("ask: document search found %d passages, %s", len(found), took(t))
     yield "sources", {"passages": [{k: v for k, v in p.items() if k != "text"} for p in found], "topics": topics,
                       "topic_source": how}
 
@@ -299,7 +312,10 @@ def run(conn, user: dict, factory: dict, question: str, history: list[dict] | No
         """Tool loop; yields tool events and returns the final text (None if it never settles)."""
         for _ in range(MAX_TOOL_ROUNDS):
             ai.check_budget(conn, factory["id"], task="assistant", model=model_for("assistant"), user_id=user.get("sub"))
+            t = time.monotonic()
             reply = llm.invoke([system(), *convo])
+            log.info("ask: model round %s, %s, tool calls: %s", len(convo), took(t),
+                     ", ".join(tc["name"] for tc in reply.tool_calls) or "none")
             log_chat_usage(conn, reply, factory["id"], user.get("sub"))
             convo.append(reply)
             if not reply.tool_calls:
@@ -310,10 +326,12 @@ def run(conn, user: dict, factory: dict, question: str, history: list[dict] | No
                 if tool is None:
                     result = json.dumps({"error": f"unknown tool {tc['name']}"})
                 else:
+                    t = time.monotonic()
                     try:
                         result = tool.invoke(tc["args"])
                     except Exception as e:  # noqa: BLE001 - report tool errors to the model
                         result = json.dumps({"error": str(e)[:300]})
+                    log.info("ask: tool %s, %s", tc["name"], took(t))
                 label = f"T{len(src.tool_results) + 1}"
                 src.tool_results.append({"label": label, "tool": tc["name"], "args": tc["args"], "result": result})
                 convo.append(ToolMessage(f"[{label}] {result}", tool_call_id=tc["id"]))
@@ -350,6 +368,7 @@ def run(conn, user: dict, factory: dict, question: str, history: list[dict] | No
     else:
         text = (UNVERIFIED_TEXT if outcome == "unverified" else NOT_FOUND_TEXT)[lang]
         citations = []
+    log.info("ask: answered (%s) in %s", outcome, took(t0))
     yield "answer", {"text": text, "citations": citations, "not_found": outcome != "ok", "outcome": outcome,
                      "unverified_numbers": unverified if outcome == "unverified" else [], "language": lang,
                      "tool_calls": [{"label": t["label"], "tool": t["tool"], "args": t["args"]} for t in src.tool_results],

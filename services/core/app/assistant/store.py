@@ -272,9 +272,10 @@ class GeminiEmbeddings(Embeddings):
         return [x / n for x in v]
 
     def _call(self, contents, task_type: str | None):
-        from google.genai import errors, types
-
+        import logging
         import time
+
+        from google.genai import errors, types
 
         cfg = types.EmbedContentConfig(output_dimensionality=self.dims, **({"task_type": task_type} if task_type else {}))
         for attempt in range(1, self.MAX_TRIES + 1):
@@ -295,7 +296,11 @@ class GeminiEmbeddings(Embeddings):
                 per_day = "PerDay" in str(getattr(e, "details", "")) or "per day" in msg.lower()
                 if per_day or (delay is not None and delay > self.MAX_WAIT) or attempt == self.MAX_TRIES:
                     raise QuotaExceeded(f"Gemini embedding quota reached: {_quota_text(e, msg)}") from e
-                time.sleep(delay if delay is not None else 30.0)
+                wait = delay if delay is not None else 30.0
+                logging.getLogger("greenthread.kb").warning(
+                    "Gemini embedding rate limit (try %d of %d), waiting %.0fs: %s", attempt, self.MAX_TRIES, wait,
+                    _quota_text(e, msg))
+                time.sleep(wait)
         raise QuotaExceeded("Gemini embedding quota reached")  # pragma: no cover
 
     def _embed(self, texts: list[str], query: bool) -> list[list[float]]:
