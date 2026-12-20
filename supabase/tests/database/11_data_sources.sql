@@ -17,14 +17,15 @@ end $$;
 -- per-unit factor derivation needs every input; result verified only if all inputs are
 do $$ declare ok boolean := false; f public.emission_factors; begin
   begin
-    perform public.derive_fuel_factor('BD', 'diesel', 'L');
+    perform public.derive_fuel_factor('BD', 'lpg', 'L');
   exception when check_violation then ok := true; end;
-  assert ok, 'refuses without a confirmed density';
-  insert into public.fuel_properties (fuel, property, value, unit, source_name, verified, valid_from)
-    values ('diesel', 'density', 0.84, 'kg/L', 'test fixture', true, '2026-01-01');
+  assert ok, 'refuses without a per-TJ factor, calorific value and density (LPG has none)';
+  -- a measured diesel density (fixture): every input verified gives a verified, not estimated, factor
+  insert into public.fuel_properties (fuel, property, value, unit, source_name, verified, status, valid_from)
+    values ('diesel', 'density', 0.835, 'kg/L', 'test fixture', true, 'verified', '2026-01-01');
   f := public.derive_fuel_factor('BD', 'diesel', 'L', '2026-12-01');
-  assert abs(f.kg_co2e_per_unit - 74100 * 43.0 / 1e6 * 0.84) < 1e-6, format('derived %s', f.kg_co2e_per_unit);
-  assert not f.verified, 'unverified inputs give an unverified factor';
+  assert abs(f.kg_co2e_per_unit - 74100 * 43.0 / 1e6 * 0.835) < 1e-6, format('derived %s', f.kg_co2e_per_unit);
+  assert f.verified and not f.estimated, 'verified inputs give a verified factor';
   assert (public.factor_for('BD', 'diesel', 'L', '2026-12-02')).id = f.id, 'new version is used from its valid_from';
 end $$;
 

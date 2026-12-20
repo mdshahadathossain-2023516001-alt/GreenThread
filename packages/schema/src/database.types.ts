@@ -558,6 +558,7 @@ export type Database = {
           created_at: string;
           verified: boolean;
           notes: string | null;
+          estimated: boolean;
         };
         Insert: {
           id?: string;
@@ -572,6 +573,7 @@ export type Database = {
           created_at?: string;
           verified?: boolean;
           notes?: string | null;
+          estimated?: boolean;
         };
         Update: {
           id?: string;
@@ -586,6 +588,7 @@ export type Database = {
           created_at?: string;
           verified?: boolean;
           notes?: string | null;
+          estimated?: boolean;
         };
         Relationships: [];
       };
@@ -851,6 +854,8 @@ export type Database = {
           todo: string | null;
           valid_from: string;
           created_at: string;
+          status: string;
+          note: string | null;
         };
         Insert: {
           id?: string;
@@ -864,6 +869,8 @@ export type Database = {
           todo?: string | null;
           valid_from?: string;
           created_at?: string;
+          status?: string;
+          note?: string | null;
         };
         Update: {
           id?: string;
@@ -877,6 +884,8 @@ export type Database = {
           todo?: string | null;
           valid_from?: string;
           created_at?: string;
+          status?: string;
+          note?: string | null;
         };
         Relationships: [];
       };

@@ -33,14 +33,20 @@
   "source_types": {
     "measured": "Measured",
     "bill": "From bill",
-    "estimated": "AI-estimated",
+    "estimated": "Estimated",
     "simulated": "Simulated (demo)"
   },
   "notes": {
     "bill_only": "This factory reports from utility bills, not meters. Values come from approved bills; no penalty is applied.",
     "contains_simulated_data": "Part of this footprint is simulated demonstration data, not measured.",
-    "unverified_emission_factor": "At least one emission factor has not yet been checked against its cited source."
+    "unverified_emission_factor": "At least one emission factor has not yet been checked against its cited source.",
+    "estimated_emission_factor": "At least one emission factor rests on an assumed fuel property (such as the density of gas or diesel), so the emissions that use it are estimated, not measured."
   },
   "summary_title": "Summary",
-  "summary_note": "Written by AI from the figures on this page. Every number in it was checked against the signed passport; the signed figures are what count."
+  "summary_note": "Written by AI from the figures on this page. Every number in it was checked against the signed passport; the signed figures are what count.",
+  "factor_status": {
+    "verified": "verified against its source",
+    "unverified": "not yet checked against its source",
+    "estimated": "estimated: rests on an assumed fuel property"
+  }
 }

@@ -22,7 +22,8 @@ type Payload = {
   energy_by_source?: { energy_source: string; unit: string; energy: Figure; kg_co2e: Figure }[];
   data_quality?: { score?: number; shares?: Record<string, number>; metered_share?: number; filled_share?: number; estimated_share?: number };
   warnings?: (string | { code: string; note?: string })[];
-  emission_factors?: { energy_source: string; country: string; kg_co2e_per_unit: number; unit: string; source_name: string }[];
+  emission_factors?: { energy_source: string; country: string; kg_co2e_per_unit: number; unit: string; source_name: string;
+                       verified?: boolean; value_status?: "verified" | "unverified" | "estimated" }[];
   method_version?: string;
 };
 
@@ -130,7 +131,7 @@ export default async function PassportPage({ params, searchParams }: Props) {
             </li>
           ))}
         </ul>
-        {(pl.warnings ?? []).filter((w) => typeof w === "object" && ["bill_only", "contains_simulated_data", "unverified_emission_factor"].includes(w.code))
+        {(pl.warnings ?? []).filter((w) => typeof w === "object" && ["bill_only", "contains_simulated_data", "unverified_emission_factor", "estimated_emission_factor"].includes(w.code))
           .map((w) => typeof w === "object" && <p key={w.code} className="note small">{t(`notes.${w.code}`)}</p>)}
       </section>
 
@@ -163,7 +164,8 @@ export default async function PassportPage({ params, searchParams }: Props) {
         <ul className="small">
           {(pl.emission_factors ?? []).map((f) => (
             <li key={f.energy_source + f.country}>
-              {tc(`sources.${f.energy_source}`)} ({f.country}): {n(f.kg_co2e_per_unit, 2)} {tc("units.kg_co2e")}/{tc(`units.${f.unit}`)}. {f.source_name}
+              {tc(`sources.${f.energy_source}`)} ({f.country}): {n(f.kg_co2e_per_unit, 2)} {tc("units.kg_co2e")}/{tc(`units.${f.unit}`)}
+              {" "}({t(`factor_status.${f.value_status ?? (f.verified ? "verified" : "unverified")}`)}). {f.source_name}
             </li>
           ))}
         </ul>
