@@ -70,7 +70,10 @@ export default function Assistant() {
   const endRef = useRef<HTMLDivElement>(null);
   const errorText = useErrorText();
 
-  useEffect(() => endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" }), [messages, status]);
+  // braces: scrollIntoView can return a Promise in current browsers, and an effect may only return a cleanup function
+  useEffect(() => {
+    endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+  }, [messages, status]);
 
   async function loadThread(id: string) {
     setThreadId(id);
