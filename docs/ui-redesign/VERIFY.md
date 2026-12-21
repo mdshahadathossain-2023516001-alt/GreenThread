@@ -1,0 +1,132 @@
+# GreenThread web redesign: verification (24 Dec 2026)
+
+Verification of phases 0–5 against the checklist in
+[`docs/greenthread-frontend-plan.md`](../greenthread-frontend-plan.md).
+
+- **Setup:** production build (`next start`) against the hosted Supabase project, signed in as `admin@demo.greenthread.test`.
+- **Tools:** Playwright (the preinstalled Chromium) and Lighthouse 13.9.1.
+- **Nothing was written to the hosted project** during these checks.
+
+## Checklist
+
+| Plan checklist item | Result | Evidence |
+| --- | --- | --- |
+| `npm run build`, `npm run typecheck` and all tests pass after every phase | **Pass** | Every phase commit; final run below: web 21 tests, packages 6, both typechecks clean. |
+| No API call, data shape, auth rule or route path changed | **Pass** | See "Backend unchanged" below. |
+| Every screen works in Bangla and English with no overflowing text | **Pass** | See "Screen sweep" below. |
+| Measured, from bill, AI-estimated and simulated look different everywhere, with text labels | **Pass** | One source of truth (`lib/provenance.ts`, tested). Used by the passport (tags, source bar, line table), landing trust section, order detail, factory picker and dashboard tile. Each has its own line pattern (solid, solid grey, dashed stitch, dotted) and a text label. |
+| Reduced motion turns every movement into a fade | **Pass** | See "Reduced motion" below. |
+| Fast route switching leaves no ScrollTrigger running | **Pass** | See "Route switching" below. |
+| Lighthouse targets met on the landing page and public passport | **Pass** | See "Lighthouse" below. |
+| Full demo path: upload a bill, see the dashboard, accept a schedule, publish a passport, open it from the QR code on a phone | **Partly verified here** | Dashboard ✓, publish (v1 published and verified, plus the publish moment on a preview) ✓, QR ✓. **Bill and schedule** need the Python core service, which isn't reachable from this environment. They go to the 25 Dec rehearsal below. **The web app has no bill-upload screen and no allocation screen** (see Open items 1–2). |
+
+### Backend unchanged
+
+`git diff a48dec9..HEAD` (from before phase 1):
+- No changes under `apps/web/app/api/`, `supabase/` or `packages/`.
+- No changes to the data and auth helpers in `apps/web/lib/`.
+- The 56 `page`/`route` files are identical.
+- The only files added under `app/` are `login/layout.tsx`, `f/[fid]/template.tsx` and `icon.svg`. None changes an existing path.
+
+### Screen sweep
+
+The sweep loaded 14 pages:
+- landing, login, public passport (en and `?lang=bn`), 404;
+- factory picker;
+- dashboard, orders, order detail, uploads, scheduler, assistant, knowledge, audit, settings.
+
+Each at 375 and 1280 px, in en and bn: 56 page views. It looked for four problems:
+- console or page errors;
+- page-level horizontal overflow;
+- visible text clipped by its box or running past the viewport (tables that scroll inside their card are allowed);
+- raw translation keys shown as text.
+
+Result: **0 findings**. To rule out a broken test, each of the four detectors was run against a page built to fail, and each caught its case.
+
+### Reduced motion
+
+The same 56 page views under `prefers-reduced-motion: reduce`:
+- no pinning;
+- no element mid-movement 150 ms after load.
+
+On the landing page, 500 ms after load, 68 elements are mid-animation with full motion and **0** with reduced motion.
+
+### Route switching
+
+Five rounds of: landing (scrolled into the pinned "How it works") → Sign in → back → the live passport → back.
+- **On landing:** exactly 1 pin every time.
+- **On other pages:** 0 pins, with normal page heights (login 900 px, passport 2177 px).
+- **After five rounds:** the landing page is the same height as on the first visit (4988 px).
+- **Errors:** none in the console.
+
+### Lighthouse
+
+Lighthouse 13.9.1, default throttling.
+
+| Page | Device | Performance | Accessibility | Best practices | SEO |
+| --- | --- | --- | --- | --- | --- |
+| `/` (landing) | mobile | **96** (target ≥ 90) | **100** (target ≥ 95) | 100 | 100 |
+| `/` (landing) | desktop | 100 | 100 | 96 → 100 after the favicon fix | 100 |
+| `/p/{slug}` (passport) | mobile | **99** | **100** | 100 | 60* |
+| `/p/{slug}` (passport) | desktop | 100 | 100 | 96 → 100 after the favicon fix | 60* |
+
+\* SEO 60 comes only from `is-crawlable`: passports are deliberately `noindex`, so order data stays out of search engines.
+
+The mobile runs measured:
+- **Landing:** LCP 0.8 s, TBT 340 ms, CLS 0.
+- **Passport:** LCP 0.6 s, TBT 130 ms, CLS 0.
+
+The landing page's mobile Performance score was 93 on the first run and 96 on the re-run after the favicon fix.
+
+**Passport on a slow connection:**
+- **JavaScript:** 167.7 KB compressed across 9 files (budget 200 KB).
+- **Without JavaScript:** the page is complete. The verified state, every figure, the line table and the hash are all in the server HTML.
+
+### Demo path (the parts verified here)
+
+1. **Sign in** → factory picker → **dashboard**: tiles, charts and fixes list. The measured share is 0 %, correctly, since the demo data is simulated.
+2. **Order detail** for PO-2026-0001: published v1, the review trail with both cleared flags, the saffron seal and a link to the public page.
+3. **Publish moment**: shown on a preview page, because v1 is already published. The thread into "published" turns solid, then the seal stamps on with the hash; under reduced motion it fades.
+4. **QR**:
+   - `report.pdf` downloaded as the admin, rendered to PNG and decoded.
+   - It points to `/p/2u16M7IejZ1mEFXM`, which opens verified on a 375 px phone viewport in English and Bangla.
+   - The QR's host comes from the web app's `PUBLIC_SITE_URL`.
+5. **Uploads and scheduler**: both screens render with their forms and actions in both languages; nothing was submitted.
+
+## Fixed during verification
+
+- **Favicon:** browsers requested `/favicon.ico` on every page and got a 404 (the app never had an icon). It logged a console error and cost Best Practices points. Added `app/icon.svg`: a deep-green disc with a pale thread through it.
+
+## Open items before the final
+
+1. **No bill-upload screen.** The bills API (`POST /api/v1/factories/{id}/bills`) and the MCP server's bill tool exist, but `apps/web` has no screen that uses them ("Upload data" takes meter and production CSVs). For the rehearsal, either:
+   - show the CSV upload as the data step, or
+   - submit a bill through the MCP tool or the API.
+   A bill review screen is PLAN.md open question 9.
+2. **No allocation screen.** Allocations (which lines and periods an order ran on) can only be set through `PUT /api/v1/orders/{id}/allocations` or the seed script; neither the web app nor the MCP server offers it (`generate_passport` needs allocations to exist). The demo passport was made this way. Prepare the rehearsal order's allocations in advance, or treat an allocation screen as a new feature.
+3. **Core service steps** (bill extraction, building and accepting a schedule) need the Python core service running against the hosted project. They're not verified here; see the rehearsal checklist.
+4. **Vercel** (`greenthread-demo`) has no environment variables yet. It needs:
+   - `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY`;
+   - `PUBLIC_SITE_URL=https://greenthread-demo.vercel.app`, so the PDF QR and the passport's signed link point to the same host;
+   - `DEMO_PASSPORT_SLUG=2u16M7IejZ1mEFXM`;
+   - `CORE_URL` and `CORE_API_KEY`.
+5. **Landing content:**
+   - the three problem-strip figures with their sources (in `lib/landing.ts`);
+   - the team and challenge names for the footer.
+6. **Old key.** The leftover secret named `gt-2026-12c` can be deleted. Its matching public key `gt-2026-12c` in `signing_keys` is unused; retire it if you like.
+
+## 25 Dec rehearsal checklist
+
+Use the demo accounts on the hosted project, with the app and the core service running. Run it on a laptop, and once with a phone for the last step.
+
+| # | Who | Do | Expect |
+| --- | --- | --- | --- |
+| 1 | `energy@` | Sign in. Pick Demo Knit Composite Ltd. | Factory picker cards with this month's t CO₂e and the source bar; the dashboard rail shows "Energy manager". |
+| 2 | `energy@` | **Upload data** → a meter CSV (or a bill through the MCP tool or API, see open item 1). | Preview of the columns, then accepted, duplicate and rejected counts. |
+| 3 | `energy@` | **Dashboard**, 30 days. | Tiles count up; charts draw in; open fixes appear if the core service produced any, with **Mark done** and **Reject…** (a reason is required). |
+| 4 | `energy@` | **Scheduler** → build a plan for tomorrow → **Accept**. | Peak before and after, BDT saving and the job list; the plan's status changes to accepted. Needs the core service. |
+| 5 | `merch@` | Set the order's allocations **before the rehearsal** through `PUT /api/v1/orders/{id}/allocations` (there is no screen, see open item 2), then **Orders** → the order → **Submit for review**. | Draft v1 appears; after submitting, the stepper moves to "In review", flags are listed, and the toast says "Sent to the compliance officer." |
+| 6 | `compliance@` | Same order → write a note for each blocking flag → **Clear flags and approve**. | Stepper at "Approved"; flags marked cleared with the notes. |
+| 7 | `admin@` | Same order → **Sign and publish**. | **The publish moment**: the last thread turns solid, the saffron seal stamps on with the SHA-256. |
+| 8 | anyone | **Reports** → Buyer report (PDF) → scan its QR code with a phone. | The public passport opens on the phone: "Verified", the seal draws, kg CO₂e per piece, the source bar, line breakdown, hashes. Try **বাংলায় দেখুন**. |
+| 9 | anyone | Landing page on the phone and on a laptop; switch to বাংলা in the footer. | Hero thread draws; "How it works" pins on a laptop and is a plain list on the phone; "See a live passport" opens the demo passport. |

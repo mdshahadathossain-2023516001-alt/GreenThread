@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <!-- GreenThread: a thread through a deep-green disc (brand-900, brand-200) -->
+  <circle cx="16" cy="16" r="15" fill="#072a19"/>
+  <path d="M5 19 C10 9, 14 23, 19 13 S25 10, 27 12" fill="none" stroke="#a9d8ba" stroke-width="2.2" stroke-linecap="round"/>
+  <circle cx="27" cy="12" r="2" fill="#a9d8ba"/>
+</svg>
