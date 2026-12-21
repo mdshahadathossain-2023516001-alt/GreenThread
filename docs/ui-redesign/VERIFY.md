@@ -158,6 +158,43 @@ Scheduler, uploads, assistant, orders, settings, audit and knowledge, redesigned
 - **Assistant:** the "not found" notice; a citation opens in the side panel at 1280 px and in a dialog at 375 px.
 - **Sweep re-run** on all 14 pages: **0 findings** in 56 page views, and 0 under reduced motion.
 
+## Phase 7: dark mode and phone tables
+
+**Dark mode** for the signed-in app, login and the public passport. The landing page stays as designed.
+
+- **Choosing it:** by default the page follows the device. The user menu has an Appearance choice: Device, Light or Dark. The choice is a browser cookie (`gt_theme`, one year); nothing is stored server-side. The server reads the cookie and sets `<html data-theme>`, so the first paint is already right.
+- **How:**
+  - New role tokens in `tailwind.config.ts` (`canvas`, `surface`, `fg`, `muted`, `line`, `heading`, `tint-*` and others), each a CSS variable from `app/globals.css`. Screens moved from raw neutrals to these roles. The brand, accent, alert, ink, series and cotton tokens are unchanged.
+  - Light values are exactly the old tokens.
+  - Dark values are designed on ink.900: cards a step above the page, re-stepped text and hairlines, brand.100/200 headings, deep tints.
+  - Brand fills (buttons, the passport header) and the saffron seal keep their brand tokens.
+- **Charts:** all chart colours are CSS variables (`components/charts/palette.ts`). In dark, series 4, 5 and 7 step to `#d08e00`, `#e0649a` and `#8068f0`, because the light hex failed the dataviz validator on the dark card. The stepped palette passes the lightness band, CVD separation, normal-vision floor and ≥ 3:1 on `#1c231e`. Grid, axis, peak, and the gaps between stacked bars follow the theme.
+- **Always light:** printing (dark values are screen-only), and the landing page (`.light-only`).
+
+**Tables on phones:** under 640 px, each `DataTable` row is a card.
+- The first column is the title; the other columns are labelled fields, two to a row, and an odd last field takes the full width.
+- Empty fields are left out, and row actions sit at the foot.
+- The data tables behind charts keep the sideways scroll (`mobile="scroll"`).
+
+**Checked:**
+- **Light mode is unchanged:** every sweep page was pixel-diffed against screenshots taken before phase 7. The only differences are the phone tables (orders, knowledge, audit at 375 px), and the chart x-axis tick labels on the dashboard, which also differ between two runs of the same build.
+- **Contrast,** from the CSS variables: in dark, every text role is ≥ 4.5:1 on every surface (lowest: `subtle` on `sunken`, 5.25). Focus ring, provenance lines and chart axis are ≥ 3:1.
+  - Light has five pairs that predate phase 7 and were left as they are, because light must not change: `subtle` (ink.500) on the grey fills (4.17–4.48), `faint` (ink.400) at 2.59, and the dashed AI-estimated line at 2.59, which also carries a pattern and a label.
+- **Dark-mode DOM scan:** 14 pages (both orders), en and bn, 375 and 1280 px. No light background patches, and no text under 4.5:1 (3:1 for large text) against its real background. The scan was proven by planting a low-contrast paragraph, which it caught on all 14 pages.
+- **The 14-page sweep** in light and dark, each with full and reduced motion: 0 findings in each set of 56 page views.
+- **20 interaction checks:**
+  - choosing Dark switches at once and sets the cookie for a year;
+  - a reload stays dark;
+  - Device clears the cookie and then follows a change of device setting;
+  - arrow keys move between the choices;
+  - with JavaScript off, the passport's first paint is dark for the cookie and for the device, and light when Light is chosen on a dark device;
+  - a printed passport is light;
+  - the landing page stays light with Dark chosen;
+  - at 375 px, orders show as two cards with PO, status and kg/piece and no sideways scroll, in en and bn;
+  - at 1280 px the table is back;
+  - chart data tables still scroll.
+- **The phase 6 checks** still pass (3 writes intercepted, none sent).
+
 ## 25 Dec rehearsal checklist
 
 Use the demo accounts on the hosted project, with the app and the core service running. Run it on a laptop, and once with a phone for the last step.

@@ -42,7 +42,7 @@ export function InviteMember() {
 
   return (
     <form onSubmit={invite} className="grid max-w-2xl gap-4 sm:grid-cols-2">
-      <p className="text-sm text-ink-600 sm:col-span-2">{t("members.help")}</p>
+      <p className="text-sm text-muted sm:col-span-2">{t("members.help")}</p>
       <Input className="sm:col-span-2" label={t("members.email")} type="email" required autoComplete="off" value={email} onChange={(e) => setEmail(e.target.value)} />
       <Select label={t("members.role")} value={role} onChange={(e) => setRole(e.target.value as typeof role)}>
         {MEMBER_ROLES.map((r) => <option key={r} value={r}>{t(`common:roles.${r}`)}</option>)}

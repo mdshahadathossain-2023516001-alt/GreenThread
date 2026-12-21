@@ -126,5 +126,12 @@
     "this_month": "This month",
     "no_data": "No data this month yet",
     "sources": "Data sources this month"
+  },
+  "theme": {
+    "label": "Appearance",
+    "system": "Device",
+    "light": "Light",
+    "dark": "Dark",
+    "system_hint": "Follows your phone or computer"
   }
 }

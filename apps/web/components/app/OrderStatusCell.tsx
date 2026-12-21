@@ -49,7 +49,7 @@ export function OrderPassportCell({ orderId }: { orderId: string }) {
   const f = useFormat();
   const s = useSummary(orderId);
   if (s === null) return <Skeleton className="h-5 w-24" />;
-  if (s === "error") return <span className="text-ink-500">–</span>;
+  if (s === "error") return <span className="text-subtle">–</span>;
   return <Badge tone={TONE[s.status]}>{s.status === "none" ? t("alloc.none_yet") : `${t(`status.${s.status}`)} · ${t("version", { v: f.num(s.version) })}`}</Badge>;
 }
 

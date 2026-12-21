@@ -53,9 +53,9 @@ export default async function FactoryPicker() {
 
   return (
     <div className="space-y-6">
-      <h1 className="font-display text-h2 font-medium text-brand-900">{t("choose_factory")}</h1>
+      <h1 className="font-display text-h2 font-medium text-heading">{t("choose_factory")}</h1>
       {!factories?.length ? (
-        <p className="rounded-card border border-dashed border-ink-300 bg-white p-6 text-ink-600">{t("no_factories")}</p>
+        <p className="rounded-card border border-dashed border-line-strong bg-surface p-6 text-muted">{t("no_factories")}</p>
       ) : (
         <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {factories.map((f) => {
@@ -64,23 +64,23 @@ export default async function FactoryPicker() {
             return (
               <li key={f.id}>
                 <Link href={`/app/f/${f.id}`}
-                  className="group block h-full rounded-card border border-ink-200 bg-white p-5 transition-colors hover:border-brand-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500">
-                  <p className="ledger text-ink-500">{t("picker.tariff")} · {tariffOf.get(f.id) ?? t("picker.no_tariff")}</p>
-                  <p className="mt-1 font-semibold text-brand-900 group-hover:text-brand-700">{f.name}</p>
-                  <p className="text-sm text-ink-600">{[f.city, f.country].filter(Boolean).join(", ")} · {t(`roles.${role.get(f.id)}`)}</p>
-                  <div className="mt-4 border-t border-ink-100 pt-4">
-                    <p className="text-xs text-ink-600">{t("picker.this_month")}</p>
+                  className="group block h-full rounded-card border border-line bg-surface p-5 transition-colors hover:border-brand-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">
+                  <p className="ledger text-subtle">{t("picker.tariff")} · {tariffOf.get(f.id) ?? t("picker.no_tariff")}</p>
+                  <p className="mt-1 font-semibold text-heading group-hover:text-link">{f.name}</p>
+                  <p className="text-sm text-muted">{[f.city, f.country].filter(Boolean).join(", ")} · {t(`roles.${role.get(f.id)}`)}</p>
+                  <div className="mt-4 border-t border-line-soft pt-4">
+                    <p className="text-xs text-muted">{t("picker.this_month")}</p>
                     {m?.kg ? (
-                      <p className="mt-0.5 font-display text-h3 font-medium tabular-nums text-ink-900">{num(m.kg / 1000)} <span className="font-sans text-sm font-normal text-ink-500">{t("units.t_co2e")}</span></p>
+                      <p className="mt-0.5 font-display text-h3 font-medium tabular-nums text-fg">{num(m.kg / 1000)} <span className="font-sans text-sm font-normal text-subtle">{t("units.t_co2e")}</span></p>
                     ) : (
-                      <p className="mt-0.5 text-sm text-ink-500">{t("picker.no_data")}</p>
+                      <p className="mt-0.5 text-sm text-subtle">{t("picker.no_data")}</p>
                     )}
                     {shares && (
                       <>
-                        <div aria-hidden="true" className="mt-3 flex h-1.5 overflow-hidden rounded-full bg-ink-100">
+                        <div aria-hidden="true" className="mt-3 flex h-1.5 overflow-hidden rounded-full bg-sunken">
                           {SOURCE_TYPES.filter((s) => shares[s] > 0).map((s) => <span key={s} className={`fill-${s} block h-full`} style={{ width: `${shares[s] * 100}%` }} />)}
                         </div>
-                        <p className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-ink-600">
+                        <p className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
                           <span className="sr-only">{t("picker.sources")}:</span>
                           {SOURCE_TYPES.filter((s) => shares[s] >= 0.005).map((s: SourceType) => (
                             <span key={s}>{t(`provenance.${s}`)} {pct(shares[s])}</span>

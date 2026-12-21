@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Fraunces, JetBrains_Mono, Noto_Sans, Noto_Sans_Bengali, Noto_Serif_Bengali } from "next/font/google";
 import { getLocale } from "@/lib/i18n/server";
+import { getTheme } from "@/lib/theme-server";
 import "./globals.css";
 
 // Fonts (docs/greenthread-frontend-plan.md, "Type"): self-hosted by next/font with
@@ -22,9 +23,11 @@ export const metadata: Metadata = {
 export const viewport = { width: "device-width", initialScale: 1 };
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
-  const locale = await getLocale();
+  const [locale, theme] = await Promise.all([getLocale(), getTheme()]);
+  // data-theme only when the person chose one; otherwise CSS follows the device.
+  // suppressHydrationWarning: the user menu changes it on the client without a reload.
   return (
-    <html lang={locale} className={fontVars}>
+    <html lang={locale} className={fontVars} data-theme={theme} suppressHydrationWarning>
       <body>
         {/* Client translations (I18nProvider) are added by the layouts and pages that
             use them, so pages translated on the server, like the public passport,

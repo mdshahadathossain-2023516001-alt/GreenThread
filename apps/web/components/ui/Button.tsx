@@ -3,10 +3,10 @@ import { FOCUS, PRESS } from "./styles";
 
 type Variant = "primary" | "secondary" | "danger" | "ghost";
 const VARIANTS: Record<Variant, string> = {
-  primary: "bg-brand-700 text-white hover:bg-brand-800 disabled:bg-ink-300 disabled:text-white",
-  secondary: "bg-white text-brand-800 border border-ink-200 hover:border-brand-500 hover:bg-brand-50 disabled:border-ink-200 disabled:bg-white disabled:text-ink-400",
-  danger: "bg-alert-600 text-white hover:bg-alert-700 disabled:bg-ink-300",
-  ghost: "text-brand-800 hover:bg-brand-50 disabled:bg-transparent disabled:text-ink-400",
+  primary: "bg-brand-700 text-white hover:bg-brand-800 disabled:bg-track disabled:text-white",
+  secondary: "bg-surface text-heading-2 border border-line hover:border-brand-500 hover:bg-tint-brand disabled:border-line disabled:bg-surface disabled:text-faint",
+  danger: "bg-alert-600 text-white hover:bg-alert-700 disabled:bg-track",
+  ghost: "text-heading-2 hover:bg-tint-brand disabled:bg-transparent disabled:text-faint",
 };
 
 /** Buttons. `loading` disables the button, marks it busy and shows a spinner beside

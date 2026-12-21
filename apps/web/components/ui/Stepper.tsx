@@ -8,9 +8,9 @@ export type Step = { key: string; label: React.ReactNode; state: StepState; veri
 
 const MARK: Record<StepState, string> = {
   done: "border-brand-600 bg-brand-600 text-white",
-  current: "border-brand-600 bg-white text-brand-700",
-  upcoming: "border-dashed border-ink-400 bg-white text-ink-500",
-  error: "border-alert-600 bg-alert-50 text-alert-700",
+  current: "border-brand-600 bg-surface text-link",
+  upcoming: "border-dashed border-line-heavy bg-surface text-subtle",
+  error: "border-alert-600 bg-tint-alert text-on-alert",
 };
 
 /** Progress through fixed steps, e.g. a passport: draft → in review → approved →
@@ -32,9 +32,9 @@ export function Stepper({ steps, label, onSelect }: { steps: Step[]; label?: str
               {s.state === "done" ? "✓" : s.state === "error" ? "!" : i + 1}
             </span>
             <span className="min-w-0 pt-0.5 sm:pt-0">
-              <span className={`block text-sm font-medium ${s.state === "upcoming" ? "text-ink-600" : "text-ink-900"}`}>{s.label}</span>
+              <span className={`block text-sm font-medium ${s.state === "upcoming" ? "text-muted" : "text-fg"}`}>{s.label}</span>
               <span className="sr-only">{t(`stepper.${s.state}`)}</span>
-              {s.hint && <span className="block text-xs text-ink-500">{s.hint}</span>}
+              {s.hint && <span className="block text-xs text-subtle">{s.hint}</span>}
             </span>
           </>
         );
@@ -44,7 +44,7 @@ export function Stepper({ steps, label, onSelect }: { steps: Step[]; label?: str
               <>
                 {/* the running stitch, and the solid thread laid over it once the step is done
                     (PassportProgress animates .stepper-fill when a passport is published) */}
-                <span aria-hidden="true" className="absolute left-[13px] top-8 bottom-1 border-l-2 border-dashed border-ink-300 sm:left-9 sm:right-1 sm:top-[13px] sm:bottom-auto sm:border-l-0 sm:border-t-2" />
+                <span aria-hidden="true" className="absolute left-[13px] top-8 bottom-1 border-l-2 border-dashed border-line-strong sm:left-9 sm:right-1 sm:top-[13px] sm:bottom-auto sm:border-l-0 sm:border-t-2" />
                 <span aria-hidden="true" className={`stepper-fill absolute left-[13px] top-8 bottom-1 origin-top border-l-2 border-solid border-brand-500 sm:left-9 sm:right-1 sm:top-[13px] sm:bottom-auto sm:origin-left sm:border-l-0 sm:border-t-2 ${joinDone ? "" : "invisible"}`} />
               </>
             )}

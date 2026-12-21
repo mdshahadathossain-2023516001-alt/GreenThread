@@ -51,7 +51,7 @@ export function EnergyOverTime({ rows }: { rows: EmissionRow[] }) {
       legend={lines.map((l) => ({ key: l, label: label(l), color: colors[l] }))}
       note={metric === "kwh" ? t("kwh_note") : undefined}
       table={
-        <DataTable
+        <DataTable mobile="scroll"
           caption={t("energy_over_time")}
           rows={data}
           rowKey={(r) => String(r.day)}
@@ -65,7 +65,7 @@ export function EnergyOverTime({ rows }: { rows: EmissionRow[] }) {
       <div className="mb-2 flex gap-1" role="group" aria-label={t("metric")}>
         {(["kg_co2e", "kwh"] as const).map((m) => (
           <button key={m} type="button" onClick={() => setMetric(m)} aria-pressed={metric === m}
-            className={`rounded-md px-2 py-1 text-xs font-medium ${metric === m ? "bg-brand-700 text-white" : "text-brand-800 ring-1 ring-brand-200"}`}>
+            className={`rounded-md px-2 py-1 text-xs font-medium ${metric === m ? "bg-brand-700 text-white" : "text-heading-2 ring-1 ring-edge-brand"}`}>
             {m === "kg_co2e" ? t("common:units.kg_co2e") : t("electricity_kwh")}
           </button>
         ))}

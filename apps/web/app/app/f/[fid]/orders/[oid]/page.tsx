@@ -68,8 +68,8 @@ export default function OrderDetail() {
       <div className="space-y-6">
         {order && (
           <div>
-            <p className="ledger text-ink-500">{t("order_ledger")} · {order.po_number}</p>
-            <h2 className="font-display text-h2 font-medium text-brand-900">{order.product}</h2>
+            <p className="ledger text-subtle">{t("order_ledger")} · {order.po_number}</p>
+            <h2 className="font-display text-h2 font-medium text-heading">{order.product}</h2>
           </div>
         )}
         <EmptyState title={t("alloc.none_yet")} body={t("alloc.none_yet_body")}
@@ -80,12 +80,12 @@ export default function OrderDetail() {
   if (fp.error) return <LoadError error={fp.error} onRetry={fp.reload} />;
   const d = fp.data!.data;
   const lines = byLine(d.by_group_and_source);
-  const link = "inline-flex min-h-10 items-center rounded-card border border-ink-200 bg-white px-3 text-sm font-medium text-brand-800 hover:border-brand-500 hover:bg-brand-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500";
+  const link = "inline-flex min-h-10 items-center rounded-card border border-line bg-surface px-3 text-sm font-medium text-heading-2 hover:border-brand-500 hover:bg-tint-brand focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus";
   return (
     <div className="space-y-6">
       <div>
-        <p className="ledger text-ink-500">{t("order_ledger")} · {d.order.po_number}</p>
-        <h2 className="font-display text-h2 font-medium text-brand-900">{d.order.product}</h2>
+        <p className="ledger text-subtle">{t("order_ledger")} · {d.order.po_number}</p>
+        <h2 className="font-display text-h2 font-medium text-heading">{d.order.product}</h2>
       </div>
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <StatTile label={t("per_piece")} unit={t("common:units.kg_co2e")} value={<AnimatedNumber value={d.totals.kg_co2e_per_piece} format={(v) => f.num(v, 3)} />} />
@@ -99,15 +99,15 @@ export default function OrderDetail() {
         <div className="space-y-6">
           <Card title={t("allocation")} ledger={t("footprint_breakdown")}
             actions={<AllocationEditor orderId={oid} defaultStart={order?.start_date} defaultEnd={order?.end_date} onSaved={saved} />}>
-            <p className="-mt-1 mb-4 text-sm text-ink-600">{t("allocation_note")}</p>
+            <p className="-mt-1 mb-4 text-sm text-muted">{t("allocation_note")}</p>
             <ul className="space-y-3">
               {lines.map((l) => (
                 <li key={l.group + l.shared}>
                   <div className="flex items-baseline justify-between gap-3 text-sm">
-                    <span className="min-w-0 text-ink-900">{l.shared ? t("shared_loads") : l.group}</span>
-                    <span className="shrink-0 font-ledger tabular-nums text-ink-700">{f.num(l.kg)} <span className="text-ink-500">{t("common:units.kg_co2e")}</span> · {f.pct(l.share, 0)}</span>
+                    <span className="min-w-0 text-fg">{l.shared ? t("shared_loads") : l.group}</span>
+                    <span className="shrink-0 font-ledger tabular-nums text-fg-3">{f.num(l.kg)} <span className="text-subtle">{t("common:units.kg_co2e")}</span> · {f.pct(l.share, 0)}</span>
                   </div>
-                  <div aria-hidden="true" className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-ink-100">
+                  <div aria-hidden="true" className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-sunken">
                     <span className={`block h-full rounded-full ${l.shared ? "bg-ink-400" : "bg-brand-500"}`} style={{ width: `${l.share * 100}%` }} />
                   </div>
                 </li>
@@ -116,7 +116,7 @@ export default function OrderDetail() {
           </Card>
           <Card>
             <OrderFootprint rows={d.by_group_and_source} unit={fp.data!.units.kg_co2e} />
-            {!d.detailed && <p className="mt-2 text-xs text-ink-500">{t("summary_only")}</p>}
+            {!d.detailed && <p className="mt-2 text-xs text-subtle">{t("summary_only")}</p>}
           </Card>
         </div>
 
@@ -128,7 +128,7 @@ export default function OrderDetail() {
               {SOURCE_TYPES.filter((s) => (d.source_shares?.[s] ?? 0) > 0).map((s) => (
                 <span key={s} className="inline-flex items-center gap-1.5">
                   <ProvenanceBadge source={s} />
-                  <span className="font-ledger text-xs tabular-nums text-ink-700">{f.pct(d.source_shares[s])}</span>
+                  <span className="font-ledger text-xs tabular-nums text-fg-3">{f.pct(d.source_shares[s])}</span>
                 </span>
               ))}
             </div>

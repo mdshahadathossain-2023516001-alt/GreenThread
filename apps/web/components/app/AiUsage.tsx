@@ -23,7 +23,7 @@ export function AiUsage({ factoryId }: { factoryId: string }) {
       {res.error && <LoadError error={res.error} onRetry={res.reload} />}
       {res.loading ? <Loading /> : u && (
         <>
-          <p className="text-sm text-ink-800">
+          <p className="text-sm text-fg-2">
             {t("ai_spent", { spent: usd(u.spent_usd), limit: u.limit_usd == null ? t("ai_default_limit") : usd(u.limit_usd) })}
           </p>
           <DataTable
@@ -40,7 +40,7 @@ export function AiUsage({ factoryId }: { factoryId: string }) {
               { key: "cost", header: t("ai_cost"), numeric: true, render: (r) => f.num(r.cost_usd, 4) },
             ]}
           />
-          <p className="mt-2 text-xs text-ink-500">{t("ai_note")}</p>
+          <p className="mt-2 text-xs text-subtle">{t("ai_note")}</p>
         </>
       )}
     </Card>

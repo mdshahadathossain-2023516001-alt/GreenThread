@@ -87,16 +87,16 @@ export default async function PassportPage({ params, searchParams }: Props) {
     if (!pr?.source_type || !label) return null;
     return (
       <details className="group mt-1 text-left">
-        <summary className="inline-flex cursor-pointer list-none items-center gap-1 rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 [&::-webkit-details-marker]:hidden">
+        <summary className="inline-flex cursor-pointer list-none items-center gap-1 rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus [&::-webkit-details-marker]:hidden">
           <ProvenanceTag source={pr.source_type} label={label} />
-          <svg aria-hidden="true" viewBox="0 0 12 12" className="size-3 text-ink-500 transition-transform group-open:rotate-180">
+          <svg aria-hidden="true" viewBox="0 0 12 12" className="size-3 text-subtle transition-transform group-open:rotate-180">
             <path d="M2.5 4.5 6 8l3.5-3.5" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
           </svg>
         </summary>
-        <dl className="mt-2 grid grid-cols-[max-content_1fr] gap-x-3 gap-y-1 rounded-card border border-ink-200 bg-cotton p-2 text-xs font-normal text-ink-700">
-          <dt className="text-ink-500">{t("confidence")}</dt><dd>{pct(pr.confidence)}</dd>
-          <dt className="text-ink-500">{t("source_ref")}</dt><dd className="break-all font-ledger">{pr.source_ref}</dd>
-          {pr.factor_id && (<><dt className="text-ink-500">{t("factor")}</dt><dd className="break-all font-ledger">{pr.factor_id}</dd></>)}
+        <dl className="mt-2 grid grid-cols-[max-content_1fr] gap-x-3 gap-y-1 rounded-card border border-line bg-canvas p-2 text-xs font-normal text-fg-3">
+          <dt className="text-subtle">{t("confidence")}</dt><dd>{pct(pr.confidence)}</dd>
+          <dt className="text-subtle">{t("source_ref")}</dt><dd className="break-all font-ledger">{pr.source_ref}</dd>
+          {pr.factor_id && (<><dt className="text-subtle">{t("factor")}</dt><dd className="break-all font-ledger">{pr.factor_id}</dd></>)}
         </dl>
       </details>
     );
@@ -104,12 +104,12 @@ export default async function PassportPage({ params, searchParams }: Props) {
   const perPiece = pl.emissions?.kg_co2e_per_piece;
   const lines = byLine(pl.breakdown ?? []);
   const notes = (pl.warnings ?? []).filter((w): w is { code: string } => typeof w === "object" && ["bill_only", "contains_simulated_data", "unverified_emission_factor"].includes(w.code));
-  const h2 = "text-h3 font-semibold text-ink-900";
-  const th = "px-3 py-2 text-left text-xs font-medium text-ink-600";
+  const h2 = "text-h3 font-semibold text-fg";
+  const th = "px-3 py-2 text-left text-xs font-medium text-muted";
   const td = "px-3 py-2.5 align-top";
 
   return (
-    <main lang={lang} className="min-h-dvh bg-cotton text-ink-900">
+    <main lang={lang} className="min-h-dvh bg-canvas text-fg">
       {/* Header: ink surface with the woven grid */}
       <header className="woven bg-brand-900 text-white">
         <div className="mx-auto max-w-3xl px-4 pb-8 pt-4 sm:px-6 sm:pb-10">
@@ -147,7 +147,7 @@ export default async function PassportPage({ params, searchParams }: Props) {
 
       <div className="mx-auto max-w-3xl space-y-10 px-4 py-8 sm:px-6">
         {!v.verified && (
-          <p role="alert" className="rounded-card border border-alert-100 bg-alert-50 px-4 py-3 font-medium text-alert-700">
+          <p role="alert" className="rounded-card border border-edge-alert bg-tint-alert px-4 py-3 font-medium text-on-alert">
             {t("do_not_rely", { reason: v.hashMatches ? t("reason_signature") : t("reason_hash") })}
           </p>
         )}
@@ -155,18 +155,18 @@ export default async function PassportPage({ params, searchParams }: Props) {
         {/* Headline figure */}
         <section aria-label={t("per_piece")} className="grid gap-6 sm:grid-cols-[1fr_auto] sm:items-end">
           <div>
-            <p className="font-display text-display font-medium tabular-nums text-brand-900">{n(val(perPiece), 3)}</p>
-            <p className="mt-1 text-base text-ink-700">{t("per_piece")}</p>
+            <p className="font-display text-display font-medium tabular-nums text-heading">{n(val(perPiece), 3)}</p>
+            <p className="mt-1 text-base text-fg-3">{t("per_piece")}</p>
             <Source x={perPiece} />
           </div>
           <dl className="grid grid-cols-2 gap-3 sm:min-w-64">
-            <div className="rounded-card border border-ink-200 bg-white p-3">
-              <dt className="text-xs text-ink-600">{t("for_pieces", { pieces: n(pl.order?.pieces) })}</dt>
+            <div className="rounded-card border border-line bg-surface p-3">
+              <dt className="text-xs text-muted">{t("for_pieces", { pieces: n(pl.order?.pieces) })}</dt>
               <dd className="mt-1 text-xl font-semibold tabular-nums">{n(val(pl.emissions?.kg_co2e_total))}</dd>
             </div>
-            <div className="rounded-card border border-ink-200 bg-white p-3">
-              <dt className="text-xs text-ink-600">{t("data_quality")}</dt>
-              <dd className="mt-1 text-xl font-semibold tabular-nums">{n(pl.data_quality?.score)}<span className="text-sm font-normal text-ink-500"> / {n(100)}</span></dd>
+            <div className="rounded-card border border-line bg-surface p-3">
+              <dt className="text-xs text-muted">{t("data_quality")}</dt>
+              <dd className="mt-1 text-xl font-semibold tabular-nums">{n(pl.data_quality?.score)}<span className="text-sm font-normal text-subtle"> / {n(100)}</span></dd>
             </div>
           </dl>
         </section>
@@ -175,25 +175,25 @@ export default async function PassportPage({ params, searchParams }: Props) {
         <section aria-labelledby="where-from" className="space-y-4">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
             <h2 id="where-from" className={h2}>{t("where_from")}</h2>
-            <p className="flex items-center gap-2 text-xs text-ink-600">{t("weakest_source")}
+            <p className="flex items-center gap-2 text-xs text-muted">{t("weakest_source")}
               <ProvenanceTag source={weakest(shares)} label={typeLabel(weakest(shares))} /></p>
           </div>
           <ProvenanceBar shares={shares} caption={t("share_caption")}
             labels={Object.fromEntries(SOURCE_TYPES.map((s) => [s, typeLabel(s)])) as Record<SourceType, string>}
             values={Object.fromEntries(SOURCE_TYPES.map((s) => [s, pct(shares[s])])) as Record<SourceType, string>} />
           {notes.map((w) => (
-            <p key={w.code} className="rounded-card border border-dashed border-ink-300 bg-white px-4 py-3 text-sm text-ink-700">{t(`notes.${w.code}`)}</p>
+            <p key={w.code} className="rounded-card border border-dashed border-line-strong bg-surface px-4 py-3 text-sm text-fg-3">{t(`notes.${w.code}`)}</p>
           ))}
         </section>
 
         {summary && v.verified && (
           <section aria-labelledby="summary" className="space-y-3">
             <h2 id="summary" className={h2}>{t("summary_title")}</h2>
-            <p className="text-ink-800">{lang === "bn" ? summary.summary_bn : summary.summary_en}</p>
+            <p className="text-fg-2">{lang === "bn" ? summary.summary_bn : summary.summary_en}</p>
             {lang === "en" && summary.points.length > 0 && (
-              <ul className="list-disc space-y-1 pl-5 text-sm text-ink-700">{summary.points.map((x) => <li key={x.source_ref + x.text}>{x.text}</li>)}</ul>
+              <ul className="list-disc space-y-1 pl-5 text-sm text-fg-3">{summary.points.map((x) => <li key={x.source_ref + x.text}>{x.text}</li>)}</ul>
             )}
-            <p className="text-xs text-ink-500">{t("summary_note")}</p>
+            <p className="text-xs text-subtle">{t("summary_note")}</p>
           </section>
         )}
 
@@ -201,34 +201,34 @@ export default async function PassportPage({ params, searchParams }: Props) {
         <section aria-labelledby="by-source" className="space-y-3">
           <h2 id="by-source" className={h2}>{t("energy_by_source")}</h2>
           {/* phones: one block per source, energy and kg side by side */}
-          <ul className="divide-y divide-ink-100 rounded-card border border-ink-200 bg-white sm:hidden">
+          <ul className="divide-y divide-line-soft rounded-card border border-line bg-surface sm:hidden">
             {(pl.energy_by_source ?? []).map((s) => (
               <li key={s.energy_source} className="p-3">
                 <p className="font-medium">{tc(`sources.${s.energy_source}`)}</p>
                 <dl className="mt-2 grid grid-cols-2 gap-3 text-sm">
-                  <div className="min-w-0"><dt className="text-xs text-ink-600">{t("energy")}</dt>
-                    <dd><span className="font-ledger tabular-nums">{n(val(s.energy))}</span> <span className="text-ink-500">{tc(`units.${s.unit}`)}</span><Source x={s.energy} /></dd></div>
-                  <div className="min-w-0"><dt className="text-xs text-ink-600">{t("kg_co2e")}</dt>
+                  <div className="min-w-0"><dt className="text-xs text-muted">{t("energy")}</dt>
+                    <dd><span className="font-ledger tabular-nums">{n(val(s.energy))}</span> <span className="text-subtle">{tc(`units.${s.unit}`)}</span><Source x={s.energy} /></dd></div>
+                  <div className="min-w-0"><dt className="text-xs text-muted">{t("kg_co2e")}</dt>
                     <dd><span className="font-ledger tabular-nums">{n(val(s.kg_co2e))}</span><Source x={s.kg_co2e} /></dd></div>
                 </dl>
               </li>
             ))}
           </ul>
-          <div className="hidden overflow-x-auto rounded-card border border-ink-200 bg-white sm:block">
+          <div className="hidden overflow-x-auto rounded-card border border-line bg-surface sm:block">
             <table className="w-full border-collapse text-sm">
-              <thead><tr className="border-b border-ink-200"><th className={th}>{t("source")}</th><th className={`${th} text-right`}>{t("energy")}</th><th className={`${th} text-right`}>{t("kg_co2e")}</th></tr></thead>
+              <thead><tr className="border-b border-line"><th className={th}>{t("source")}</th><th className={`${th} text-right`}>{t("energy")}</th><th className={`${th} text-right`}>{t("kg_co2e")}</th></tr></thead>
               <tbody>
                 {(pl.energy_by_source ?? []).map((s) => (
-                  <tr key={s.energy_source} className="border-b border-ink-100 last:border-0">
+                  <tr key={s.energy_source} className="border-b border-line-soft last:border-0">
                     <td className={td}>{tc(`sources.${s.energy_source}`)}</td>
-                    <td className={`${td} text-right`}><span className="font-ledger tabular-nums">{n(val(s.energy))}</span> <span className="text-ink-500">{tc(`units.${s.unit}`)}</span><div className="flex justify-end"><Source x={s.energy} /></div></td>
+                    <td className={`${td} text-right`}><span className="font-ledger tabular-nums">{n(val(s.energy))}</span> <span className="text-subtle">{tc(`units.${s.unit}`)}</span><div className="flex justify-end"><Source x={s.energy} /></div></td>
                     <td className={`${td} text-right`}><span className="font-ledger tabular-nums">{n(val(s.kg_co2e))}</span><div className="flex justify-end"><Source x={s.kg_co2e} /></div></td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
-          <p className="text-xs text-ink-500">
+          <p className="text-xs text-subtle">
             {t("period_note", {
               start: day(pl.period?.start), end: day(pl.period?.end), metered: pct(shares.measured),
               filled: pct(shares.estimated), estimated: pct(shares.bill), method: pl.method_version,
@@ -239,12 +239,12 @@ export default async function PassportPage({ params, searchParams }: Props) {
         {lines.length > 0 && (
           <section aria-labelledby="by-line" className="space-y-3">
             <h2 id="by-line" className={h2}>{t("by_line")}</h2>
-            <div className="overflow-x-auto rounded-card border border-ink-200 bg-white">
+            <div className="overflow-x-auto rounded-card border border-line bg-surface">
               <table className="w-full border-collapse text-sm">
-                <thead><tr className="border-b border-ink-200"><th className={th}>{t("line")}</th><th className={`${th} text-right`}>{t("electricity_kwh")}</th><th className={`${th} text-right`}>{t("kg_co2e")}</th></tr></thead>
+                <thead><tr className="border-b border-line"><th className={th}>{t("line")}</th><th className={`${th} text-right`}>{t("electricity_kwh")}</th><th className={`${th} text-right`}>{t("kg_co2e")}</th></tr></thead>
                 <tbody>
                   {lines.map((l) => (
-                    <tr key={l.key} className="border-b border-ink-100 last:border-0">
+                    <tr key={l.key} className="border-b border-line-soft last:border-0">
                       <td className={td}>{l.shared ? t("shared_loads") : l.name}
                         {l.source && <div className="mt-1"><ProvenanceTag source={l.source} label={typeLabel(l.source)} /></div>}</td>
                       <td className={`${td} text-right font-ledger tabular-nums`}>{n(l.kwh)}</td>
@@ -259,10 +259,10 @@ export default async function PassportPage({ params, searchParams }: Props) {
 
         <section aria-labelledby="factors" className="space-y-3">
           <h2 id="factors" className={h2}>{t("emission_factors")}</h2>
-          <ul className="space-y-1 text-sm text-ink-700">
+          <ul className="space-y-1 text-sm text-fg-3">
             {(pl.emission_factors ?? []).map((f) => (
               <li key={f.energy_source + f.country}>
-                <span className="font-medium text-ink-900">{tc(`sources.${f.energy_source}`)}</span> ({f.country}):{" "}
+                <span className="font-medium text-fg">{tc(`sources.${f.energy_source}`)}</span> ({f.country}):{" "}
                 <span className="font-ledger tabular-nums">{n(f.kg_co2e_per_unit, 2)}</span> {tc("units.kg_co2e")}/{tc(`units.${f.unit}`)}. {f.source_name}
               </li>
             ))}
@@ -270,26 +270,26 @@ export default async function PassportPage({ params, searchParams }: Props) {
         </section>
 
         {/* Verification: everything a buyer needs to check it without trusting this site */}
-        <section aria-labelledby="verify" className="space-y-4 border-t border-ink-200 pt-8">
+        <section aria-labelledby="verify" className="space-y-4 border-t border-line pt-8">
           <h2 id="verify" className={h2}>{t("check_yourself")}</h2>
           <dl className="grid gap-x-4 gap-y-3 text-sm sm:grid-cols-[max-content_1fr]">
-            <dt className="text-ink-600">{t("sha_published")}</dt>
+            <dt className="text-muted">{t("sha_published")}</dt>
             <dd className="break-all font-ledger text-xs">{p.sha256}</dd>
-            <dt className="text-ink-600">{t("sha_recomputed")}</dt>
+            <dt className="text-muted">{t("sha_recomputed")}</dt>
             <dd className="text-xs"><span className="break-all font-ledger">{v.computedSha256 || "–"}</span>
-              <span className={`mt-1 block font-medium ${v.hashMatches ? "text-brand-700" : "text-alert-700"}`}>{v.hashMatches ? `✓ ${t("hash_matches")}` : `✕ ${t("hash_differs")}`}</span></dd>
-            <dt className="text-ink-600">{t("signature", { key: p.key_id })}</dt>
+              <span className={`mt-1 block font-medium ${v.hashMatches ? "text-link" : "text-on-alert"}`}>{v.hashMatches ? `✓ ${t("hash_matches")}` : `✕ ${t("hash_differs")}`}</span></dd>
+            <dt className="text-muted">{t("signature", { key: p.key_id })}</dt>
             <dd className="break-all font-ledger text-xs">{p.signature}</dd>
-            <dt className="text-ink-600">{t("published")}</dt>
+            <dt className="text-muted">{t("published")}</dt>
             <dd>{stamp(p.published_at)}</dd>
           </dl>
           <div className="flex flex-wrap gap-2">
-            <a href={`/p/${p.public_slug}/payload.json`} className="inline-flex min-h-10 items-center rounded-card bg-brand-700 px-4 text-sm font-medium text-white hover:bg-brand-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500">{t("download_json")}</a>
-            <a href="/.well-known/greenthread-key" className="inline-flex min-h-10 items-center rounded-card border border-ink-200 bg-white px-4 text-sm font-medium text-brand-800 hover:border-brand-500 hover:bg-brand-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500">{t("public_key")}</a>
+            <a href={`/p/${p.public_slug}/payload.json`} className="inline-flex min-h-10 items-center rounded-card bg-brand-700 px-4 text-sm font-medium text-white hover:bg-brand-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">{t("download_json")}</a>
+            <a href="/.well-known/greenthread-key" className="inline-flex min-h-10 items-center rounded-card border border-line bg-surface px-4 text-sm font-medium text-heading-2 hover:border-brand-500 hover:bg-tint-brand focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">{t("public_key")}</a>
           </div>
-          <div className="rounded-card border border-ink-200 bg-white p-4">
+          <div className="rounded-card border border-line bg-surface p-4">
             <h3 className="text-sm font-semibold">{t("how_to_verify")}</h3>
-            <p className="mt-1 text-sm text-ink-700">{t("download_note")}</p>
+            <p className="mt-1 text-sm text-fg-3">{t("download_note")}</p>
           </div>
         </section>
       </div>

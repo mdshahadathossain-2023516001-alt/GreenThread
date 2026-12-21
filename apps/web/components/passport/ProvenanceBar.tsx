@@ -31,15 +31,15 @@ export function ProvenanceBar({ shares, labels, values, caption }: {
   return (
     <figure ref={root} className="m-0">
       <figcaption className="sr-only">{caption}</figcaption>
-      <div aria-hidden="true" className="flex h-4 w-full gap-0.5 overflow-hidden rounded-full bg-ink-100">
+      <div aria-hidden="true" className="flex h-4 w-full gap-0.5 overflow-hidden rounded-full bg-sunken">
         {order.filter((k) => (shares[k] ?? 0) > 0).map((k) => (
           <span key={k} className={`seg fill-${k} block h-full`} style={{ width: `${((shares[k] ?? 0) / total) * 100}%` }} />
         ))}
       </div>
       <ul className="mt-3 grid grid-cols-1 gap-2 text-sm min-[420px]:grid-cols-2 sm:grid-cols-4">
         {order.map((k) => (
-          <li key={k} className={`flex items-center gap-2 ${(shares[k] ?? 0) > 0 ? "text-ink-900" : "text-ink-500"}`}>
-            <span aria-hidden="true" className={`fill-${k} block size-3.5 shrink-0 rounded-sm border border-ink-200`} />
+          <li key={k} className={`flex items-center gap-2 ${(shares[k] ?? 0) > 0 ? "text-fg" : "text-subtle"}`}>
+            <span aria-hidden="true" className={`fill-${k} block size-3.5 shrink-0 rounded-sm border border-line`} />
             <span className="min-w-0 flex-1">{labels[k]}</span>
             <span className="font-ledger tabular-nums">{values[k]}</span>
           </li>

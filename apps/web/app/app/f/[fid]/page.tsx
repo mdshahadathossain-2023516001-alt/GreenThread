@@ -74,7 +74,7 @@ export default function Dashboard() {
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
-        <h2 className="font-display text-h2 font-medium text-brand-900">{t("title")}</h2>
+        <h2 className="font-display text-h2 font-medium text-heading">{t("title")}</h2>
         <RangePicker value={days} onChange={setDays} />
       </div>
       {em.error && <LoadError error={em.error} onRetry={em.reload} />}
@@ -88,7 +88,7 @@ export default function Dashboard() {
         <StatTile label={t("tile_measured")} loading={em.loading}
           value={<AnimatedNumber value={shares?.measured ?? null} format={(v) => f.pct(v, 0)} />} hint={t("measured_hint")}
           footer={shares && (
-            <div aria-hidden="true" className="flex h-1.5 overflow-hidden rounded-full bg-ink-100">
+            <div aria-hidden="true" className="flex h-1.5 overflow-hidden rounded-full bg-sunken">
               {(["measured", "bill", "estimated", "simulated"] as const).filter((s) => shares[s] > 0).map((s) => (
                 <span key={s} className={`fill-${s} block h-full`} style={{ width: `${shares[s] * 100}%` }} />
               ))}
@@ -116,9 +116,9 @@ export default function Dashboard() {
         <Card><ForecastVsActual rows={fc.data.data} unit={fc.data.units.energy} /></Card>
       )}
 
-      <Card title={t("top_fixes")} actions={<Link href={`/app/f/${factory.id}/assistant`} className="text-sm text-brand-800 underline underline-offset-4">{t("ask_assistant")}</Link>}>
+      <Card title={t("top_fixes")} actions={<Link href={`/app/f/${factory.id}/assistant`} className="text-sm text-heading-2 underline underline-offset-4">{t("ask_assistant")}</Link>}>
         {recs.loading ? <SkeletonText lines={3} /> : !recs.data?.data.length ? (
-          <p className="text-sm text-ink-600">{t("no_recommendations")}</p>
+          <p className="text-sm text-muted">{t("no_recommendations")}</p>
         ) : (
           <RecommendationList items={recs.data.data} canAct={factory.canEnergy} busy={busy}
             onDone={(id) => void close(id, { status: "done" }, t("fixes.done_toast"))}

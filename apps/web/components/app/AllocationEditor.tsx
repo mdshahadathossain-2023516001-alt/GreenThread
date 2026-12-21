@@ -67,7 +67,7 @@ export function AllocationEditor({ orderId, defaultStart, defaultEnd, onSaved, l
         </>}>
         <ol className="space-y-4">
           {rows.map((r, i) => (
-            <li key={i} className="grid gap-3 rounded-card border border-ink-200 p-3 sm:grid-cols-2">
+            <li key={i} className="grid gap-3 rounded-card border border-line p-3 sm:grid-cols-2">
               <Select className="sm:col-span-2" label={t("alloc.line")} value={r.line_id} onChange={edit(i, "line_id")} loading={lines.loading}>
                 <option value="">–</option>
                 {(lines.data?.data ?? []).map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
@@ -85,7 +85,7 @@ export function AllocationEditor({ orderId, defaultStart, defaultEnd, onSaved, l
         </ol>
         <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
           <Button variant="ghost" onClick={() => setRows((rs) => [...rs, blank()])}>{t("alloc.add")}</Button>
-          {!valid && <p className="text-xs text-ink-600">{t("alloc.invalid")}</p>}
+          {!valid && <p className="text-xs text-muted">{t("alloc.invalid")}</p>}
         </div>
       </Dialog>
     </>

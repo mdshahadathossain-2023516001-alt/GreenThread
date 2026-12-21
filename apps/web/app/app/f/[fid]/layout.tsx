@@ -19,8 +19,8 @@ export default async function FactoryLayout({ children, params }: { children: Re
     <FactoryProvider value={{ id: factory.id, name: factory.name, timezone: factory.timezone, role: member.role as Role, extraRoles: (member.extra_roles ?? []) as Role[] }}>
       {/* phones: the factory's name above the screen; the rail shows it from md up */}
       <div className="mb-4 md:sr-only">
-        <p className="ledger text-ink-500">{t("shell.factory")}</p>
-        <h1 className="font-semibold text-ink-900">{factory.name}</h1>
+        <p className="ledger text-subtle">{t("shell.factory")}</p>
+        <h1 className="font-semibold text-fg">{factory.name}</h1>
       </div>
       <div className="md:grid md:grid-cols-[13rem_minmax(0,1fr)] md:gap-8 lg:grid-cols-[14rem_minmax(0,1fr)]">
         <FactoryRail />

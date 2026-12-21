@@ -59,12 +59,12 @@ export function BillsPanel() {
   return (
     <div className="space-y-6">
       <Card title={t("bills.upload_title")}>
-        <p className="-mt-1 mb-4 max-w-2xl text-sm text-ink-600">{t("bills.upload_help")}</p>
+        <p className="-mt-1 mb-4 max-w-2xl text-sm text-muted">{t("bills.upload_help")}</p>
         <form onSubmit={upload} className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
           <Input label={t("bills.file")} type="file" required accept=".pdf,.png,.jpg,.jpeg,.webp,application/pdf,image/png,image/jpeg,image/webp"
             onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
           <Button type="submit" loading={uploading} disabled={!file || uploading}>{t("bills.upload")}</Button>
-          <label className="flex items-start gap-2 text-sm text-ink-700 sm:col-span-2">
+          <label className="flex items-start gap-2 text-sm text-fg-3 sm:col-span-2">
             <input type="checkbox" checked={defer} onChange={(e) => setDefer(e.target.checked)} className="mt-1 size-4 accent-brand-700" />
             {t("bills.defer")}
           </label>
@@ -73,7 +73,7 @@ export function BillsPanel() {
 
       <Card title={t("bills.queue_title")}>
         <DataTable caption={t("bills.queue_title")} loading={bills.loading} rows={rows} rowKey={(r) => r.id}
-          empty={<p className="text-sm text-ink-600">{t("bills.empty")}</p>}
+          empty={<p className="text-sm text-muted">{t("bills.empty")}</p>}
           columns={[
             { key: "period", header: t("bills.period"), render: (r) => r.period_start ? `${f.date(r.period_start)} – ${f.date(r.period_end)}` : "–" },
             { key: "provider", header: t("bills.provider"), render: (r) => r.provider ?? "–" },
@@ -145,23 +145,23 @@ function BillReview({ bill, onClose, onDone, onError }: {
       <div className="grid gap-6 lg:grid-cols-2">
         {/* the bill itself, beside what was read from it */}
         <div className="min-w-0">
-          <p className="mb-2 text-sm font-medium text-ink-800">{t("bills.file_preview")}</p>
+          <p className="mb-2 text-sm font-medium text-fg-2">{t("bills.file_preview")}</p>
           {url ? (
             <>
               {isPdf
-                ? <iframe src={url} title={t("bills.file_preview")} className="h-[28rem] w-full rounded-card border border-ink-200 bg-white" />
-                : <img src={url} alt={t("bills.file_preview")} className="max-h-[28rem] w-full rounded-card border border-ink-200 bg-white object-contain" />}
-              <a href={url} target="_blank" rel="noreferrer" className="mt-2 inline-block text-sm text-brand-700 underline underline-offset-4">{t("bills.open_file")}</a>
+                ? <iframe src={url} title={t("bills.file_preview")} className="h-[28rem] w-full rounded-card border border-line bg-surface" />
+                : <img src={url} alt={t("bills.file_preview")} className="max-h-[28rem] w-full rounded-card border border-line bg-surface object-contain" />}
+              <a href={url} target="_blank" rel="noreferrer" className="mt-2 inline-block text-sm text-link underline underline-offset-4">{t("bills.open_file")}</a>
             </>
-          ) : fileError ? <p className="text-sm text-ink-600">{t("bills.no_file")}</p>
-            : <div className="h-64 animate-pulse rounded-card bg-ink-100" aria-hidden="true" />}
+          ) : fileError ? <p className="text-sm text-muted">{t("bills.no_file")}</p>
+            : <div className="h-64 animate-pulse rounded-card bg-sunken" aria-hidden="true" />}
         </div>
         <div className="min-w-0 space-y-4">
           <div>
-            <p className="text-sm font-medium text-ink-800">{t("bills.issues_title")}</p>
+            <p className="text-sm font-medium text-fg-2">{t("bills.issues_title")}</p>
             {issues.length ? (
               <ul className="mt-2 flex flex-wrap gap-2">{issues.map((x) => <li key={x}><Badge tone="warn">{issueLabel(x)}</Badge></li>)}</ul>
-            ) : <p className="mt-1 text-sm text-ink-600">{t("bills.no_issues")}</p>}
+            ) : <p className="mt-1 text-sm text-muted">{t("bills.no_issues")}</p>}
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
             <Input className="sm:col-span-2" label={t("bills.provider")} value={v.provider} onChange={set("provider")} disabled={locked} />
@@ -178,7 +178,7 @@ function BillReview({ bill, onClose, onDone, onError }: {
             <Input label={t("bills.quantity")} type="number" min="0" step="any" value={v.quantity} onChange={set("quantity")} disabled={locked} />
             <Input label={t("bills.cost")} type="number" min="0" step="any" value={v.cost_bdt} onChange={set("cost_bdt")} disabled={locked} />
           </div>
-          {bill.status === "approved" ? <p className="text-sm text-ink-600">{t("bills.locked")}</p> : factory.canEnergy && (
+          {bill.status === "approved" ? <p className="text-sm text-muted">{t("bills.locked")}</p> : factory.canEnergy && (
             <div className="flex flex-wrap gap-2">
               <Button onClick={() => decide("approved")} loading={busy === "approved"} disabled={!!busy}>{t("bills.approve")}</Button>
               <Button variant="danger" onClick={() => decide("rejected")} loading={busy === "rejected"} disabled={!!busy}>{t("bills.reject")}</Button>

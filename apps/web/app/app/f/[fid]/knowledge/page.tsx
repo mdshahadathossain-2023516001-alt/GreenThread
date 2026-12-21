@@ -66,8 +66,8 @@ export default function Knowledge() {
   return (
     <div className="space-y-6">
       <div>
-        <h2 className="font-display text-h2 font-medium text-brand-900">{t("title")}</h2>
-        <p className="text-sm text-ink-600">{t("subtitle")}</p>
+        <h2 className="font-display text-h2 font-medium text-heading">{t("title")}</h2>
+        <p className="text-sm text-muted">{t("subtitle")}</p>
       </div>
       {factory.isAdmin && (
         <Card title={t("upload_title")}>
@@ -81,11 +81,11 @@ export default function Knowledge() {
               <option value="bn">{t("common:languages.bn")}</option>
             </Select>
             <fieldset className="sm:col-span-2">
-              <legend className="text-sm font-medium text-ink-800">{t("topics")}</legend>
-              <p className="text-xs text-ink-600">{t("topics_hint")}</p>
+              <legend className="text-sm font-medium text-fg-2">{t("topics")}</legend>
+              <p className="text-xs text-muted">{t("topics_hint")}</p>
               <div className="mt-2 flex flex-wrap gap-2">
                 {KB_TOPICS.map((k) => (
-                  <label key={k} className="inline-flex cursor-pointer items-center gap-2 rounded-full border border-ink-200 bg-white px-3 py-1 text-sm text-ink-800 has-[:checked]:border-brand-500 has-[:checked]:bg-brand-50 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-brand-500">
+                  <label key={k} className="inline-flex cursor-pointer items-center gap-2 rounded-full border border-line bg-surface px-3 py-1 text-sm text-fg-2 has-[:checked]:border-brand-500 has-[:checked]:bg-tint-brand has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-focus">
                     <input type="checkbox" name="topics" value={k} className="size-3.5 accent-brand-700" /> {t(`topic_names.${k}`)}
                   </label>
                 ))}
@@ -96,7 +96,7 @@ export default function Knowledge() {
             <Input className="sm:col-span-2" label={t("or_url")} name="url" type="url" placeholder="https://" />
             <div className="flex flex-wrap items-center gap-3 sm:col-span-2">
               <Button type="submit" loading={busy}>{busy ? t("indexing") : t("upload")}</Button>
-              <p className="text-xs text-ink-600">{t("upload_hint")}</p>
+              <p className="text-xs text-muted">{t("upload_hint")}</p>
             </div>
           </form>
         </Card>
@@ -112,9 +112,9 @@ export default function Knowledge() {
           columns={[
             { key: "title", header: t("doc_title"), render: (r) => (
               <span className="block max-w-xs whitespace-normal">
-                {r.source_url ? <a href={r.source_url} target="_blank" rel="noopener noreferrer" className="font-medium text-brand-800 underline underline-offset-4">{r.title}</a>
-                  : <span className="font-medium text-ink-900">{r.title}</span>}
-                <span className="block text-xs text-ink-500">{t(`types.${r.doc_type}`)}{r.year ? ` · ${fmt.digits(String(r.year))}` : ""}{r.version ? ` · ${r.version}` : ""}</span>
+                {r.source_url ? <a href={r.source_url} target="_blank" rel="noopener noreferrer" className="font-medium text-heading-2 underline underline-offset-4">{r.title}</a>
+                  : <span className="font-medium text-fg">{r.title}</span>}
+                <span className="block text-xs text-subtle">{t(`types.${r.doc_type}`)}{r.year ? ` · ${fmt.digits(String(r.year))}` : ""}{r.version ? ` · ${r.version}` : ""}</span>
               </span>
             ) },
             { key: "topics", header: t("topics"), render: (r) => (
@@ -126,7 +126,7 @@ export default function Knowledge() {
             { key: "chunks", header: t("passages"), numeric: true, render: (r) => fmt.num(r.chunk_count) },
             { key: "date", header: t("added"), render: (r) => fmt.date(r.uploaded_at) },
             { key: "x", header: "", render: (r) => (factory.isAdmin && !r.shared
-              ? <Button variant="ghost" className="min-h-9 text-alert-700 hover:bg-alert-50" onClick={() => setDeleting(r)}>{t("delete")}</Button> : null) },
+              ? <Button variant="ghost" className="min-h-9 text-on-alert hover:bg-tint-alert" onClick={() => setDeleting(r)}>{t("delete")}</Button> : null) },
           ]}
         />
       </Card>

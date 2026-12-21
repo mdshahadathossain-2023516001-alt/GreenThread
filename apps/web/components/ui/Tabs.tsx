@@ -31,14 +31,14 @@ export function Tabs({ items, value, onChange, label, className = "" }: {
   }
   return (
     <div className={className}>
-      <div role="tablist" aria-label={label} className="-mx-4 flex gap-1 overflow-x-auto border-b border-ink-200 px-4 sm:mx-0 sm:px-0">
+      <div role="tablist" aria-label={label} className="-mx-4 flex gap-1 overflow-x-auto border-b border-line px-4 sm:mx-0 sm:px-0">
         {items.map((it, i) => {
           const on = it.id === current;
           return (
             <button key={it.id} ref={(el) => { refs.current[i] = el; }} type="button" role="tab" id={`${base}-tab-${it.id}`}
               aria-selected={on} aria-controls={`${base}-panel-${it.id}`} tabIndex={on ? 0 : -1}
               onClick={() => select(it.id)} onKeyDown={(e) => onKey(e, i)}
-              className={`-mb-px shrink-0 whitespace-nowrap border-b-2 px-3 py-2 text-sm font-medium transition-colors ${FOCUS} ${on ? "border-accent-500 text-brand-800" : "border-transparent text-ink-600 hover:border-ink-300 hover:text-brand-800"}`}>
+              className={`-mb-px shrink-0 whitespace-nowrap border-b-2 px-3 py-2 text-sm font-medium transition-colors ${FOCUS} ${on ? "border-accent-500 text-heading-2" : "border-transparent text-muted hover:border-line-strong hover:text-heading-2"}`}>
               {it.label}
             </button>
           );

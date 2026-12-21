@@ -7,7 +7,7 @@ import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxi
 import { useFormat } from "@/lib/format";
 import { DataTable } from "@/components/ui";
 import { ChartFrame } from "./ChartFrame";
-import { AXIS, GRID, sourceColor } from "./palette";
+import { AXIS, GAP, GRID, sourceColor } from "./palette";
 import type { EmissionRow } from "./EnergyOverTime";
 
 /** Energy by source: stacked bar per day. Stacked in kg CO2e (one unit); the
@@ -39,7 +39,7 @@ export function EnergyBySource({ rows, units }: { rows: EmissionRow[]; units: Re
       title={t("energy_by_source")}
       legend={sources.map((s) => ({ key: s, label: name(s), color: sourceColor(s) }))}
       table={
-        <DataTable
+        <DataTable mobile="scroll"
           caption={t("energy_by_source")}
           rows={data}
           rowKey={(r) => String(r.day)}
@@ -68,7 +68,7 @@ export function EnergyBySource({ rows, units }: { rows: EmissionRow[]; units: Re
             labelFormatter={(v) => f.date(String(v), { weekday: "short", day: "numeric", month: "short" })}
           />
           {sources.map((s, i) => (
-            <Bar key={s} dataKey={s} stackId="kg" fill={sourceColor(s)} stroke="#ffffff" strokeWidth={1}
+            <Bar key={s} dataKey={s} stackId="kg" fill={sourceColor(s)} stroke={GAP} strokeWidth={1}
               radius={i === sources.length - 1 ? [4, 4, 0, 0] : 0} {...motion} />
           ))}
         </BarChart>

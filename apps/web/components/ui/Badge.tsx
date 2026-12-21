@@ -5,11 +5,11 @@
 //   alert     error, rejected               red
 //   neutral   everything else               grey
 const TONES = {
-  neutral: "bg-ink-100 text-ink-700",
-  good: "bg-brand-50 text-brand-700 ring-1 ring-inset ring-brand-200",
-  verified: "bg-accent-50 text-accent-700 ring-1 ring-inset ring-accent-500",
-  warn: "bg-white text-ink-700 border border-dashed border-ink-400",
-  alert: "bg-alert-50 text-alert-700 ring-1 ring-inset ring-alert-100",
+  neutral: "bg-sunken text-fg-3",
+  good: "bg-tint-brand text-link ring-1 ring-inset ring-edge-brand",
+  verified: "bg-tint-accent text-on-accent ring-1 ring-inset ring-accent-500",
+  warn: "bg-surface text-fg-3 border border-dashed border-line-heavy",
+  alert: "bg-tint-alert text-on-alert ring-1 ring-inset ring-edge-alert",
 } as const;
 
 const ICON = { neutral: "•", good: "✓", verified: "✓", warn: "!", alert: "✕" } as const;

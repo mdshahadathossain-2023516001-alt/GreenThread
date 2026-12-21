@@ -34,14 +34,14 @@ export function RecommendationList({ items, canAct, busy, onDone, onReject }: {
 
   return (
     <>
-      <ol ref={list} className="divide-y divide-ink-100">
+      <ol ref={list} className="divide-y divide-line-soft">
         {items.map((r, i) => (
           <li key={r.id} className="flex flex-col gap-3 py-3 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex min-w-0 gap-3">
-              <span className="pt-0.5 font-ledger text-xs text-ink-500">{String(i + 1).padStart(2, "0")}</span>
+              <span className="pt-0.5 font-ledger text-xs text-subtle">{String(i + 1).padStart(2, "0")}</span>
               <div className="min-w-0">
-                <p className="text-sm font-medium text-ink-900">{t(`rec_titles.${r.type}`, { defaultValue: r.title })}</p>
-                <p className="mt-1 flex flex-wrap items-center gap-2 text-sm text-ink-600">
+                <p className="text-sm font-medium text-fg">{t(`rec_titles.${r.type}`, { defaultValue: r.title })}</p>
+                <p className="mt-1 flex flex-wrap items-center gap-2 text-sm text-muted">
                   <span className="font-ledger tabular-nums">{f.num(r.saving_bdt)}</span> {t("bdt_per_year")}
                   {r.saving_kg_co2e != null && <Badge tone="good">{t("fixes.saving_kg", { value: f.num(r.saving_kg_co2e) })}</Badge>}
                 </p>

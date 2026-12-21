@@ -4,8 +4,8 @@ import { provenanceStyle } from "@/lib/provenance";
 const LOOK: Record<SourceType, string> = {
   measured: "bg-brand-600 text-white border border-brand-600",
   bill: "bg-ink-600 text-white border border-ink-600",
-  estimated: "bg-white text-ink-700 border border-dashed border-ink-400",
-  simulated: "bg-white text-ink-700 border border-dotted border-ink-400",
+  estimated: "bg-surface text-fg-3 border border-dashed border-line-heavy",
+  simulated: "bg-surface text-fg-3 border border-dotted border-line-heavy",
 };
 
 /** Where a value comes from, drawn the same way everywhere: solid for meter and bill

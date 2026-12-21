@@ -7,7 +7,7 @@ import { useTranslation } from "react-i18next";
  *  which tells screen readers that the content is loading. Pulses with opacity
  *  only, and stays still under reduced motion. */
 export function Skeleton({ className = "h-4 w-24" }: { className?: string }) {
-  return <span aria-hidden="true" className={`block animate-pulse rounded bg-ink-100 ${className}`} />;
+  return <span aria-hidden="true" className={`block animate-pulse rounded bg-sunken ${className}`} />;
 }
 
 export function SkeletonGroup({ children, className = "" }: { children: React.ReactNode; className?: string }) {

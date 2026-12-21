@@ -4,5 +4,5 @@
 export function LedgerLabel({ children, as: Tag = "span", className = "" }: {
   children: React.ReactNode; as?: "span" | "p" | "div"; className?: string;
 }) {
-  return <Tag className={`ledger text-ink-500 ${className}`}>{children}</Tag>;
+  return <Tag className={`ledger text-subtle ${className}`}>{children}</Tag>;
 }

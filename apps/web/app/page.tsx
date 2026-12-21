@@ -40,7 +40,7 @@ export default async function Home() {
 
   return (
     <I18nProvider locale={locale}>
-      <main className="min-h-dvh bg-cotton text-ink-900">
+      <main className="light-only min-h-dvh bg-cotton text-ink-900">
         {/* Hero: ink surface with the woven grid */}
         <section aria-labelledby="hero-title" className="woven bg-brand-900 text-white">
           <div className="mx-auto max-w-6xl px-4 sm:px-6">

@@ -35,17 +35,17 @@ export function FactoryRail() {
     <aside className="hidden md:block">
       <div className="sticky top-20 space-y-6">
         <div>
-          <p className="ledger text-ink-500">{t("shell.factory")}</p>
-          <p className="mt-1 font-semibold leading-snug text-ink-900">{f.name}</p>
-          <p className="text-sm text-ink-600">{t(`roles.${f.role}`)}</p>
+          <p className="ledger text-subtle">{t("shell.factory")}</p>
+          <p className="mt-1 font-semibold leading-snug text-fg">{f.name}</p>
+          <p className="text-sm text-muted">{t(`roles.${f.role}`)}</p>
         </div>
         <nav aria-label={t("nav.label")}>
           <ul className="space-y-0.5">
             {tabs.map((x, i) => (
               <li key={x.href}>
                 <Link href={x.href} aria-current={x.active ? "page" : undefined}
-                  className={`flex items-baseline gap-3 rounded-card border-l-2 px-3 py-2 text-sm transition-colors ${FOCUS} ${x.active ? "border-accent-500 bg-white font-medium text-brand-900" : "border-transparent text-ink-700 hover:bg-white/70 hover:text-brand-800"}`}>
-                  <span aria-hidden="true" className="font-ledger text-[0.6875rem] text-ink-400">{String(i + 1).padStart(2, "0")}</span>
+                  className={`flex items-baseline gap-3 rounded-card border-l-2 px-3 py-2 text-sm transition-colors ${FOCUS} ${x.active ? "border-accent-500 bg-surface font-medium text-heading" : "border-transparent text-fg-3 hover:bg-surface/70 hover:text-heading-2"}`}>
+                  <span aria-hidden="true" className="font-ledger text-[0.6875rem] text-faint">{String(i + 1).padStart(2, "0")}</span>
                   {x.label}
                 </Link>
               </li>
@@ -66,11 +66,11 @@ export function FactoryBottomBar() {
   const first = tabs.slice(0, 4);
   const moreActive = tabs.slice(4).some((x) => x.active);
   const item = (active: boolean) =>
-    `flex min-h-14 flex-col items-center justify-center gap-1 px-1 text-center text-[0.6875rem] leading-tight ${FOCUS} ${active ? "font-semibold text-brand-900" : "text-ink-600"}`;
+    `flex min-h-14 flex-col items-center justify-center gap-1 px-1 text-center text-[0.6875rem] leading-tight ${FOCUS} ${active ? "font-semibold text-heading" : "text-muted"}`;
   const bar = (active: boolean) => <span aria-hidden="true" className={`h-0.5 w-6 rounded-full ${active ? "bg-accent-500" : "bg-transparent"}`} />;
   return (
     <>
-      <nav aria-label={t("nav.label")} className="fixed inset-x-0 bottom-0 z-20 border-t border-ink-200 bg-white pb-[env(safe-area-inset-bottom)] md:hidden">
+      <nav aria-label={t("nav.label")} className="fixed inset-x-0 bottom-0 z-20 border-t border-line bg-surface pb-[env(safe-area-inset-bottom)] md:hidden">
         <ul className="grid grid-cols-5">
           {first.map((x) => (
             <li key={x.href}>
@@ -87,7 +87,7 @@ export function FactoryBottomBar() {
           {tabs.map((x) => (
             <li key={x.href}>
               <Link href={x.href} onClick={() => setOpen(false)} aria-current={x.active ? "page" : undefined}
-                className={`block rounded-card border-l-2 px-3 py-2.5 ${FOCUS} ${x.active ? "border-accent-500 bg-cotton font-medium text-brand-900" : "border-transparent text-ink-800 hover:bg-cotton"}`}>
+                className={`block rounded-card border-l-2 px-3 py-2.5 ${FOCUS} ${x.active ? "border-accent-500 bg-canvas font-medium text-heading" : "border-transparent text-fg-2 hover:bg-canvas"}`}>
                 {x.label}
               </Link>
             </li>

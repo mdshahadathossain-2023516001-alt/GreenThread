@@ -72,26 +72,26 @@ export function PassportReview({ orderId, onChange }: { orderId: string; onChang
     <>
       <Card title={t("review.title")} ledger={`${t("passport")} · ${t("version", { v: f.num(open.version) })}`}>
         <PassportProgress status={open.status} justPublished={justPublished} publicSlug={open.public_slug} />
-        <div className="mt-4 flex flex-wrap gap-x-4 gap-y-1 text-sm text-ink-600">
+        <div className="mt-4 flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted">
           {open.submitted_at && <span>{t("review.submitted_at", { when: f.dateTime(open.submitted_at) })}</span>}
           {open.approved_at && <span>{t("review.approved_at", { when: f.dateTime(open.approved_at) })}</span>}
         </div>
-        {open.approval_comment && <p className="mt-2 text-sm text-ink-700">{t("review.comment")}: {open.approval_comment}</p>}
+        {open.approval_comment && <p className="mt-2 text-sm text-fg-3">{t("review.comment")}: {open.approval_comment}</p>}
         {open.status === "rejected" && open.rejection_reason && (
-          <p className="mt-2 rounded-card border border-alert-100 bg-alert-50 p-3 text-sm text-alert-700">{t("review.rejection_reason")}: {open.rejection_reason}</p>
+          <p className="mt-2 rounded-card border border-edge-alert bg-tint-alert p-3 text-sm text-on-alert">{t("review.rejection_reason")}: {open.rejection_reason}</p>
         )}
 
         {open.flags.length > 0 && (
           <ul className="mt-4 space-y-2">
             {open.flags.map((x) => (
-              <li key={x.id} className={`rounded-card border p-3 text-sm ${x.cleared_at || x.severity !== "blocking" ? "border-ink-200" : "border-dashed border-alert-500"}`}>
+              <li key={x.id} className={`rounded-card border p-3 text-sm ${x.cleared_at || x.severity !== "blocking" ? "border-line" : "border-dashed border-alert-500"}`}>
                 <div className="flex flex-wrap items-center gap-2">
                   <Badge tone={x.cleared_at ? "good" : x.severity === "blocking" ? "alert" : "neutral"}>
                     {x.cleared_at ? t("review.cleared") : x.severity === "blocking" ? t("review.must_clear") : t("review.info")}
                   </Badge>
-                  <span className="min-w-0 text-ink-900">{flagText(x)}</span>
+                  <span className="min-w-0 text-fg">{flagText(x)}</span>
                 </div>
-                {x.clear_note && <p className="mt-1 text-ink-600">{t("review.note")}: {x.clear_note}</p>}
+                {x.clear_note && <p className="mt-1 text-muted">{t("review.note")}: {x.clear_note}</p>}
                 {factory.isCompliance && open.status === "in_review" && x.severity === "blocking" && !x.cleared_at && (
                   <Input className="mt-2" label={t("review.clear_note")} value={notes[x.id] ?? ""}
                     onChange={(e) => setNotes((n) => ({ ...n, [x.id]: e.target.value }))} />
@@ -115,9 +115,9 @@ export function PassportReview({ orderId, onChange }: { orderId: string; onChang
               <Button variant="danger" onClick={reject} loading={busy === "reject"} disabled={!!busy || comment.trim().length < 3}>{t("review.reject")}</Button>
             </>
           )}
-          {open.status === "in_review" && !factory.isCompliance && <p className="text-sm text-ink-600">{t("review.waiting")}</p>}
+          {open.status === "in_review" && !factory.isCompliance && <p className="text-sm text-muted">{t("review.waiting")}</p>}
           {open.status === "approved" && factory.isAdmin && <Button onClick={publish} loading={busy === "publish"} disabled={!!busy}>{t("review.publish")}</Button>}
-          {open.status === "approved" && !factory.isAdmin && <p className="text-sm text-ink-600">{t("review.waiting_publish")}</p>}
+          {open.status === "approved" && !factory.isAdmin && <p className="text-sm text-muted">{t("review.waiting_publish")}</p>}
         </div>
       </Card>
       <PassportText passportId={open.id} />

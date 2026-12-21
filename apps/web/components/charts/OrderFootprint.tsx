@@ -7,7 +7,7 @@ import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxi
 import { useFormat } from "@/lib/format";
 import { DataTable } from "@/components/ui";
 import { ChartFrame } from "./ChartFrame";
-import { AXIS, GRID, OTHER, sourceColor } from "./palette";
+import { AXIS, GAP, GRID, OTHER, sourceColor } from "./palette";
 
 // bucket: "line" (group = line name), "shared" (shared loads) or "lines" (all production lines, older passports)
 export type FootprintRow = { group: string; bucket: "line" | "shared" | "lines"; energy_source: string; kg_co2e: number; energy: number | null; unit: string | null };
@@ -42,7 +42,7 @@ export function OrderFootprint({ rows, unit }: { rows: FootprintRow[]; unit: str
       title={t("footprint_breakdown")}
       legend={sources.map((s) => ({ key: s, label: name(s), color: color(s) }))}
       table={
-        <DataTable
+        <DataTable mobile="scroll"
           caption={t("footprint_breakdown")}
           rows={rows}
           rowKey={(r, i) => `${r.group}-${r.energy_source}-${i}`}
@@ -63,7 +63,7 @@ export function OrderFootprint({ rows, unit }: { rows: FootprintRow[]; unit: str
           <YAxis type="category" dataKey="group" tick={{ fill: AXIS, fontSize: 11 }} tickLine={false} axisLine={false} width={96} />
           <Tooltip formatter={(v, key) => [`${f.num(Number(v), 1)} ${u}`, name(String(key))]} />
           {sources.map((s, i) => (
-            <Bar key={s} dataKey={s} stackId="kg" fill={color(s)} stroke="#ffffff" strokeWidth={1}
+            <Bar key={s} dataKey={s} stackId="kg" fill={color(s)} stroke={GAP} strokeWidth={1}
               radius={i === sources.length - 1 ? [0, 4, 4, 0] : 0} {...motion} />
           ))}
         </BarChart>

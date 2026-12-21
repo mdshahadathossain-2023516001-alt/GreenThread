@@ -20,7 +20,7 @@ export function Field({ label, hint, error, loading = false, className = "", chi
       <label htmlFor={id} className={LABEL}>{label}</label>
       <div className="relative mt-1">
         {children({ id, describedBy, invalid: Boolean(error) })}
-        {loading && <span className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-ink-500"><Spinner /></span>}
+        {loading && <span className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-subtle"><Spinner /></span>}
       </div>
       {hint && <p id={hintId} className={HELP}>{hint}</p>}
       {error && <p id={errorId} role="alert" className={ERROR}><span aria-hidden="true">! </span>{error}</p>}

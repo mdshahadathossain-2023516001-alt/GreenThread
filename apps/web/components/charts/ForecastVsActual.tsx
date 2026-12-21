@@ -27,7 +27,7 @@ export function ForecastVsActual({ rows, unit }: { rows: ForecastRow[]; unit: st
       ]}
       note={t("forecast_note")}
       table={
-        <DataTable
+        <DataTable mobile="scroll"
           caption={t("forecast_vs_actual")}
           rows={rows}
           rowKey={(r) => r.hour}

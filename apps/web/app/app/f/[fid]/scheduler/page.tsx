@@ -81,8 +81,8 @@ export default function Scheduler() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="max-w-2xl">
-          <h2 className="font-display text-h2 font-medium text-brand-900">{t("title")}</h2>
-          <p className="text-sm text-ink-600">{t("subtitle")}</p>
+          <h2 className="font-display text-h2 font-medium text-heading">{t("title")}</h2>
+          <p className="text-sm text-muted">{t("subtitle")}</p>
         </div>
         <div className="flex flex-wrap items-end gap-2">
           <Input label={t("day")} type="date" value={day} onChange={(e) => e.target.value && setDay(e.target.value)} className="w-44" />
@@ -113,8 +113,8 @@ export default function Scheduler() {
               </span>
             )}
           </div>
-          {reasonText && <p className="rounded-card border border-dashed border-ink-300 bg-white p-3 text-sm text-ink-700">{reasonText}</p>}
-          {plan.decision_reason && <p className="text-sm text-ink-600">{t("decision_reason")}: {plan.decision_reason}</p>}
+          {reasonText && <p className="rounded-card border border-dashed border-line-strong bg-surface p-3 text-sm text-fg-3">{reasonText}</p>}
+          {plan.decision_reason && <p className="text-sm text-muted">{t("decision_reason")}: {plan.decision_reason}</p>}
           {/* the kW reduction and the BDT saving are separate results, shown separately */}
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
             <StatTile label={t("peak_before")} unit={t("common:units.kW")} value={<AnimatedNumber value={plan.peak_kw_before} format={(v) => f.num(v, 0)} />} />
@@ -149,7 +149,7 @@ export default function Scheduler() {
         </>
       )}
       {res.data && res.data.confirmed_savings.days > 0 && (
-        <p className="text-sm text-ink-600">
+        <p className="text-sm text-muted">
           {t("confirmed_total", { days: f.num(res.data.confirmed_savings.days), bdt: f.num(res.data.confirmed_savings.cost_bdt, 0) })}
         </p>
       )}

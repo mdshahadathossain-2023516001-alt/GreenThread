@@ -65,15 +65,15 @@ export function JobTimeline({ jobs, dayStart, peakWindow, status, peakBefore, pe
   return (
     <div ref={root}>
       <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
-        <p className="text-sm text-ink-600">{show === "planned" ? t("timeline.showing_planned") : t("timeline.showing_usual")}</p>
-        <p className="font-ledger text-sm text-ink-900">
+        <p className="text-sm text-muted">{show === "planned" ? t("timeline.showing_planned") : t("timeline.showing_usual")}</p>
+        <p className="font-ledger text-sm text-fg">
           {t("timeline.peak")}{" "}
           <span ref={peakRef} className="tabular-nums">{f.num(show === "planned" ? peakAfter : peakBefore, 0)}</span> {t("common:units.kW")}
         </p>
       </div>
       <div role="img" aria-label={t("timeline.label")}>
         {/* hours */}
-        <div aria-hidden="true" className="relative ml-0 h-5 text-[0.6875rem] text-ink-500 sm:ml-44">
+        <div aria-hidden="true" className="relative ml-0 h-5 text-[0.6875rem] text-subtle sm:ml-44">
           {[0, 6, 12, 18, 24].map((h) => (
             <span key={h} className="absolute -translate-x-1/2 font-ledger" style={{ left: `${(h / 24) * 100}%` }}>{f.clock(`${String(h).padStart(2, "0")}:00`)}</span>
           ))}
@@ -81,11 +81,11 @@ export function JobTimeline({ jobs, dayStart, peakWindow, status, peakBefore, pe
         <ul className="space-y-2">
           {lanes.map(([name, chunks]) => (
             <li key={name} className="sm:grid sm:grid-cols-[11rem_minmax(0,1fr)] sm:items-center sm:gap-x-0">
-              <span className="mb-1 block text-sm text-ink-800 sm:mb-0 sm:pr-3">{name}</span>
-              <span className="relative block h-7 rounded-[6px] bg-cotton">
+              <span className="mb-1 block text-sm text-fg-2 sm:mb-0 sm:pr-3">{name}</span>
+              <span className="relative block h-7 rounded-[6px] bg-canvas">
                 <span aria-hidden="true" className="absolute inset-y-0 rounded-[4px]" style={{ left: `${p0}%`, width: `${p1 - p0}%`, background: "rgb(242 161 0 / 0.18)" }} />
                 {chunks.filter((j) => j.moved && j.usual_start_at).map((j) => (
-                  <span key={`g-${j.id}`} aria-hidden="true" className="absolute inset-y-1 rounded-[4px] border border-dashed border-ink-400" style={at(j, other)} />
+                  <span key={`g-${j.id}`} aria-hidden="true" className="absolute inset-y-1 rounded-[4px] border border-dashed border-line-heavy" style={at(j, other)} />
                 ))}
                 {chunks.map((j) => (
                   <span key={j.id} data-flip-id={j.id} aria-hidden="true"
@@ -95,9 +95,9 @@ export function JobTimeline({ jobs, dayStart, peakWindow, status, peakBefore, pe
             </li>
           ))}
         </ul>
-        <ul aria-hidden="true" className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-ink-600 sm:ml-44">
+        <ul aria-hidden="true" className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted sm:ml-44">
           <li className="flex items-center gap-1.5"><span className="inline-block h-2.5 w-5 rounded-[3px] bg-brand-600" />{show === "planned" ? t("timeline.planned") : t("timeline.usual")}</li>
-          <li className="flex items-center gap-1.5"><span className="inline-block h-2.5 w-5 rounded-[3px] border border-dashed border-ink-400" />{show === "planned" ? t("timeline.usual") : t("timeline.planned")}</li>
+          <li className="flex items-center gap-1.5"><span className="inline-block h-2.5 w-5 rounded-[3px] border border-dashed border-line-heavy" />{show === "planned" ? t("timeline.usual") : t("timeline.planned")}</li>
           <li className="flex items-center gap-1.5"><span className="inline-block h-2.5 w-5 rounded-[3px]" style={{ background: "rgb(242 161 0 / 0.18)" }} />{t("timeline.peak_band")}</li>
         </ul>
       </div>

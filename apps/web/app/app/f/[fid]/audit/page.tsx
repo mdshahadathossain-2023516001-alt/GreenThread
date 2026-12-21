@@ -55,7 +55,7 @@ export default function Audit() {
       </div>
       {res.error && <LoadError error={res.error} onRetry={res.reload} />}
       {!res.loading && rows.length > 0 && (user || action) && (
-        <p className="text-xs text-ink-600" role="status">{t("shown", { shown: f.num(shown.length), total: f.num(rows.length) })}</p>
+        <p className="text-xs text-muted" role="status">{t("shown", { shown: f.num(shown.length), total: f.num(rows.length) })}</p>
       )}
       <DataTable
         caption={t("title")}
@@ -74,7 +74,7 @@ export default function Audit() {
         ]}
       />
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-xs text-ink-600">{t("input_note")}</p>
+        <p className="text-xs text-muted">{t("input_note")}</p>
         {res.data?.next_before && <Button variant="secondary" onClick={() => setBefore(res.data!.next_before)}>{t("more")}</Button>}
       </div>
     </div>
@@ -83,8 +83,8 @@ export default function Audit() {
   return (
     <div className="space-y-6">
       <div>
-        <h2 className="font-display text-h2 font-medium text-brand-900">{t("title")}</h2>
-        <p className="text-sm text-ink-600">{t("subtitle")}</p>
+        <h2 className="font-display text-h2 font-medium text-heading">{t("title")}</h2>
+        <p className="text-sm text-muted">{t("subtitle")}</p>
       </div>
       <Card>
         <Tabs label={t("tabs_label")} value={kind} onChange={choose} items={[

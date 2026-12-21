@@ -19,7 +19,7 @@ export default function Orders() {
   if (!factory.canOrders) return <EmptyState title={t("no_access")} />;
   return (
     <div className="space-y-6">
-    <h2 className="font-display text-h2 font-medium text-brand-900">{t("title")}</h2>
+    <h2 className="font-display text-h2 font-medium text-heading">{t("title")}</h2>
     <Card>
       {o.error && <LoadError error={o.error} onRetry={o.reload} />}
         <DataTable
@@ -29,7 +29,7 @@ export default function Orders() {
           rowKey={(r) => r.id}
           empty={<EmptyState title={t("empty")} />}
           columns={[
-            { key: "po", header: t("po_number"), render: (r) => <Link className="font-ledger font-medium text-brand-800 underline underline-offset-4" href={`/app/f/${factory.id}/orders/${r.id}`}>{r.po_number}</Link> },
+            { key: "po", header: t("po_number"), render: (r) => <Link className="font-ledger font-medium text-heading-2 underline underline-offset-4" href={`/app/f/${factory.id}/orders/${r.id}`}>{r.po_number}</Link> },
             { key: "product", header: t("product"), render: (r) => r.product },
             { key: "pieces", header: t("pieces"), numeric: true, render: (r) => f.num(r.pieces) },
             { key: "period", header: t("period"), render: (r) => `${f.date(r.start_date)} – ${f.date(r.end_date)}` },

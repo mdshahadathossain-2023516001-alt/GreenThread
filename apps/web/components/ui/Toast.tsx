@@ -56,11 +56,11 @@ function ToastItem({ toast, onDismiss }: { toast: Toast; onDismiss: (id: number)
   return (
     <Reveal className="pointer-events-auto w-full max-w-sm">
       <div onMouseEnter={() => setHeld(true)} onMouseLeave={() => setHeld(false)} onFocus={() => setHeld(true)} onBlur={() => setHeld(false)}
-        className={`flex items-start gap-3 rounded-card border border-l-4 border-ink-200 bg-white p-3 text-sm text-ink-900 shadow-sm ${EDGE[toast.tone]}`}>
-        <span aria-hidden="true" className={toast.tone === "error" ? "text-alert-600" : toast.tone === "saved" ? "text-accent-700" : "text-brand-700"}>{ICON[toast.tone]}</span>
+        className={`flex items-start gap-3 rounded-card border border-l-4 border-line bg-surface p-3 text-sm text-fg shadow-sm ${EDGE[toast.tone]}`}>
+        <span aria-hidden="true" className={toast.tone === "error" ? "text-on-alert-2" : toast.tone === "saved" ? "text-on-accent" : "text-link"}>{ICON[toast.tone]}</span>
         <p className="min-w-0 flex-1">{toast.text}</p>
         <button type="button" onClick={() => onDismiss(toast.id)} aria-label={t("toast.dismiss")}
-          className={`-m-1 rounded-card p-1 text-ink-500 hover:bg-ink-100 hover:text-ink-900 ${FOCUS}`}>
+          className={`-m-1 rounded-card p-1 text-subtle hover:bg-sunken hover:text-fg ${FOCUS}`}>
           <svg aria-hidden="true" viewBox="0 0 16 16" className="size-3.5"><path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" /></svg>
         </button>
       </div>

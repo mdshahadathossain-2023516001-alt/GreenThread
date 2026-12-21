@@ -59,17 +59,17 @@ export function PassportProgress({ status, justPublished, publicSlug }: {
     <div ref={root} className="space-y-4">
       <Stepper steps={steps} label={t("progress.label")} />
       {published && (
-        <div className="progress-seal flex items-center gap-3 rounded-card border border-accent-100 bg-accent-50 p-3">
+        <div className="progress-seal flex items-center gap-3 rounded-card border border-edge-accent bg-tint-accent p-3">
           <svg aria-hidden="true" viewBox="0 0 40 40" className="progress-seal-mark size-10 shrink-0">
             <circle cx="20" cy="20" r="19" fill="var(--gt-seal)" />
             <path className="progress-seal-check" d="M12.5 20.5 l5 5 l10 -11" fill="none" stroke="var(--gt-ink-surface)" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
           </svg>
           <div className="progress-seal-text min-w-0">
-            <p className="text-sm font-semibold text-ink-900">{t("progress.sealed")}</p>
+            <p className="text-sm font-semibold text-fg">{t("progress.sealed")}</p>
             {justPublished?.sha256 ? (
-              <p className="break-all font-ledger text-xs text-ink-600">{t("progress.hash")} {justPublished.sha256}</p>
+              <p className="break-all font-ledger text-xs text-muted">{t("progress.hash")} {justPublished.sha256}</p>
             ) : publicSlug ? (
-              <a href={`/p/${publicSlug}`} className="text-sm text-brand-700 underline underline-offset-4 hover:text-brand-800">{t("progress.open_public")}</a>
+              <a href={`/p/${publicSlug}`} className="text-sm text-link underline underline-offset-4 hover:text-heading-2">{t("progress.open_public")}</a>
             ) : null}
           </div>
         </div>

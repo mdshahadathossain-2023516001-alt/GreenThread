@@ -18,16 +18,12 @@
   /* surfaces */
   --gt-ink-surface: theme(colors.brand.900);
   --gt-cotton: theme(colors.cotton.DEFAULT);
-  --gt-hairline: theme(colors.ink.200);
   --gt-seal: theme(colors.accent.500);       /* the verified seal: saffron's one job */
   --gt-alert: theme(colors.alert.600);
 
-  /* provenance: one line style per source type, used by badges, chart lines and
-     thread lines (lib/provenance.ts). Never colour alone: each also has a pattern. */
-  --gt-prov-measured: theme(colors.brand.500);
-  --gt-prov-bill: theme(colors.ink.600);
-  --gt-prov-estimated: theme(colors.ink.400);
-  --gt-prov-simulated: theme(colors.ink.300);
+  /* provenance (--gt-prov-*): one line style per source type, used by badges, chart
+     lines and thread lines (lib/provenance.ts), never colour alone: each also has a
+     pattern. Defined with the light and dark values below. */
 
   /* motion, for CSS transitions; GSAP uses lib/motion/tokens.ts (same values) */
   --gt-dur-press: 150ms;
@@ -37,13 +33,117 @@
   --gt-ease-section: cubic-bezier(0.87, 0, 0.13, 1);      /* expo.inOut */
 }
 
+/* Light and dark (phase 7). The role tokens in tailwind.config.ts read these.
+   Light values are exactly the tokens they stand for, so light screens are unchanged.
+   Dark is designed on ink.900, not inverted: cards sit a step above the page,
+   text and hairlines are re-stepped for contrast (each text role >= 4.5:1, checked),
+   brand headings move to brand.100/200, tints become deep, low-chroma washes.
+   The theme follows the device unless the gt_theme cookie sets data-theme on <html>
+   (lib/theme.ts). Print and .light-only (the landing page) always use light. */
+:root, .light-only {
+  color-scheme: light;
+  --gt-body: theme(colors.ink.50);
+  --gt-canvas: theme(colors.cotton.DEFAULT);
+  --gt-canvas-2: theme(colors.cotton.100);
+  --gt-surface: theme(colors.white);
+  --gt-wash: theme(colors.ink.50);
+  --gt-sunken: theme(colors.ink.100);
+  --gt-track: theme(colors.ink.300);
+  --gt-fg: theme(colors.ink.900);
+  --gt-fg-2: theme(colors.ink.800);
+  --gt-fg-3: theme(colors.ink.700);
+  --gt-muted: theme(colors.ink.600);
+  --gt-subtle: theme(colors.ink.500);
+  --gt-faint: theme(colors.ink.400);
+  --gt-line-soft: theme(colors.ink.100);
+  --gt-line: theme(colors.ink.200);
+  --gt-line-strong: theme(colors.ink.300);
+  --gt-line-heavy: theme(colors.ink.400);
+  --gt-heading: theme(colors.brand.900);
+  --gt-heading-2: theme(colors.brand.800);
+  --gt-link: theme(colors.brand.700);
+  --gt-tint-brand: theme(colors.brand.50);
+  --gt-tint-brand-2: theme(colors.brand.100);
+  --gt-tint-alert: theme(colors.alert.50);
+  --gt-tint-accent: theme(colors.accent.50);
+  --gt-edge-brand: theme(colors.brand.200);
+  --gt-edge-alert: theme(colors.alert.100);
+  --gt-edge-accent: theme(colors.accent.100);
+  --gt-on-alert: theme(colors.alert.700);
+  --gt-on-alert-2: theme(colors.alert.600);
+  --gt-on-accent: theme(colors.accent.700);
+  --gt-focus: theme(colors.brand.500);
+  --gt-hairline: theme(colors.ink.200);
+  --gt-prov-measured: theme(colors.brand.500);
+  --gt-prov-bill: theme(colors.ink.600);
+  --gt-prov-estimated: theme(colors.ink.400);
+  --gt-prov-simulated: theme(colors.ink.300);
+  /* charts (components/charts/palette.ts) */
+  --gt-chart-grid: theme(colors.ink.100);
+  --gt-chart-axis: theme(colors.ink.500);
+  --gt-chart-other: theme(colors.ink.400);
+  --gt-chart-peak: theme(colors.alert.500);
+  --gt-chart-tariff: theme(colors.accent.500);
+  --gt-series-1: theme(colors.series.1);
+  --gt-series-2: theme(colors.series.2);
+  --gt-series-3: theme(colors.series.3);
+  --gt-series-4: theme(colors.series.4);
+  --gt-series-5: theme(colors.series.5);
+  --gt-series-6: theme(colors.series.6);
+  --gt-series-7: theme(colors.series.7);
+  --gt-series-8: theme(colors.series.8);
+  /* cotton paper: 2-3 % warm grain */
+  --gt-paper: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .3 0 0 0 0 .26 0 0 0 0 .16 0 0 0 .07 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+/* The dark values, twice: once for a device set to dark (unless the person chose
+   light), once for an explicit choice of dark. Screen only, so printing stays light. */
+@media screen and (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --gt-body: #141915; --gt-canvas: #141915; --gt-canvas-2: #1a201c;
+    --gt-surface: #1c231e; --gt-wash: #202722; --gt-sunken: #262e29; --gt-track: #3d4741;
+    --gt-fg: #eef0ee; --gt-fg-2: #dde1de; --gt-fg-3: #c4cac6; --gt-muted: #aeb6b1; --gt-subtle: #98a19b; --gt-faint: #808983;
+    --gt-line-soft: #262e29; --gt-line: #313a34; --gt-line-strong: #444e48; --gt-line-heavy: #5c6660;
+    --gt-heading: #d5ecdd; --gt-heading-2: #bfe2cb; --gt-link: #a9d8ba;
+    --gt-tint-brand: #15301f; --gt-tint-brand-2: #1c3d29; --gt-tint-alert: #3a1b1b; --gt-tint-accent: #33280e;
+    --gt-edge-brand: #2c5a3e; --gt-edge-alert: #6e2c2c; --gt-edge-accent: #6b5216;
+    --gt-on-alert: #f9cfcf; --gt-on-alert-2: #f4a5a5; --gt-on-accent: #f5b335; --gt-focus: #a9d8ba;
+    --gt-hairline: #313a34;
+    --gt-prov-measured: #4bae78; --gt-prov-bill: #c4cac6; --gt-prov-estimated: #9aa39d; --gt-prov-simulated: #6b756f;
+    --gt-chart-grid: #2a332d; --gt-chart-axis: #98a19b; --gt-chart-other: #808983; --gt-chart-peak: #f06b6b; --gt-chart-tariff: #f2a100;
+    --gt-series-4: #d08e00; --gt-series-5: #e0649a; --gt-series-7: #8068f0;
+    --gt-paper: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 .97 0 0 0 0 .9 0 0 0 .035 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  }
+}
+@media screen {
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --gt-body: #141915; --gt-canvas: #141915; --gt-canvas-2: #1a201c;
+    --gt-surface: #1c231e; --gt-wash: #202722; --gt-sunken: #262e29; --gt-track: #3d4741;
+    --gt-fg: #eef0ee; --gt-fg-2: #dde1de; --gt-fg-3: #c4cac6; --gt-muted: #aeb6b1; --gt-subtle: #98a19b; --gt-faint: #808983;
+    --gt-line-soft: #262e29; --gt-line: #313a34; --gt-line-strong: #444e48; --gt-line-heavy: #5c6660;
+    --gt-heading: #d5ecdd; --gt-heading-2: #bfe2cb; --gt-link: #a9d8ba;
+    --gt-tint-brand: #15301f; --gt-tint-brand-2: #1c3d29; --gt-tint-alert: #3a1b1b; --gt-tint-accent: #33280e;
+    --gt-edge-brand: #2c5a3e; --gt-edge-alert: #6e2c2c; --gt-edge-accent: #6b5216;
+    --gt-on-alert: #f9cfcf; --gt-on-alert-2: #f4a5a5; --gt-on-accent: #f5b335; --gt-focus: #a9d8ba;
+    --gt-hairline: #313a34;
+    --gt-prov-measured: #4bae78; --gt-prov-bill: #c4cac6; --gt-prov-estimated: #9aa39d; --gt-prov-simulated: #6b756f;
+    --gt-chart-grid: #2a332d; --gt-chart-axis: #98a19b; --gt-chart-other: #808983; --gt-chart-peak: #f06b6b; --gt-chart-tariff: #f2a100;
+    --gt-series-4: #d08e00; --gt-series-5: #e0649a; --gt-series-7: #8068f0;
+    --gt-paper: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 .97 0 0 0 0 .9 0 0 0 .035 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  }
+}
+
+/* The landing page is designed light only: its own variables reset to light (above),
+   and while it is on screen the page around it stays light too (scrollbars, overscroll). */
+html:root:has(.light-only) { color-scheme: light; --gt-body: theme(colors.ink.50); }
+
 /* Bangla runs taller: body text at least 1.6 */
 :where(body, main):lang(bn) { line-height: 1.6; }
 
 /* Cotton paper: 2-3 % grain, depth without heavy shadows */
-.paper {
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .3 0 0 0 0 .26 0 0 0 0 .16 0 0 0 .07 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
-}
+.paper { background-image: var(--gt-paper); }
 
 /* Reduced motion: no smooth scrolling and no CSS movement (GSAP has its own fades) */
 @media (prefers-reduced-motion: reduce) {
@@ -52,7 +152,7 @@
 }
 
 /* Page base. */
-body { margin: 0; background: theme(colors.ink.50); color: theme(colors.ink.900); font: 16px/1.5 var(--font-ui); }
+body { margin: 0; background: var(--gt-body); color: var(--gt-fg); font: 16px/1.5 var(--font-ui); }
 
 /* Woven grid: faint warp (vertical) and weft (horizontal) hairlines on ink surfaces
    (landing hero, public passport header); never inside the app. */
@@ -66,8 +166,8 @@ body { margin: 0; background: theme(colors.ink.50); color: theme(colors.ink.900)
    AI-estimated, dots for simulated, so shares differ by pattern, not only colour. */
 .fill-measured { background: var(--gt-prov-measured); }
 .fill-bill { background: var(--gt-prov-bill); }
-.fill-estimated { background: repeating-linear-gradient(135deg, var(--gt-prov-estimated) 0 4px, theme(colors.white) 4px 7px); }
-.fill-simulated { background: radial-gradient(circle, theme(colors.ink.500) 1.1px, theme(colors.ink.100) 1.4px) 0 0 / 6px 6px; }
+.fill-estimated { background: repeating-linear-gradient(135deg, var(--gt-prov-estimated) 0 4px, var(--gt-surface) 4px 7px); }
+.fill-simulated { background: radial-gradient(circle, var(--gt-subtle) 1.1px, var(--gt-sunken) 1.4px) 0 0 / 6px 6px; }
 
 /* Ledger labels (components/ui/LedgerLabel): small monospace annotations. Letter
    spacing would break Bangla conjuncts, so Bangla text keeps normal spacing. */
