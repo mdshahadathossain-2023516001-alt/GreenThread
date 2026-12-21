@@ -54,15 +54,6 @@
 /* Page base. */
 body { margin: 0; background: theme(colors.ink.50); color: theme(colors.ink.900); font: 16px/1.5 var(--font-ui); }
 
-/* Legacy styles of the landing and not-found pages (until Phase 4). Scoped to .wrap:
-   as unlayered rules they used to override Tailwind on every page (h1, h2, tables). */
-.wrap { max-width: 860px; margin: 0 auto; padding: 32px 16px 64px; }
-.wrap a { color: theme(colors.brand.700); }
-.wrap .eyebrow { text-transform: uppercase; letter-spacing: .06em; font-size: 12px; color: theme(colors.ink.500); margin: 0 0 4px; }
-.wrap .eyebrow:lang(bn) { letter-spacing: normal; }
-.wrap h1 { font-size: 28px; line-height: 1.2; margin: 0 0 6px; }
-.wrap .muted { color: theme(colors.ink.500); }
-
 /* Woven grid: faint warp (vertical) and weft (horizontal) hairlines on ink surfaces
    (landing hero, public passport header); never inside the app. */
 .woven {

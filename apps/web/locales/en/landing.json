@@ -1,0 +1,60 @@
+{
+  "meta_title": "GreenThread: the carbon footprint of every garment",
+  "hero": {
+    "ledger": "From meter to garment",
+    "title": "Every garment, its true carbon footprint",
+    "body": "Measured at the factory meter, traced through every production line and signed into a passport any buyer can check.",
+    "cta_passport": "See a live passport",
+    "cta_signin": "Sign in"
+  },
+  "scene": {
+    "meter": "Meter",
+    "kwh": "kWh",
+    "line_1": "Line 01 / Cutting",
+    "line_2": "Line 02 / Sewing",
+    "line_3": "Line 03 / Finishing",
+    "order": "Order",
+    "passport": "Passport",
+    "peak": "Peak 17:00–23:00",
+    "label": "A thread runs from a factory meter through three production lines into one order's signed carbon passport."
+  },
+  "facts": {
+    "title": "Why it matters",
+    "source": "Source"
+  },
+  "how": {
+    "ledger": "How it works",
+    "title": "Four steps, one thread",
+    "monitor": {
+      "title": "Monitor",
+      "body": "Meters and bills feed a live view of energy and emissions, by production line and by hour."
+    },
+    "optimize": {
+      "title": "Optimize",
+      "body": "Flexible jobs move out of the 17:00–23:00 peak, cutting the bill and the peak load separately."
+    },
+    "trace": {
+      "title": "Trace",
+      "body": "Each order gets its share of every line it ran on, with the source of every number kept."
+    },
+    "report": {
+      "title": "Report",
+      "body": "A compliance officer approves, GreenThread signs, and the buyer scans the QR code to check it."
+    }
+  },
+  "trust": {
+    "ledger": "Provenance",
+    "title": "You can always tell measured from estimated",
+    "body": "Every figure carries where it came from, in words and in its line: solid when it was measured, stitched while it is estimated.",
+    "measured": "Read from a meter at the factory.",
+    "bill": "Taken from an approved utility bill.",
+    "estimated": "Filled in by a model, shown with its confidence.",
+    "simulated": "Demonstration data, always labelled as such.",
+    "approval_title": "A person approves every passport",
+    "approval_body": "Plausibility checks flag anything unusual. A compliance officer clears each flag with a note before GreenThread signs."
+  },
+  "footer": {
+    "tagline": "Factory energy, emissions and signed carbon passports for garment factories in Bangladesh.",
+    "language": "Language"
+  }
+}

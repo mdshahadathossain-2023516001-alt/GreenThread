@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import { Fraunces, JetBrains_Mono, Noto_Sans, Noto_Sans_Bengali, Noto_Serif_Bengali } from "next/font/google";
-import { I18nProvider } from "@/components/I18nProvider";
 import { getLocale } from "@/lib/i18n/server";
 import "./globals.css";
 
@@ -27,7 +26,10 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   return (
     <html lang={locale} className={fontVars}>
       <body>
-        <I18nProvider locale={locale}>{children}</I18nProvider>
+        {/* Client translations (I18nProvider) are added by the layouts and pages that
+            use them, so pages translated on the server, like the public passport,
+            do not load the i18n bundle. */}
+        {children}
       </body>
     </html>
   );
