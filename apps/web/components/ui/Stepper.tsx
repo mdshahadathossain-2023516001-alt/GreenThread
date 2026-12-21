@@ -28,7 +28,7 @@ export function Stepper({ steps, label, onSelect }: { steps: Step[]; label?: str
         const mark = s.verified && s.state === "done" ? "border-accent-500 bg-accent-500 text-ink-900" : MARK[s.state];
         const body = (
           <>
-            <span aria-hidden="true" className={`flex size-7 shrink-0 items-center justify-center rounded-full border-2 font-ledger text-xs font-semibold ${mark}`}>
+            <span aria-hidden="true" data-step-mark className={`flex size-7 shrink-0 items-center justify-center rounded-full border-2 font-ledger text-xs font-semibold ${mark}`}>
               {s.state === "done" ? "✓" : s.state === "error" ? "!" : i + 1}
             </span>
             <span className="min-w-0 pt-0.5 sm:pt-0">
@@ -41,7 +41,12 @@ export function Stepper({ steps, label, onSelect }: { steps: Step[]; label?: str
         return (
           <li key={s.key} aria-current={s.state === "current" ? "step" : undefined} className="relative flex min-w-0 flex-1 gap-3 pb-5 sm:flex-col sm:gap-2 sm:pb-0">
             {!last && (
-              <span aria-hidden="true" className={`absolute left-[13px] top-8 bottom-1 border-l-2 sm:left-9 sm:right-1 sm:top-[13px] sm:bottom-auto sm:border-l-0 sm:border-t-2 ${joinDone ? "border-solid border-brand-500" : "border-dashed border-ink-300"}`} />
+              <>
+                {/* the running stitch, and the solid thread laid over it once the step is done
+                    (PassportProgress animates .stepper-fill when a passport is published) */}
+                <span aria-hidden="true" className="absolute left-[13px] top-8 bottom-1 border-l-2 border-dashed border-ink-300 sm:left-9 sm:right-1 sm:top-[13px] sm:bottom-auto sm:border-l-0 sm:border-t-2" />
+                <span aria-hidden="true" className={`stepper-fill absolute left-[13px] top-8 bottom-1 origin-top border-l-2 border-solid border-brand-500 sm:left-9 sm:right-1 sm:top-[13px] sm:bottom-auto sm:origin-left sm:border-l-0 sm:border-t-2 ${joinDone ? "" : "invisible"}`} />
+              </>
             )}
             {onSelect ? (
               <button type="button" onClick={() => onSelect(s.key)} className={`flex gap-3 text-left sm:flex-col sm:gap-2 rounded-card ${FOCUS}`}>{body}</button>

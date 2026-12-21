@@ -81,5 +81,15 @@
     "points": "Key points",
     "english": "English",
     "bangla": "Bangla"
+  },
+  "order_ledger": "Order",
+  "allocation": "Allocation",
+  "allocation_note": "Each line's share of this order's footprint.",
+  "passport": "Passport",
+  "progress": {
+    "label": "Passport progress",
+    "sealed": "Signed and published",
+    "hash": "SHA-256",
+    "open_public": "Open the public page"
   }
 }

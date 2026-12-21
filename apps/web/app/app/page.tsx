@@ -1,12 +1,18 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { intlLocale } from "@/lib/i18n/config";
 import { getT } from "@/lib/i18n/server";
+import { SOURCE_TYPES, sourceShares, type SourceType } from "@/lib/figure";
 import { serverClient } from "@/lib/supabase-server";
 
+// /app: choose a factory. Each card shows the factory's tariff class and this
+// month's emissions with their data sources. All reads go through the user's own
+// session (RLS): tariffs, tariff_templates, and the same emissions_summary
+// function the dashboard's /api/v1 route uses.
 export default async function FactoryPicker() {
   const supabase = await serverClient();
   const { data: auth } = await supabase.auth.getUser();
-  const { t } = await getT("common");
+  const { t, locale } = await getT("common");
   const { data: members } = await supabase.from("factory_members").select("factory_id, role, valid_until").eq("user_id", auth.user!.id);
   const active = (members ?? []).filter((m) => !m.valid_until || new Date(m.valid_until) > new Date());
   const { data: factories } = active.length
@@ -14,21 +20,79 @@ export default async function FactoryPicker() {
     : { data: [] };
   if (factories?.length === 1) redirect(`/app/f/${factories[0].id}`);
   const role = new Map(active.map((m) => [m.factory_id, m.role]));
+
+  // this month, from the 1st (UTC)
+  const now = new Date();
+  const from = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1)).toISOString();
+  const ids = (factories ?? []).map((f) => f.id);
+  const [{ data: tariffs }, months] = await Promise.all([
+    ids.length
+      ? supabase.from("tariffs").select("factory_id, template_id, name, valid_from").in("factory_id", ids).eq("active", true).order("valid_from", { ascending: false })
+      : Promise.resolve({ data: [] as { factory_id: string; template_id: string | null; name: string; valid_from: string }[] }),
+    Promise.all(ids.map((id) => supabase.rpc("emissions_summary", { p_factory: id, p_from: from, p_to: now.toISOString(), p_group: ["month"] }))),
+  ]);
+  const templateIds = [...new Set((tariffs ?? []).map((x) => x.template_id).filter((x): x is string => !!x))];
+  const { data: templates } = templateIds.length
+    ? await supabase.from("tariff_templates").select("id, class_code, name").in("id", templateIds)
+    : { data: [] as { id: string; class_code: string | null; name: string }[] };
+  const tariffOf = new Map<string, string>();
+  for (const x of tariffs ?? []) {
+    if (tariffOf.has(x.factory_id)) continue;   // newest first
+    const tpl = templates?.find((y) => y.id === x.template_id);
+    tariffOf.set(x.factory_id, tpl?.class_code || tpl?.name || x.name);
+  }
+  const monthOf = new Map(ids.map((id, i) => {
+    const rows = months[i].data ?? [];
+    const kg = rows.reduce((s, r) => s + (r.kg_co2e ?? 0), 0);
+    const w = (k: "metered_share" | "bill_share" | "filled_share" | "simulated_share") => kg ? rows.reduce((s, r) => s + (r.kg_co2e ?? 0) * (r[k] ?? 0), 0) / kg : 0;
+    return [id, { kg, shares: kg ? sourceShares({ shares: { measured: w("metered_share"), bill: w("bill_share"), estimated: w("filled_share"), simulated: w("simulated_share") } }) : null }];
+  }));
+  const loc = intlLocale(locale);
+  const num = (v: number, d = 1) => new Intl.NumberFormat(loc, { maximumFractionDigits: d, minimumFractionDigits: d }).format(v);
+  const pct = (v: number) => new Intl.NumberFormat(loc, { style: "percent", maximumFractionDigits: 0 }).format(v);
+
   return (
-    <div className="space-y-4">
-      <h1 className="text-xl font-semibold">{t("choose_factory")}</h1>
+    <div className="space-y-6">
+      <h1 className="font-display text-h2 font-medium text-brand-900">{t("choose_factory")}</h1>
       {!factories?.length ? (
-        <p className="rounded-xl border border-dashed border-ink-300 bg-white p-6 text-ink-600">{t("no_factories")}</p>
+        <p className="rounded-card border border-dashed border-ink-300 bg-white p-6 text-ink-600">{t("no_factories")}</p>
       ) : (
-        <ul className="grid gap-3 sm:grid-cols-2">
-          {factories.map((f) => (
-            <li key={f.id}>
-              <Link href={`/app/f/${f.id}`} className="block rounded-xl border border-ink-200 bg-white p-4 shadow-sm hover:border-brand-500">
-                <p className="font-medium text-brand-800">{f.name}</p>
-                <p className="text-sm text-ink-600">{[f.city, f.country].filter(Boolean).join(", ")} · {t(`roles.${role.get(f.id)}`)}</p>
-              </Link>
-            </li>
-          ))}
+        <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {factories.map((f) => {
+            const m = monthOf.get(f.id);
+            const shares = m?.shares;
+            return (
+              <li key={f.id}>
+                <Link href={`/app/f/${f.id}`}
+                  className="group block h-full rounded-card border border-ink-200 bg-white p-5 transition-colors hover:border-brand-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500">
+                  <p className="ledger text-ink-500">{t("picker.tariff")} · {tariffOf.get(f.id) ?? t("picker.no_tariff")}</p>
+                  <p className="mt-1 font-semibold text-brand-900 group-hover:text-brand-700">{f.name}</p>
+                  <p className="text-sm text-ink-600">{[f.city, f.country].filter(Boolean).join(", ")} · {t(`roles.${role.get(f.id)}`)}</p>
+                  <div className="mt-4 border-t border-ink-100 pt-4">
+                    <p className="text-xs text-ink-600">{t("picker.this_month")}</p>
+                    {m?.kg ? (
+                      <p className="mt-0.5 font-display text-h3 font-medium tabular-nums text-ink-900">{num(m.kg / 1000)} <span className="font-sans text-sm font-normal text-ink-500">{t("units.t_co2e")}</span></p>
+                    ) : (
+                      <p className="mt-0.5 text-sm text-ink-500">{t("picker.no_data")}</p>
+                    )}
+                    {shares && (
+                      <>
+                        <div aria-hidden="true" className="mt-3 flex h-1.5 overflow-hidden rounded-full bg-ink-100">
+                          {SOURCE_TYPES.filter((s) => shares[s] > 0).map((s) => <span key={s} className={`fill-${s} block h-full`} style={{ width: `${shares[s] * 100}%` }} />)}
+                        </div>
+                        <p className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-ink-600">
+                          <span className="sr-only">{t("picker.sources")}:</span>
+                          {SOURCE_TYPES.filter((s) => shares[s] >= 0.005).map((s: SourceType) => (
+                            <span key={s}>{t(`provenance.${s}`)} {pct(shares[s])}</span>
+                          ))}
+                        </p>
+                      </>
+                    )}
+                  </div>
+                </Link>
+              </li>
+            );
+          })}
         </ul>
       )}
     </div>

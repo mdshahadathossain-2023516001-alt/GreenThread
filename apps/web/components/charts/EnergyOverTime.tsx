@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useChartMotion } from "@/lib/motion/chart";
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { useFormat } from "@/lib/format";
 import { DataTable } from "@/components/ui";
@@ -16,6 +17,7 @@ export type EmissionRow = {
 /** Energy and CO2e over time, one line per production line (line chart). */
 export function EnergyOverTime({ rows }: { rows: EmissionRow[] }) {
   const { t } = useTranslation("dashboard");
+  const motion = useChartMotion();
   const f = useFormat();
   const [metric, setMetric] = useState<"kg_co2e" | "kwh">("kg_co2e");
   // series are keyed by line id ("shared" for loads without a line) so colours
@@ -76,7 +78,7 @@ export function EnergyOverTime({ rows }: { rows: EmissionRow[] }) {
             label={{ value: unit, angle: -90, position: "insideLeft", fill: AXIS, fontSize: 11 }} />
           <Tooltip formatter={(v, name) => [`${f.num(Number(v))} ${unit}`, label(String(name))]} labelFormatter={(v) => f.date(String(v), { weekday: "short", day: "numeric", month: "short" })} />
           {lines.map((l) => (
-            <Line key={l} name={l} type="monotone" dataKey={l} stroke={colors[l]} strokeWidth={2} dot={false} activeDot={{ r: 4 }} isAnimationActive={false} />
+            <Line key={l} name={l} type="monotone" dataKey={l} stroke={colors[l]} strokeWidth={2} dot={false} activeDot={{ r: 4 }} {...motion} />
           ))}
         </LineChart>
       </ResponsiveContainer>

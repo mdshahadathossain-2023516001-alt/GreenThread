@@ -4,8 +4,10 @@ import { Skeleton, SkeletonGroup } from "./Skeleton";
 /** One headline figure. `value` is a formatted string or an <AnimatedNumber>;
  *  `loading` shows a placeholder of the same height. No fixed width, so Bangla
  *  labels wrap instead of overflowing. */
-export function StatTile({ label, value, unit, hint, ledger, tone = "default", loading = false }: {
+export function StatTile({ label, value, unit, hint, ledger, footer, tone = "default", loading = false }: {
   label: string; value: React.ReactNode; unit?: string; hint?: string; ledger?: React.ReactNode;
+  /** under the hint, e.g. a small provenance bar */
+  footer?: React.ReactNode;
   tone?: "default" | "good" | "alert"; loading?: boolean;
 }) {
   const toneClass = tone === "good" ? "text-brand-700" : tone === "alert" ? "text-alert-600" : "text-ink-900";
@@ -22,6 +24,7 @@ export function StatTile({ label, value, unit, hint, ledger, tone = "default", l
         </p>
       )}
       {hint && <p className="mt-1 text-xs text-ink-500">{hint}</p>}
+      {footer && !loading && <div className="mt-2">{footer}</div>}
     </div>
   );
 }

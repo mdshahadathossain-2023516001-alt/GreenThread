@@ -2,6 +2,7 @@
 
 import { useCallback, useMemo } from "react";
 import { useTranslation } from "react-i18next";
+import { useChartMotion } from "@/lib/motion/chart";
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { useFormat } from "@/lib/format";
 import { DataTable } from "@/components/ui";
@@ -14,6 +15,7 @@ export type FootprintRow = { group: string; bucket: "line" | "shared" | "lines";
 /** Order footprint: horizontal bars by line (and shared loads), stacked by energy source. */
 export function OrderFootprint({ rows, unit }: { rows: FootprintRow[]; unit: string }) {
   const { t } = useTranslation("orders");
+  const motion = useChartMotion();
   const f = useFormat();
   const groupName = useCallback(
     (r: FootprintRow) => (r.bucket === "shared" ? t("shared_loads") : r.bucket === "lines" ? t("production_lines") : r.group), [t]);
@@ -62,7 +64,7 @@ export function OrderFootprint({ rows, unit }: { rows: FootprintRow[]; unit: str
           <Tooltip formatter={(v, key) => [`${f.num(Number(v), 1)} ${u}`, name(String(key))]} />
           {sources.map((s, i) => (
             <Bar key={s} dataKey={s} stackId="kg" fill={color(s)} stroke="#ffffff" strokeWidth={1}
-              radius={i === sources.length - 1 ? [0, 4, 4, 0] : 0} isAnimationActive={false} />
+              radius={i === sources.length - 1 ? [0, 4, 4, 0] : 0} {...motion} />
           ))}
         </BarChart>
       </ResponsiveContainer>

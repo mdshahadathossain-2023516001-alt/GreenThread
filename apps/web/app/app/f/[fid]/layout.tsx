@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { FactoryProvider, type Role } from "@/components/app/FactoryContext";
-import { FactoryNav } from "@/components/app/FactoryNav";
+import { FactoryBottomBar, FactoryRail } from "@/components/app/FactoryNav";
+import { getT } from "@/lib/i18n/server";
 import { serverClient } from "@/lib/supabase-server";
 
 export default async function FactoryLayout({ children, params }: { children: React.ReactNode; params: Promise<{ fid: string }> }) {
@@ -13,13 +14,20 @@ export default async function FactoryLayout({ children, params }: { children: Re
     supabase.from("factory_members").select("role, extra_roles, valid_until").eq("factory_id", fid).eq("user_id", auth.user!.id).maybeSingle(),
   ]);
   if (!factory || !member || (member.valid_until && new Date(member.valid_until) <= new Date())) notFound();
+  const { t } = await getT("common");
   return (
     <FactoryProvider value={{ id: factory.id, name: factory.name, timezone: factory.timezone, role: member.role as Role, extraRoles: (member.extra_roles ?? []) as Role[] }}>
-      <div className="space-y-4">
-        <h1 className="text-xl font-semibold text-ink-900 sm:text-2xl">{factory.name}</h1>
-        <FactoryNav />
-        {children}
+      {/* phones: the factory's name above the screen; the rail shows it from md up */}
+      <div className="mb-4 md:sr-only">
+        <p className="ledger text-ink-500">{t("shell.factory")}</p>
+        <h1 className="font-semibold text-ink-900">{factory.name}</h1>
       </div>
+      <div className="md:grid md:grid-cols-[13rem_minmax(0,1fr)] md:gap-8 lg:grid-cols-[14rem_minmax(0,1fr)]">
+        <FactoryRail />
+        {/* bottom padding keeps the phone navigation bar from covering the end of the page */}
+        <div className="min-w-0 pb-24 md:pb-0">{children}</div>
+      </div>
+      <FactoryBottomBar />
     </FactoryProvider>
   );
 }

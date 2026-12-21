@@ -23,13 +23,16 @@
     "knowledge": "তথ্যভান্ডার",
     "settings": "সেটিংস",
     "uploads": "তথ্য আপলোড",
-    "audit": "নিরীক্ষা"
+    "audit": "নিরীক্ষা",
+    "more": "আরও",
+    "all_sections": "সব বিভাগ"
   },
   "roles": {
     "factory_admin": "কারখানা অ্যাডমিন",
     "energy_manager": "জ্বালানি ব্যবস্থাপক",
     "merchandiser": "মার্চেন্ডাইজার",
-    "auditor": "নিরীক্ষক"
+    "auditor": "নিরীক্ষক",
+    "compliance_officer": "কমপ্লায়েন্স কর্মকর্তা"
   },
   "range": {
     "label": "তারিখের পরিসর",
@@ -111,5 +114,17 @@
   "toast": {
     "region": "বিজ্ঞপ্তি",
     "dismiss": "বন্ধ করুন"
+  },
+  "shell": {
+    "factory": "কারখানা",
+    "account": "অ্যাকাউন্ট",
+    "signed_in_as": "সাইন ইন করেছেন"
+  },
+  "picker": {
+    "tariff": "ট্যারিফ",
+    "no_tariff": "ট্যারিফ ঠিক করা হয়নি",
+    "this_month": "এই মাস",
+    "no_data": "এই মাসে এখনও কোনো তথ্য নেই",
+    "sources": "এই মাসের তথ্যের উৎস"
   }
 }

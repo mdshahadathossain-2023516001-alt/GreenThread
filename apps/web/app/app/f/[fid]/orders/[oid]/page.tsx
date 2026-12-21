@@ -4,9 +4,10 @@ import { useParams } from "next/navigation";
 import { useTranslation } from "react-i18next";
 import { OrderFootprint, type FootprintRow } from "@/components/charts/OrderFootprint";
 import { PassportReview } from "@/components/app/PassportReview";
+import { LoadError } from "@/components/app/Status";
+import { AnimatedNumber } from "@/components/motion/AnimatedNumber";
+import { Card, ProvenanceBadge, Skeleton, SkeletonGroup, StatTile } from "@/components/ui";
 import { SOURCE_TYPES, type SourceType } from "@/lib/figure";
-import { Loading, LoadError } from "@/components/app/Status";
-import { Badge, Card, StatTile } from "@/components/ui";
 import { useApi } from "@/lib/api-client";
 import { useFormat } from "@/lib/format";
 
@@ -23,51 +24,98 @@ type Footprint = {
   units: { kg_co2e: string };
 };
 
+/** Each line's (and shared loads') kg CO2e and share of the order's footprint. */
+function byLine(rows: FootprintRow[]) {
+  const m = new Map<string, { group: string; shared: boolean; kg: number }>();
+  for (const r of rows) {
+    const k = r.bucket === "shared" ? "__shared" : r.group;
+    const v = m.get(k) ?? { group: r.group, shared: r.bucket === "shared", kg: 0 };
+    v.kg += r.kg_co2e ?? 0;
+    m.set(k, v);
+  }
+  const all = [...m.values()].sort((a, b) => (a.shared === b.shared ? b.kg - a.kg : a.shared ? 1 : -1));
+  const total = all.reduce((s, x) => s + x.kg, 0) || 1;
+  return all.map((x) => ({ ...x, share: x.kg / total }));
+}
+
 export default function OrderDetail() {
   const { t } = useTranslation("orders");
   const f = useFormat();
   const { oid } = useParams<{ oid: string }>();
   const fp = useApi<Footprint>(`/api/v1/orders/${oid}/footprint`);
-  if (fp.loading) return <Loading />;
+  if (fp.loading) {
+    return (
+      <SkeletonGroup className="space-y-6">
+        <Skeleton className="h-8 w-2/3" />
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">{[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-24 w-full rounded-card" />)}</div>
+        <div className="grid gap-6 lg:grid-cols-2"><Skeleton className="h-80 w-full rounded-card" /><Skeleton className="h-80 w-full rounded-card" /></div>
+      </SkeletonGroup>
+    );
+  }
   if (fp.error) return <LoadError error={fp.error} onRetry={fp.reload} />;
   const d = fp.data!.data;
-  const status = d.passport.status;
+  const lines = byLine(d.by_group_and_source);
+  const link = "inline-flex min-h-10 items-center rounded-card border border-ink-200 bg-white px-3 text-sm font-medium text-brand-800 hover:border-brand-500 hover:bg-brand-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500";
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center gap-2">
-        <h2 className="text-lg font-semibold">{d.order.po_number} · {d.order.product}</h2>
-        <Badge tone={status === "published" || status === "approved" ? "good" : status === "rejected" ? "alert" : status === "superseded" ? "neutral" : "warn"}>
-          {t(`status.${status}`)} · {t("version", { v: f.num(d.passport.version) })}
-        </Badge>
+    <div className="space-y-6">
+      <div>
+        <p className="ledger text-ink-500">{t("order_ledger")} · {d.order.po_number}</p>
+        <h2 className="font-display text-h2 font-medium text-brand-900">{d.order.product}</h2>
       </div>
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <StatTile label={t("per_piece")} value={f.num(d.totals.kg_co2e_per_piece, 3)} unit={t("common:units.kg_co2e")} />
-        <StatTile label={t("total")} value={f.num(d.totals.kg_co2e_total)} unit={t("common:units.kg_co2e")} />
-        <StatTile label={t("pieces")} value={f.num(d.order.pieces)} />
-        <StatTile label={t("data_quality")} value={f.num(d.data_quality?.score)} unit={`/ ${f.num(100)}`} />
+        <StatTile label={t("per_piece")} unit={t("common:units.kg_co2e")} value={<AnimatedNumber value={d.totals.kg_co2e_per_piece} format={(v) => f.num(v, 3)} />} />
+        <StatTile label={t("total")} unit={t("common:units.kg_co2e")} value={<AnimatedNumber value={d.totals.kg_co2e_total} format={(v) => f.num(v)} />} />
+        <StatTile label={t("pieces")} value={<AnimatedNumber value={d.order.pieces} format={(v) => f.num(v)} />} />
+        <StatTile label={t("data_quality")} unit={`/ ${f.num(100)}`} value={<AnimatedNumber value={d.data_quality?.score} format={(v) => f.num(v)} />} />
       </div>
-      <div className="flex flex-wrap items-center gap-2 text-sm" aria-label={t("sources_title")}>
-        <span className="text-ink-600">{t("sources_title")}:</span>
-        {SOURCE_TYPES.filter((s) => (d.source_shares?.[s] ?? 0) > 0).map((s) => (
-          <Badge key={s} tone={s === "measured" ? "good" : s === "bill" ? "neutral" : "warn"}>
-            {t(`source_types.${s}`)} {f.pct(d.source_shares[s])}
-          </Badge>
-        ))}
-      </div>
-      <PassportReview orderId={oid} onChange={fp.reload} />
-      <Card>
-        <OrderFootprint rows={d.by_group_and_source} unit={fp.data!.units.kg_co2e} />
-        {!d.detailed && <p className="mt-2 text-xs text-ink-500">{t("summary_only")}</p>}
-      </Card>
-      <Card title={t("downloads")}>
-        <div className="flex flex-wrap gap-2 text-sm">
-          <a className="rounded-lg px-3 py-2 text-brand-800 ring-1 ring-brand-200 hover:bg-brand-50" href={`/api/v1/orders/${oid}/report.pdf`}>{t("report_pdf")}</a>
-          <a className="rounded-lg px-3 py-2 text-brand-800 ring-1 ring-brand-200 hover:bg-brand-50" href={`/api/v1/orders/${oid}/report.json`}>{t("report_json")}</a>
-          {d.passport.public_slug && (
-            <a className="rounded-lg px-3 py-2 text-brand-800 ring-1 ring-brand-200 hover:bg-brand-50" href={`/p/${d.passport.public_slug}`}>{t("public_page")}</a>
-          )}
+
+      <div className="grid gap-6 lg:grid-cols-2 lg:items-start">
+        {/* Allocation: where this order's footprint comes from, line by line */}
+        <div className="space-y-6">
+          <Card title={t("allocation")} ledger={t("footprint_breakdown")}>
+            <p className="-mt-1 mb-4 text-sm text-ink-600">{t("allocation_note")}</p>
+            <ul className="space-y-3">
+              {lines.map((l) => (
+                <li key={l.group + l.shared}>
+                  <div className="flex items-baseline justify-between gap-3 text-sm">
+                    <span className="min-w-0 text-ink-900">{l.shared ? t("shared_loads") : l.group}</span>
+                    <span className="shrink-0 font-ledger tabular-nums text-ink-700">{f.num(l.kg)} <span className="text-ink-500">{t("common:units.kg_co2e")}</span> · {f.pct(l.share, 0)}</span>
+                  </div>
+                  <div aria-hidden="true" className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-ink-100">
+                    <span className={`block h-full rounded-full ${l.shared ? "bg-ink-400" : "bg-brand-500"}`} style={{ width: `${l.share * 100}%` }} />
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </Card>
+          <Card>
+            <OrderFootprint rows={d.by_group_and_source} unit={fp.data!.units.kg_co2e} />
+            {!d.detailed && <p className="mt-2 text-xs text-ink-500">{t("summary_only")}</p>}
+          </Card>
         </div>
-      </Card>
+
+        {/* Passport: review, approval, the publish moment and the reports */}
+        <div className="space-y-6">
+          <PassportReview orderId={oid} onChange={fp.reload} />
+          <Card title={t("sources_title")}>
+            <div className="flex flex-wrap gap-2">
+              {SOURCE_TYPES.filter((s) => (d.source_shares?.[s] ?? 0) > 0).map((s) => (
+                <span key={s} className="inline-flex items-center gap-1.5">
+                  <ProvenanceBadge source={s} />
+                  <span className="font-ledger text-xs tabular-nums text-ink-700">{f.pct(d.source_shares[s])}</span>
+                </span>
+              ))}
+            </div>
+          </Card>
+          <Card title={t("downloads")}>
+            <div className="flex flex-wrap gap-2">
+              <a className={link} href={`/api/v1/orders/${oid}/report.pdf`}>{t("report_pdf")}</a>
+              <a className={link} href={`/api/v1/orders/${oid}/report.json`}>{t("report_json")}</a>
+              {d.passport.public_slug && <a className={link} href={`/p/${d.passport.public_slug}`}>{t("public_page")}</a>}
+            </div>
+          </Card>
+        </div>
+      </div>
     </div>
   );
 }

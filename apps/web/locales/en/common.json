@@ -23,13 +23,16 @@
     "knowledge": "Knowledge base",
     "settings": "Settings",
     "uploads": "Upload data",
-    "audit": "Audit"
+    "audit": "Audit",
+    "more": "More",
+    "all_sections": "All sections"
   },
   "roles": {
     "factory_admin": "Factory admin",
     "energy_manager": "Energy manager",
     "merchandiser": "Merchandiser",
-    "auditor": "Auditor"
+    "auditor": "Auditor",
+    "compliance_officer": "Compliance officer"
   },
   "range": {
     "label": "Date range",
@@ -111,5 +114,17 @@
   "toast": {
     "region": "Notifications",
     "dismiss": "Dismiss"
+  },
+  "shell": {
+    "factory": "Factory",
+    "account": "Account",
+    "signed_in_as": "Signed in as"
+  },
+  "picker": {
+    "tariff": "Tariff",
+    "no_tariff": "No tariff set",
+    "this_month": "This month",
+    "no_data": "No data this month yet",
+    "sources": "Data sources this month"
   }
 }
