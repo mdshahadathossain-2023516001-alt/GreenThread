@@ -3,7 +3,8 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useFactory } from "@/components/app/FactoryContext";
-import { Badge, Button, Card, DataTable, EmptyState } from "@/components/ui";
+import { BillsPanel } from "@/components/app/BillsPanel";
+import { Badge, Button, Card, DataTable, EmptyState, Tabs } from "@/components/ui";
 import { send, useApi, useErrorText } from "@/lib/api-client";
 import { useFormat } from "@/lib/format";
 
@@ -99,9 +100,11 @@ export default function Uploads() {
   return (
     <div className="space-y-4">
       <div>
-        <h2 className="text-lg font-semibold">{t("title")}</h2>
+        <h2 className="font-display text-h2 font-medium text-brand-900">{t("title")}</h2>
         <p className="text-sm text-ink-600">{t("subtitle")}</p>
       </div>
+      <Tabs label={t("tabs.label")} items={[{ id: "bills", label: t("tabs.bills"), content: <BillsPanel /> }, { id: "data", label: t("tabs.data"), content: (
+      <div className="space-y-4">
       <Card>
         <div className="flex flex-wrap items-end gap-3">
           <div role="group" aria-label={t("kind")} className="inline-flex rounded-lg p-1 ring-1 ring-ink-200">
@@ -197,6 +200,8 @@ export default function Uploads() {
           )}
         </Card>
       )}
+      </div>
+      ) }]} />
     </div>
   );
 }

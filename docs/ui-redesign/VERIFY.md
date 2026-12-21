@@ -18,7 +18,7 @@ Verification of phases 0–5 against the checklist in
 | Reduced motion turns every movement into a fade | **Pass** | See "Reduced motion" below. |
 | Fast route switching leaves no ScrollTrigger running | **Pass** | See "Route switching" below. |
 | Lighthouse targets met on the landing page and public passport | **Pass** | See "Lighthouse" below. |
-| Full demo path: upload a bill, see the dashboard, accept a schedule, publish a passport, open it from the QR code on a phone | **Partly verified here** | Dashboard ✓, publish (v1 published and verified, plus the publish moment on a preview) ✓, QR ✓. **Bill and schedule** need the Python core service, which isn't reachable from this environment. They go to the 25 Dec rehearsal below. **The web app has no bill-upload screen and no allocation screen** (see Open items 1–2). |
+| Full demo path: upload a bill, see the dashboard, accept a schedule, publish a passport, open it from the QR code on a phone | **Partly verified here** | Dashboard ✓, publish (v1 published and verified, plus the publish moment on a preview) ✓, QR ✓. **Bill reading and schedules** need the Python core service, which isn't reachable from this environment; they go to the 25 Dec rehearsal below. The bill-upload and allocation screens were missing and have since been built (see "Added after verification"). |
 
 ### Backend unchanged
 
@@ -99,21 +99,39 @@ The landing page's mobile Performance score was 93 on the first run and 96 on th
 
 ## Open items before the final
 
-1. **No bill-upload screen.** The bills API (`POST /api/v1/factories/{id}/bills`) and the MCP server's bill tool exist, but `apps/web` has no screen that uses them ("Upload data" takes meter and production CSVs). For the rehearsal, either:
-   - show the CSV upload as the data step, or
-   - submit a bill through the MCP tool or the API.
-   A bill review screen is PLAN.md open question 9.
-2. **No allocation screen.** Allocations (which lines and periods an order ran on) can only be set through `PUT /api/v1/orders/{id}/allocations` or the seed script; neither the web app nor the MCP server offers it (`generate_passport` needs allocations to exist). The demo passport was made this way. Prepare the rehearsal order's allocations in advance, or treat an allocation screen as a new feature.
-3. **Core service steps** (bill extraction, building and accepting a schedule) need the Python core service running against the hosted project. They're not verified here; see the rehearsal checklist.
-4. **Vercel** (`greenthread-demo`) has no environment variables yet. It needs:
+1. **Bill and allocation screens: built after verification** (see "Added after verification" below). Bill *extraction* still needs the core service.
+2. **Core service steps** (bill extraction, building and accepting a schedule) need the Python core service running against the hosted project. They're not verified here; see the rehearsal checklist.
+3. **Vercel** (`greenthread-demo`) has no environment variables yet. It needs:
    - `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY`;
    - `PUBLIC_SITE_URL=https://greenthread-demo.vercel.app`, so the PDF QR and the passport's signed link point to the same host;
    - `DEMO_PASSPORT_SLUG=2u16M7IejZ1mEFXM`;
    - `CORE_URL` and `CORE_API_KEY`.
-5. **Landing content:**
+4. **Landing content:**
    - the three problem-strip figures with their sources (in `lib/landing.ts`);
    - the team and challenge names for the footer.
-6. **Old key.** The leftover secret named `gt-2026-12c` can be deleted. Its matching public key `gt-2026-12c` in `signing_keys` is unused; retire it if you like.
+5. **Old key.** The leftover secret named `gt-2026-12c` can be deleted. Its matching public key `gt-2026-12c` in `signing_keys` is unused; retire it if you like.
+
+## Added after verification: bill and allocation screens
+
+Two screens the demo path needs did not exist; both now call the existing APIs only (no backend change).
+
+- **Bills** (Upload data → Bills tab, `components/app/BillsPanel.tsx`):
+  - upload a PDF or photo (`POST /factories/{id}/bills`, optionally deferred to the monthly batch);
+  - a list with status and read confidence;
+  - a review with the file beside the editable fields and the points to check in words (`GET /bills/{id}/file`);
+  - **Approve** or **Reject** (`PATCH /bills/{id}`), for energy managers and admins; approved bills are read-only.
+- **Allocations** (order detail, `components/app/AllocationEditor.tsx`):
+  - **Set allocations**: rows of line, period and machine-hours;
+  - lines come from `GET /factories/{id}/lines` and the dates default to the order's own period;
+  - days become midnight in the factory's time zone through the end of the last day (`lib/zoned.ts`, unit-tested including DST);
+  - saves with `PUT /orders/{id}/allocations`.
+  An order without a passport now shows this instead of an error.
+- **Checked** with Playwright on the hosted data, the bill list and every write intercepted by the test so nothing was written:
+  - the review shows the file and the issues in words;
+  - approving sends the corrected fields, and an approved bill is read-only;
+  - an order without a passport offers the form, and its six real lines load;
+  - the dates default correctly, and the PUT body is `2026-11-22T00:00:00+06:00` … `2026-12-05T00:00:00+06:00`;
+  - checked in en and bn at 375 and 1280 px.
 
 ## 25 Dec rehearsal checklist
 
@@ -122,10 +140,10 @@ Use the demo accounts on the hosted project, with the app and the core service r
 | # | Who | Do | Expect |
 | --- | --- | --- | --- |
 | 1 | `energy@` | Sign in. Pick Demo Knit Composite Ltd. | Factory picker cards with this month's t CO₂e and the source bar; the dashboard rail shows "Energy manager". |
-| 2 | `energy@` | **Upload data** → a meter CSV (or a bill through the MCP tool or API, see open item 1). | Preview of the columns, then accepted, duplicate and rejected counts. |
+| 2 | `energy@` | **Upload data** → **Bills** → upload a bill PDF or photo → **Review** it: check the fields against the file beside them → **Approve bill**. (Meter CSVs are on the other tab.) | The bill appears as "Needs review" with its read confidence and any points to check; after approving it shows "Approved" and its fields lock. Needs the core service to read the bill. |
 | 3 | `energy@` | **Dashboard**, 30 days. | Tiles count up; charts draw in; open fixes appear if the core service produced any, with **Mark done** and **Reject…** (a reason is required). |
 | 4 | `energy@` | **Scheduler** → build a plan for tomorrow → **Accept**. | Peak before and after, BDT saving and the job list; the plan's status changes to accepted. Needs the core service. |
-| 5 | `merch@` | Set the order's allocations **before the rehearsal** through `PUT /api/v1/orders/{id}/allocations` (there is no screen, see open item 2), then **Orders** → the order → **Submit for review**. | Draft v1 appears; after submitting, the stepper moves to "In review", flags are listed, and the toast says "Sent to the compliance officer." |
+| 5 | `merch@` | **Orders** → an order without a passport → **Set allocations**: one row per line with its period and machine-hours → **Save allocations** → **Submit for review**. | "No passport yet" becomes the order's footprint and a draft passport; after submitting, the stepper moves to "In review", flags are listed, and the toast says "Sent to the compliance officer." |
 | 6 | `compliance@` | Same order → write a note for each blocking flag → **Clear flags and approve**. | Stepper at "Approved"; flags marked cleared with the notes. |
 | 7 | `admin@` | Same order → **Sign and publish**. | **The publish moment**: the last thread turns solid, the saffron seal stamps on with the SHA-256. |
 | 8 | anyone | **Reports** → Buyer report (PDF) → scan its QR code with a phone. | The public passport opens on the phone: "Verified", the seal draws, kg CO₂e per piece, the source bar, line breakdown, hashes. Try **বাংলায় দেখুন**. |

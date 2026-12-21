@@ -39,7 +39,7 @@ export function Dialog({ open, onClose, title, description, children, actions }:
     <dialog ref={ref} aria-labelledby={`${id}-title`} aria-describedby={description ? `${id}-desc` : undefined}
       onClose={onClose} onCancel={(e) => { e.preventDefault(); onClose(); }}
       onClick={(e) => { if (e.target === ref.current) onClose(); }}
-      className="m-auto w-[min(32rem,calc(100vw-2rem))] rounded-card border border-ink-200 bg-white p-0 text-ink-900 backdrop:bg-ink-900/40">
+      className="m-auto w-[min(32rem,calc(100vw-2rem))] rounded-card border border-ink-200 bg-white p-0 text-left text-ink-900 backdrop:bg-ink-900/40">
       <div className="p-5">
         <div className="flex items-start justify-between gap-3">
           <h2 id={`${id}-title`} className="text-h3 font-semibold">{title}</h2>

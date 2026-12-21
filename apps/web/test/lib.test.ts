@@ -173,3 +173,17 @@ test("report.json carries provenance for v2 payloads", () => {
   assert.equal(j.carbon_footprint.provenance?.kg_co2e_total.source_type, "estimated");
   assert.equal(j.carbon_footprint.source_type_shares.estimated, 0.4);
 });
+
+test("allocation days become midnight in the factory's own time zone", async () => {
+  const { nextDay, zonedMidnight } = await import("../lib/zoned.ts");
+  assert.equal(zonedMidnight("2026-11-12", "Asia/Dhaka"), "2026-11-12T00:00:00+06:00");
+  assert.equal(zonedMidnight("2026-11-12", "UTC"), "2026-11-12T00:00:00+00:00");
+  assert.equal(zonedMidnight("2026-01-15", "America/New_York"), "2026-01-15T00:00:00-05:00");
+  assert.equal(zonedMidnight("2026-07-15", "America/New_York"), "2026-07-15T00:00:00-04:00");   // summer time
+  assert.equal(zonedMidnight("2026-03-10", "Asia/Kolkata"), "2026-03-10T00:00:00+05:30");
+  assert.equal(nextDay("2026-11-26"), "2026-11-27");
+  assert.equal(nextDay("2026-12-31"), "2027-01-01");
+  // an allocation from 12 to 26 Nov in Dhaka is the same window the demo passport used
+  assert.equal(new Date(zonedMidnight("2026-11-12", "Asia/Dhaka")).toISOString(), "2026-11-11T18:00:00.000Z");
+  assert.equal(new Date(zonedMidnight(nextDay("2026-11-26"), "Asia/Dhaka")).toISOString(), "2026-11-26T18:00:00.000Z");
+});

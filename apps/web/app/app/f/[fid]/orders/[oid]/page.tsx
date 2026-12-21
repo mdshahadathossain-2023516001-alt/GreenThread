@@ -1,12 +1,15 @@
 "use client";
 
 import { useParams } from "next/navigation";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { OrderFootprint, type FootprintRow } from "@/components/charts/OrderFootprint";
+import { AllocationEditor } from "@/components/app/AllocationEditor";
+import { useFactory } from "@/components/app/FactoryContext";
 import { PassportReview } from "@/components/app/PassportReview";
 import { LoadError } from "@/components/app/Status";
 import { AnimatedNumber } from "@/components/motion/AnimatedNumber";
-import { Card, ProvenanceBadge, Skeleton, SkeletonGroup, StatTile } from "@/components/ui";
+import { Card, EmptyState, ProvenanceBadge, Skeleton, SkeletonGroup, StatTile } from "@/components/ui";
 import { SOURCE_TYPES, type SourceType } from "@/lib/figure";
 import { useApi } from "@/lib/api-client";
 import { useFormat } from "@/lib/format";
@@ -42,7 +45,14 @@ export default function OrderDetail() {
   const { t } = useTranslation("orders");
   const f = useFormat();
   const { oid } = useParams<{ oid: string }>();
+  const factory = useFactory();
   const fp = useApi<Footprint>(`/api/v1/orders/${oid}/footprint`);
+  // the order's own dates and names, for the allocation defaults (existing orders list)
+  const orders = useApi<{ data: { id: string; po_number: string; product: string; start_date: string; end_date: string }[] }>(
+    factory.canOrders ? `/api/v1/factories/${factory.id}/orders?limit=100` : null);
+  const order = orders.data?.data.find((o) => o.id === oid);
+  const [rev, setRev] = useState(0);
+  const saved = () => { fp.reload(); setRev((n) => n + 1); };
   if (fp.loading) {
     return (
       <SkeletonGroup className="space-y-6">
@@ -50,6 +60,21 @@ export default function OrderDetail() {
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">{[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-24 w-full rounded-card" />)}</div>
         <div className="grid gap-6 lg:grid-cols-2"><Skeleton className="h-80 w-full rounded-card" /><Skeleton className="h-80 w-full rounded-card" /></div>
       </SkeletonGroup>
+    );
+  }
+  // no passport yet: this is where an order's allocations are first set
+  if (fp.error?.code === "no_passport") {
+    return (
+      <div className="space-y-6">
+        {order && (
+          <div>
+            <p className="ledger text-ink-500">{t("order_ledger")} · {order.po_number}</p>
+            <h2 className="font-display text-h2 font-medium text-brand-900">{order.product}</h2>
+          </div>
+        )}
+        <EmptyState title={t("alloc.none_yet")} body={t("alloc.none_yet_body")}
+          action={<AllocationEditor orderId={oid} defaultStart={order?.start_date} defaultEnd={order?.end_date} onSaved={saved} variant="primary" />} />
+      </div>
     );
   }
   if (fp.error) return <LoadError error={fp.error} onRetry={fp.reload} />;
@@ -72,7 +97,8 @@ export default function OrderDetail() {
       <div className="grid gap-6 lg:grid-cols-2 lg:items-start">
         {/* Allocation: where this order's footprint comes from, line by line */}
         <div className="space-y-6">
-          <Card title={t("allocation")} ledger={t("footprint_breakdown")}>
+          <Card title={t("allocation")} ledger={t("footprint_breakdown")}
+            actions={<AllocationEditor orderId={oid} defaultStart={order?.start_date} defaultEnd={order?.end_date} onSaved={saved} />}>
             <p className="-mt-1 mb-4 text-sm text-ink-600">{t("allocation_note")}</p>
             <ul className="space-y-3">
               {lines.map((l) => (
@@ -96,7 +122,7 @@ export default function OrderDetail() {
 
         {/* Passport: review, approval, the publish moment and the reports */}
         <div className="space-y-6">
-          <PassportReview orderId={oid} onChange={fp.reload} />
+          <PassportReview key={rev} orderId={oid} onChange={fp.reload} />
           <Card title={t("sources_title")}>
             <div className="flex flex-wrap gap-2">
               {SOURCE_TYPES.filter((s) => (d.source_shares?.[s] ?? 0) > 0).map((s) => (
