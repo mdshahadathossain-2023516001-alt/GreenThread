@@ -88,5 +88,28 @@
     "not_configured": "This feature is not set up on the server yet.",
     "assistant_failed": "The assistant could not answer. Please try again.",
     "cannot_load": "The document could not be read."
+  },
+  "provenance": {
+    "label": "Data source",
+    "measured": "Measured",
+    "bill": "From bill",
+    "estimated": "AI-estimated",
+    "estimated_confidence": "AI-estimated · {{pct}}",
+    "simulated": "Simulated (demo)"
+  },
+  "stepper": {
+    "label": "Progress",
+    "done": "completed",
+    "current": "current step",
+    "upcoming": "not started",
+    "error": "needs attention"
+  },
+  "dialog": {
+    "cancel": "Cancel",
+    "confirm": "Confirm"
+  },
+  "toast": {
+    "region": "Notifications",
+    "dismiss": "Dismiss"
   }
 }

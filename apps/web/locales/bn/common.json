@@ -88,5 +88,28 @@
     "not_configured": "সার্ভারে এই সুবিধাটি এখনো চালু করা হয়নি।",
     "assistant_failed": "সহকারী উত্তর দিতে পারেনি। আবার চেষ্টা করুন।",
     "cannot_load": "নথিটি পড়া যায়নি।"
+  },
+  "provenance": {
+    "label": "তথ্যের উৎস",
+    "measured": "মিটারে মাপা",
+    "bill": "বিল থেকে",
+    "estimated": "এআই-অনুমিত",
+    "estimated_confidence": "এআই-অনুমিত · {{pct}}",
+    "simulated": "সিমুলেটেড (ডেমো)"
+  },
+  "stepper": {
+    "label": "অগ্রগতি",
+    "done": "সম্পন্ন",
+    "current": "বর্তমান ধাপ",
+    "upcoming": "শুরু হয়নি",
+    "error": "মনোযোগ প্রয়োজন"
+  },
+  "dialog": {
+    "cancel": "বাতিল",
+    "confirm": "নিশ্চিত করুন"
+  },
+  "toast": {
+    "region": "বিজ্ঞপ্তি",
+    "dismiss": "বন্ধ করুন"
   }
 }

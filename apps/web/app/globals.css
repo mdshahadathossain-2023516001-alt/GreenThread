@@ -114,3 +114,8 @@ dd { margin: 0; }
 details.source { display: block; font-size: 12px; font-weight: 400; color: var(--muted); }
 details.source summary { cursor: pointer; }
 details.source dl { margin: 4px 0 0; grid-template-columns: max-content 1fr; text-align: left; }
+
+/* Ledger labels (components/ui/LedgerLabel): small monospace annotations. Letter
+   spacing would break Bangla conjuncts, so Bangla text keeps normal spacing. */
+.ledger { font-family: var(--font-ledger); font-size: 0.6875rem; line-height: 1.4; letter-spacing: 0.06em; text-transform: uppercase; }
+.ledger:lang(bn) { letter-spacing: normal; }
