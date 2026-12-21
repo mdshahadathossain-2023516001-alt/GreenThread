@@ -4,7 +4,8 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useFactory } from "@/components/app/FactoryContext";
 import { BillsPanel } from "@/components/app/BillsPanel";
-import { Badge, Button, Card, DataTable, EmptyState, Tabs } from "@/components/ui";
+import { Badge, Button, Card, DataTable, EmptyState, Stepper, Tabs } from "@/components/ui";
+import { FIELD, FIELD_BORDER, FOCUS } from "@/components/ui/styles";
 import { send, useApi, useErrorText } from "@/lib/api-client";
 import { useFormat } from "@/lib/format";
 
@@ -13,7 +14,7 @@ type Preview = { kind: "csv" | "xlsx"; columns: string[]; row_count: number; row
 type Meter = { id: string; name: string; unit: string };
 type Result = { accepted: number; rejected: number; duplicates?: number; errors: { row?: number; reason: string; value?: unknown }[] };
 
-const input = "mt-1 block w-full rounded-lg border border-ink-300 px-3 py-2 text-base focus:border-brand-500 focus:outline-none";
+const input = `mt-1 ${FIELD} ${FIELD_BORDER.normal}`;
 const UNITS = ["kWh", "Wh", "MWh", "m3", "ft3", "L", "gal", "kg"];
 
 /** Upload meter readings or production logs from CSV or Excel, with one column-mapping step. */
@@ -105,12 +106,18 @@ export default function Uploads() {
       </div>
       <Tabs label={t("tabs.label")} items={[{ id: "bills", label: t("tabs.bills"), content: <BillsPanel /> }, { id: "data", label: t("tabs.data"), content: (
       <div className="space-y-4">
+      {/* where the upload stands: from the page's own state */}
+      <Stepper label={t("steps.label")} steps={[
+        { key: "file", label: t("steps.file"), state: preview ? "done" : "current" },
+        { key: "map", label: t("steps.map"), state: result ? "done" : preview ? "current" : "upcoming" },
+        { key: "result", label: t("steps.result"), state: result ? (result.rejected ? "error" : "done") : "upcoming" },
+      ]} />
       <Card>
         <div className="flex flex-wrap items-end gap-3">
-          <div role="group" aria-label={t("kind")} className="inline-flex rounded-lg p-1 ring-1 ring-ink-200">
+          <div role="group" aria-label={t("kind")} className="inline-flex rounded-card border border-ink-200 bg-white p-0.5">
             {(["readings", "production"] as const).map((k) => (
               <button key={k} type="button" aria-pressed={kind === k} onClick={() => { setKind(k); setResult(null); }}
-                className={`rounded-md px-3 py-1 text-sm ${kind === k ? "bg-brand-700 text-white" : "text-ink-700 hover:bg-ink-100"}`}>
+                className={`min-h-9 rounded-[6px] px-3 text-sm transition-colors ${FOCUS} ${kind === k ? "bg-brand-700 font-medium text-white" : "text-ink-700 hover:bg-cotton"}`}>
                 {t(`kinds.${k}`)}
               </button>
             ))}
@@ -120,7 +127,7 @@ export default function Uploads() {
               onChange={(e) => choose(e.target.files?.[0] ?? null)} className={input} />
           </label>
         </div>
-        {error && <p role="alert" className="mt-3 rounded-lg bg-alert-50 p-3 text-sm text-alert-700">{error}</p>}
+        {error && <p role="alert" className="mt-3 rounded-card border border-alert-100 bg-alert-50 p-3 text-sm text-alert-700">{error}</p>}
       </Card>
 
       {preview && (

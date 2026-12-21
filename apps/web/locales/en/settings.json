@@ -65,5 +65,25 @@
     "sanctioned_load": "Demand charge on the sanctioned load (moving load does not change it)",
     "max_of_recorded_and_80pct_sanctioned": "Demand charge on the recorded peak, at least 80% of the sanctioned load"
   },
-  "flat_rate": "Flat rate {{rate}} BDT/kWh"
+  "flat_rate": "Flat rate {{rate}} BDT/kWh",
+  "tabs": {
+    "label": "Settings sections",
+    "tariff": "Tariff",
+    "loads": "Flexible loads",
+    "members": "Members",
+    "ai": "AI use"
+  },
+  "members": {
+    "title": "Invite a member",
+    "help": "Someone who already has a GreenThread account is added at once; anyone else gets an invitation that applies when they sign up with this email.",
+    "email": "Email",
+    "role": "Role",
+    "until": "Access ends",
+    "until_hint": "Required for auditors; access stops at the end of that day.",
+    "until_required": "Auditors need an end date.",
+    "invite": "Send invitation",
+    "invited": "Done: {{email}} is added or invited as {{role}}."
+  },
+  "delete_load_title": "Delete this flexible load?",
+  "delete_load_body": "The scheduler will stop moving it. This can't be undone."
 }

@@ -25,7 +25,7 @@ Verification of phases 0–5 against the checklist in
 `git diff a48dec9..HEAD` (from before phase 1):
 - No changes under `apps/web/app/api/`, `supabase/` or `packages/`.
 - No changes to the data and auth helpers in `apps/web/lib/`.
-- The 56 `page`/`route` files are identical.
+- No `route.ts` file changed, and no page was added, moved or removed. Page files changed only in how they render; every call keeps its endpoint, method and body (re-checked after phase 6).
 - The only files added under `app/` are `login/layout.tsx`, `f/[fid]/template.tsx` and `icon.svg`. None changes an existing path.
 
 ### Screen sweep
@@ -132,6 +132,29 @@ Two screens the demo path needs did not exist; both now call the existing APIs o
   - an order without a passport offers the form, and its six real lines load;
   - the dates default correctly, and the PUT body is `2026-11-22T00:00:00+06:00` … `2026-12-05T00:00:00+06:00`;
   - checked in en and bn at 375 and 1280 px.
+
+## Phase 6: the remaining screens
+
+Scheduler, uploads, assistant, orders, settings, audit and knowledge, redesigned with the same calls (no backend change).
+
+- **Scheduler:** a "Day plan" timeline, one lane per job with the peak band shaded. After **Accept**, the blocks slide to their planned times and the peak figure counts down; with reduced motion they just move. Rejecting asks for a reason in a dialog instead of a browser prompt.
+- **Orders:** passport status and kg CO₂e per piece, from each order's existing footprint call. An order without a passport answers `404 no_passport`; that is expected and shows as "No passport yet". It's the only console error left in the sweep.
+- **Assistant:** sources panel beside the chat (a dialog on phones), the conversation list in a dialog, and "not found" answers shown as a plain notice.
+- **Settings:** tabs (tariff, flexible loads, members, AI use), and an invite form that requires an end date for auditors and sends it as end of day in the factory's time zone.
+- **Audit:** tabs switch the existing `kind` parameter, with user and action filters over the loaded rows.
+- **Knowledge:** form fields, topic chips, and deleting through a confirm dialog.
+- **Uploads:** a step indicator for the CSV flow.
+
+**Fixed (bug from before the redesign):** the assistant page crashed ("destroy is not a function") once a thread loaded. Its auto-scroll effect returned the result of `scrollIntoView`, which current Chromium makes a Promise, and React then called that as the cleanup. The effect now has a block body.
+
+**Checked** with Playwright on the hosted data, every write intercepted (3 writes caught, none sent):
+- **Scheduler, 18 Dec:** reject needs a reason. Accept sends `status: accepted` and the timeline moves (frames mid-move, at the end and with reduced motion).
+- **Orders:** status and kg/piece shown; the order without a passport says so.
+- **Knowledge:** the delete dialog is modal with Cancel focused, and cancelling deletes nothing.
+- **Audit:** the tabs send `all`/`change`/`mcp`, and the action filter narrows the rows.
+- **Settings:** arrow keys move between tabs. An auditor can't be invited without an end date, and the invite body carries the role and end of day in Dhaka.
+- **Assistant:** the "not found" notice; a citation opens in the side panel at 1280 px and in a dialog at 375 px.
+- **Sweep re-run** on all 14 pages: **0 findings** in 56 page views, and 0 under reduced motion.
 
 ## 25 Dec rehearsal checklist
 

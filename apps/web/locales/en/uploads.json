@@ -111,5 +111,11 @@
     "rejected_toast": "Bill rejected.",
     "locked": "Approved bills can't be changed; upload a corrected bill instead.",
     "close": "Close review"
+  },
+  "steps": {
+    "file": "Choose a file",
+    "map": "Match the columns",
+    "result": "Check the result",
+    "label": "Upload steps"
   }
 }

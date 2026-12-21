@@ -109,5 +109,7 @@
     "none_yet": "No passport yet",
     "none_yet_body": "Set the lines, periods and machine-hours this order ran on; GreenThread then works out its footprint and a draft passport.",
     "invalid": "Each row needs a line, a period that ends on or after it starts, and machine-hours above zero."
-  }
+  },
+  "passport_col": "Passport",
+  "per_piece_col": "kg CO₂e per piece"
 }

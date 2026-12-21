@@ -3,7 +3,9 @@
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useFactory } from "@/components/app/FactoryContext";
-import { Badge, Button, Card } from "@/components/ui";
+import { Button, Dialog, Spinner } from "@/components/ui";
+import { FIELD, FIELD_BORDER, FOCUS } from "@/components/ui/styles";
+import { useMediaQuery } from "@/lib/motion/chart";
 import { api, ClientApiError, useApi, useErrorText } from "@/lib/api-client";
 import { useFormat } from "@/lib/format";
 
@@ -46,7 +48,7 @@ function AnswerText({ text, citations, onOpen }: { text: string; citations: Cita
         const c = m && citations.find((x) => x.label === m[1]);
         return c ? (
           <button key={i} type="button" onClick={() => onOpen(c)}
-            className="mx-0.5 rounded bg-brand-50 px-1 text-xs font-semibold text-brand-800 ring-1 ring-brand-200 hover:bg-brand-100">
+            className="mx-0.5 rounded-[4px] bg-brand-50 px-1 font-ledger text-xs font-semibold text-brand-800 ring-1 ring-brand-200 hover:bg-brand-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500">
             {m![1]}
           </button>
         ) : <span key={i}>{p}</span>;
@@ -67,10 +69,18 @@ export default function Assistant() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [open, setOpen] = useState<Citation | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [dialogOpen, setDialogOpen] = useState(false);
+  const [threadsOpen, setThreadsOpen] = useState(false);
+  const wide = useMediaQuery("(min-width: 1024px)");
   const endRef = useRef<HTMLDivElement>(null);
   const errorText = useErrorText();
 
-  useEffect(() => endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" }), [messages, status]);
+  // a block body: current browsers return a Promise from scrollIntoView, and an effect
+  // that returns anything but a cleanup function crashes React when it re-runs
+  useEffect(() => {
+    endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+  }, [messages, status]);
 
   async function loadThread(id: string) {
     setThreadId(id);
@@ -129,108 +139,170 @@ export default function Assistant() {
     }
   }
 
+  // which answer's sources the panel shows: the one picked, else the latest with sources
+  const withSources = messages.filter((m) => m.role === "assistant" && m.citations.length > 0);
+  const selected = messages.find((m) => m.id === selectedId) ?? withSources[withSources.length - 1] ?? null;
+  const openCitation = (m: Message, c: Citation) => {
+    setSelectedId(m.id);
+    setOpen(c);
+    if (!wide) setDialogOpen(true);
+  };
+  const currentTitle = threads.data?.data.find((th) => th.id === threadId)?.title;
+
   return (
-    <div className="grid gap-4 lg:grid-cols-[16rem_1fr]">
-      <aside className="order-2 lg:order-1">
-        <Card title={t("conversations")} actions={<Button variant="ghost" onClick={newThread}>{t("new")}</Button>}>
-          {!threads.data?.data.length ? <p className="text-sm text-ink-500">{t("no_threads")}</p> : (
-            <ul className="max-h-80 space-y-1 overflow-y-auto lg:max-h-[60vh]">
-              {threads.data.data.map((th) => (
-                <li key={th.id}>
-                  <button type="button" onClick={() => loadThread(th.id)} aria-current={th.id === threadId}
-                    className={`w-full rounded-md px-2 py-1.5 text-left text-sm ${th.id === threadId ? "bg-brand-50 text-brand-800" : "hover:bg-ink-100"}`}>
-                    <span className="line-clamp-2">{th.title}</span>
-                    <span className="block text-xs text-ink-500">{f.date(th.updated_at)}</span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-        </Card>
-      </aside>
-
-      <section className="order-1 flex min-h-[60vh] flex-col rounded-xl border border-ink-200 bg-white shadow-sm lg:order-2">
-        <div className="flex-1 space-y-4 overflow-y-auto p-4" aria-live="polite">
-          {messages.length === 0 && (
-            <div className="space-y-2 text-sm text-ink-600">
-              <p className="font-medium text-ink-800">{t("intro")}</p>
-              <ul className="list-disc space-y-1 pl-5">
-                {[t("example_1"), t("example_2"), t("example_3")].map((ex) => (
-                  <li key={ex}><button type="button" className="text-left text-brand-800 underline" onClick={() => setQuestion(ex)}>{ex}</button></li>
-                ))}
-              </ul>
-              <p className="text-xs text-ink-500">{t("grounding_note")}</p>
-            </div>
-          )}
-          {messages.map((m) => (
-            <div key={m.id} className={m.role === "user" ? "ml-auto max-w-[85%] rounded-xl bg-brand-700 px-3 py-2 text-white" : "max-w-[95%] text-ink-900"}>
-              {m.role === "user" ? <p className="whitespace-pre-wrap">{m.content}</p> : m.pending && !m.content ? (
-                <p className="text-sm text-ink-500" role="status">{status ?? t("thinking")}</p>
-              ) : (
-                <>
-                  {m.not_found && <Badge tone="warn">{t("not_found_badge")}</Badge>}
-                  <AnswerText text={m.content} citations={m.citations} onOpen={setOpen} />
-                  {m.citations.length > 0 && (
-                    <ul className="mt-2 flex flex-wrap gap-1 text-xs">
-                      {m.citations.map((c) => (
-                        <li key={c.label}>
-                          <button type="button" onClick={() => setOpen(c)} className="rounded-full px-2 py-0.5 text-ink-700 ring-1 ring-ink-200 hover:bg-ink-100">
-                            [{c.label}] {c.type === "document" ? c.title : t(`tools.${c.tool}`, { defaultValue: c.tool ?? "" })}
-                            {c.type === "document" && (c.source || c.year) && (
-                              <span className="text-ink-500"> · {[c.source, c.year].filter(Boolean).join(", ")}</span>
-                            )}
-                          </button>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </>
-              )}
-            </div>
-          ))}
-          <div ref={endRef} />
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div className="min-w-0">
+          <h2 className="font-display text-h2 font-medium text-brand-900">{t("title")}</h2>
+          {currentTitle && <p className="truncate text-sm text-ink-600">{currentTitle}</p>}
         </div>
-        {error && <p role="alert" className="mx-4 mb-2 rounded-lg bg-alert-50 p-2 text-sm text-alert-700">{error}</p>}
-        <form onSubmit={ask} className="flex gap-2 border-t border-ink-200 p-3">
-          <label htmlFor="q" className="sr-only">{t("question")}</label>
-          <textarea id="q" rows={2} value={question} onChange={(e) => setQuestion(e.target.value)} placeholder={t("placeholder")}
-            onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); ask(e); } }}
-            className="min-h-12 flex-1 resize-none rounded-lg border border-ink-300 px-3 py-2 text-base focus:border-brand-500 focus:outline-none" />
-          <Button type="submit" disabled={busy || question.trim().length < 2}>{t("send")}</Button>
-        </form>
-      </section>
+        <div className="flex flex-wrap gap-2">
+          <Button variant="secondary" onClick={() => setThreadsOpen(true)}>
+            {t("conversations")}{threads.data ? ` · ${f.num(threads.data.data.length)}` : ""}
+          </Button>
+          <Button variant="ghost" onClick={() => { newThread(); setSelectedId(null); setOpen(null); }}>{t("new_conversation")}</Button>
+        </div>
+      </div>
 
-      {open && (
-        <div role="dialog" aria-modal="true" aria-label={t("source")} className="fixed inset-0 z-20 flex items-end justify-center bg-ink-900/40 p-4 sm:items-center"
-          onClick={() => setOpen(null)}>
-          <div className="max-h-[80vh] w-full max-w-lg overflow-y-auto rounded-xl bg-white p-5 shadow-lg" onClick={(e) => e.stopPropagation()}>
-            <div className="mb-2 flex items-start justify-between gap-2">
-              <h3 className="font-semibold text-ink-900">
-                [{open.label}] {open.type === "document" ? open.title : t(`tools.${open.tool}`, { defaultValue: open.tool ?? "" })}
-              </h3>
-              <button type="button" onClick={() => setOpen(null)} className="rounded px-2 text-ink-500 hover:bg-ink-100" aria-label={t("common:close")}>✕</button>
-            </div>
-            {open.type === "document" ? (
-              <>
-                {open.section_path && <p className="text-sm text-ink-700">{t("section", { path: open.section_path })}</p>}
-                {(open.source || open.year) && (
-                  <p className="text-xs text-ink-500">{t("published", { source: open.source ?? "", year: open.year ?? "" })}</p>
-                )}
-                {open.doc_type === "reference" && <p className="text-xs text-ink-500">{t("reference_note")}</p>}
-                {open.page && <p className="text-xs text-ink-500">{t("page", { page: f.num(open.page) })}</p>}
-                <blockquote className="mt-2 whitespace-pre-wrap border-l-4 border-accent-500 pl-3 text-sm text-ink-800">{open.excerpt}</blockquote>
-                {open.source_url && (
-                  <a href={open.source_url} target="_blank" rel="noopener noreferrer" className="mt-3 inline-block text-sm text-brand-800 underline">{t("open_document")}</a>
-                )}
-              </>
-            ) : (
-              <div className="space-y-1 text-sm text-ink-700">
-                <p>{t("tool_source", { source: open.source ?? "" })}</p>
-                <pre className="overflow-x-auto rounded bg-ink-50 p-2 font-mono text-xs">{JSON.stringify(open.args, null, 2)}</pre>
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_20rem] lg:items-start">
+        {/* the conversation */}
+        <section aria-label={t("conversations")} className="flex min-h-[28rem] flex-col rounded-card border border-ink-200 bg-white lg:min-h-[60vh]">
+          <div className="flex-1 space-y-5 overflow-y-auto p-4 sm:p-5" aria-live="polite">
+            {messages.length === 0 && (
+              <div className="space-y-3 text-sm text-ink-700">
+                <p className="font-medium text-ink-900">{t("intro")}</p>
+                <ul className="flex flex-col gap-2">
+                  {[t("example_1"), t("example_2"), t("example_3")].map((ex) => (
+                    <li key={ex}>
+                      <button type="button" onClick={() => setQuestion(ex)}
+                        className={`rounded-card border border-ink-200 px-3 py-2 text-left text-brand-800 hover:border-brand-500 hover:bg-brand-50 ${FOCUS}`}>{ex}</button>
+                    </li>
+                  ))}
+                </ul>
+                <p className="text-xs text-ink-600">{t("grounding_note")}</p>
               </div>
             )}
+            {messages.map((m) => (
+              <div key={m.id} className={m.role === "user" ? "ml-auto max-w-[85%] rounded-card bg-brand-700 px-3 py-2 text-white" : "max-w-full text-ink-900"}>
+                {m.role === "user" ? <p className="whitespace-pre-wrap">{m.content}</p> : m.pending && !m.content ? (
+                  <p className="flex items-center gap-2 text-sm text-ink-600" role="status"><Spinner />{status ?? t("thinking")}</p>
+                ) : m.not_found ? (
+                  // nothing supports an answer: say so plainly, not as an error
+                  <div className="rounded-card border border-dashed border-ink-300 bg-cotton p-4">
+                    <p className="font-medium text-ink-900">{t("not_found_badge")}</p>
+                    <p className="mt-1 text-sm text-ink-700">{t("not_found_body")}</p>
+                    {m.content && <div className="mt-3 text-sm text-ink-800"><AnswerText text={m.content} citations={m.citations} onOpen={(c) => openCitation(m, c)} /></div>}
+                  </div>
+                ) : (
+                  <div className={`rounded-card ${selected?.id === m.id && wide ? "lg:-mx-2 lg:bg-cotton lg:px-2 lg:py-1" : ""}`}>
+                    <AnswerText text={m.content} citations={m.citations} onOpen={(c) => openCitation(m, c)} />
+                    {m.citations.length > 0 && (
+                      <button type="button" onClick={() => { setSelectedId(m.id); setOpen(null); if (!wide) setDialogOpen(true); }}
+                        className={`mt-2 rounded-card text-xs font-medium text-brand-700 underline underline-offset-4 ${FOCUS}`}>
+                        {t("show_sources")} · {f.num(m.citations.length)}
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
+            ))}
+            <div ref={endRef} />
           </div>
-        </div>
+          {error && <p role="alert" className="mx-4 mb-2 rounded-card border border-alert-100 bg-alert-50 p-2 text-sm text-alert-700">{error}</p>}
+          <form onSubmit={ask} className="flex items-end gap-2 border-t border-ink-200 p-3">
+            <label htmlFor="q" className="sr-only">{t("question")}</label>
+            <textarea id="q" rows={2} value={question} onChange={(e) => setQuestion(e.target.value)} placeholder={t("placeholder")}
+              onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); ask(e); } }}
+              className={`${FIELD} ${FIELD_BORDER.normal} min-h-12 flex-1 resize-none`} />
+            <Button type="submit" loading={busy} disabled={busy || question.trim().length < 2}>{t("send")}</Button>
+          </form>
+        </section>
+
+        {/* the sources of the selected answer (desktop); phones open them in a dialog */}
+        <aside aria-label={t("sources_title")} className="hidden rounded-card border border-ink-200 bg-white p-4 lg:sticky lg:top-20 lg:block">
+          <SourcesPanel message={selected} open={open} onOpen={(c) => setOpen(c)} onBack={() => setOpen(null)} />
+        </aside>
+      </div>
+
+      <Dialog open={dialogOpen} onClose={() => setDialogOpen(false)} title={open ? `[${open.label}]` : t("sources_title")}>
+        <SourcesPanel message={selected} open={open} onOpen={(c) => setOpen(c)} onBack={() => setOpen(null)} bare />
+      </Dialog>
+
+      <Dialog open={threadsOpen} onClose={() => setThreadsOpen(false)} title={t("conversations")}>
+        {!threads.data?.data.length ? <p className="text-sm text-ink-600">{t("no_threads")}</p> : (
+          <ul className="-mx-2 max-h-[60vh] space-y-0.5 overflow-y-auto">
+            {threads.data.data.map((th) => (
+              <li key={th.id}>
+                <button type="button" aria-current={th.id === threadId}
+                  onClick={() => { loadThread(th.id); setSelectedId(null); setOpen(null); setThreadsOpen(false); }}
+                  className={`w-full rounded-card border-l-2 px-3 py-2 text-left text-sm ${FOCUS} ${th.id === threadId ? "border-accent-500 bg-cotton text-brand-900" : "border-transparent hover:bg-cotton"}`}>
+                  <span className="line-clamp-2">{th.title}</span>
+                  <span className="block text-xs text-ink-500">{f.date(th.updated_at)}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Dialog>
+    </div>
+  );
+}
+
+/** The citations of one answer, and one passage when picked. */
+function SourcesPanel({ message, open, onOpen, onBack, bare = false }: {
+  message: Message | null; open: Citation | null; onOpen: (c: Citation) => void; onBack: () => void; bare?: boolean;
+}) {
+  const { t } = useTranslation("assistant");
+  const f = useFormat();
+  if (open) {
+    return (
+      <div className="space-y-2">
+        <button type="button" onClick={onBack} className={`rounded-card text-xs font-medium text-brand-700 underline underline-offset-4 ${FOCUS}`}>← {t("back_to_sources")}</button>
+        <h3 className="font-semibold text-ink-900">
+          {!bare && <span className="mr-1 font-ledger text-xs text-ink-500">[{open.label}]</span>}
+          {open.type === "document" ? open.title : t(`tools.${open.tool}`, { defaultValue: open.tool ?? "" })}
+        </h3>
+        {open.type === "document" ? (
+          <>
+            {open.section_path && <p className="text-sm text-ink-700">{t("section", { path: open.section_path })}</p>}
+            {(open.source || open.year) && <p className="text-xs text-ink-600">{t("published", { source: open.source ?? "", year: open.year ?? "" })}</p>}
+            {open.doc_type === "reference" && <p className="text-xs text-ink-600">{t("reference_note")}</p>}
+            {open.page && <p className="text-xs text-ink-600">{t("page", { page: f.num(open.page) })}</p>}
+            <blockquote className="mt-2 whitespace-pre-wrap border-l-2 border-brand-500 pl-3 text-sm text-ink-800">{open.excerpt}</blockquote>
+            {open.source_url && (
+              <a href={open.source_url} target="_blank" rel="noopener noreferrer" className="mt-2 inline-block text-sm text-brand-800 underline underline-offset-4">{t("open_document")}</a>
+            )}
+          </>
+        ) : (
+          <div className="space-y-1 text-sm text-ink-700">
+            <p>{t("tool_source", { source: open.source ?? "" })}</p>
+            <pre className="overflow-x-auto rounded-card bg-cotton p-2 font-ledger text-xs">{JSON.stringify(open.args, null, 2)}</pre>
+          </div>
+        )}
+      </div>
+    );
+  }
+  return (
+    <div>
+      {!bare && <h3 className="mb-2 text-sm font-semibold text-ink-900">{t("sources_title")}</h3>}
+      {!message ? <p className="text-sm text-ink-600">{t("sources_empty")}</p> : (
+        <>
+          <p className="mb-2 text-xs text-ink-600">{t("sources_of")}</p>
+          <ul className="space-y-1.5">
+            {message.citations.map((c) => (
+              <li key={c.label}>
+                <button type="button" onClick={() => onOpen(c)}
+                  className={`w-full rounded-card border border-ink-200 px-3 py-2 text-left text-sm hover:border-brand-500 hover:bg-brand-50 ${FOCUS}`}>
+                  <span className="mr-1 font-ledger text-xs text-brand-700">[{c.label}]</span>
+                  {c.type === "document" ? c.title : t(`tools.${c.tool}`, { defaultValue: c.tool ?? "" })}
+                  {c.type === "document" && (c.source || c.year) && (
+                    <span className="block text-xs text-ink-500">{[c.source, c.year].filter(Boolean).join(", ")}</span>
+                  )}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </>
       )}
     </div>
   );

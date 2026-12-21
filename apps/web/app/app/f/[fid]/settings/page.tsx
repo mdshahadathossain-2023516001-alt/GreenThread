@@ -4,8 +4,10 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useFactory } from "@/components/app/FactoryContext";
 import { AiUsage } from "@/components/app/AiUsage";
-import { Loading, LoadError } from "@/components/app/Status";
-import { Badge, Button, Card, DataTable, EmptyState } from "@/components/ui";
+import { InviteMember } from "@/components/app/InviteMember";
+import { LoadError, Loading } from "@/components/app/Status";
+import { Badge, Button, ConfirmDialog, DataTable, EmptyState, Tabs, useToast } from "@/components/ui";
+import { FIELD, FIELD_BORDER } from "@/components/ui/styles";
 import { send, useApi, useErrorText } from "@/lib/api-client";
 import { useFormat } from "@/lib/format";
 
@@ -26,7 +28,8 @@ type Load = {
   machine_id: string | null; can_split: boolean; active: boolean;
 };
 
-const input = "mt-1 block w-full rounded-lg border border-ink-300 px-3 py-2 text-base focus:border-brand-500 focus:outline-none disabled:bg-ink-50";
+// labels wrap their inputs here (the tariff form fills its values from templates); same look as <Input>
+const input = `mt-1 ${FIELD} ${FIELD_BORDER.normal}`;
 const hhmm = (v: string) => v.slice(0, 5);
 
 export default function Settings() {
@@ -37,7 +40,8 @@ export default function Settings() {
   const tariffs = useApi<{ data: Tariff[] }>(`${base}/tariffs`);
   const loads = useApi<{ data: Load[] }>(`${base}/flexible-loads`);
   const errorText = useErrorText();
-  const [msg, setMsg] = useState<{ tone: "good" | "alert"; text: string } | null>(null);
+  const toast = useToast();
+  const [deleting, setDeleting] = useState<Load | null>(null);
   const editable = factory.canEnergy;
   const current = tariffs.data?.data.find((x) => x.active);
   const templates = useApi<{ data: Template[] }>("/api/v1/tariff-templates");
@@ -46,14 +50,15 @@ export default function Settings() {
   const template = templates.data?.data.find((x) => x.id === chosenId) ?? null;
 
   async function run(fn: () => Promise<unknown>, ok: string) {
-    setMsg(null);
     try {
       await fn();
-      setMsg({ tone: "good", text: ok });
+      toast(ok, "saved");
       tariffs.reload();
       loads.reload();
+      return true;
     } catch (e) {
-      setMsg({ tone: "alert", text: errorText(e) });
+      toast(errorText(e), "error");
+      return false;
     }
   }
 
@@ -83,17 +88,10 @@ export default function Settings() {
     }, t("load_added"));
   }
 
-  return (
-    <div className="space-y-4">
-      <div>
-        <h2 className="text-lg font-semibold">{t("title")}</h2>
-        {!editable && <p className="text-sm text-ink-600">{t("read_only")}</p>}
-      </div>
-      {msg && <p role="status" className={`rounded-lg p-3 text-sm ${msg.tone === "good" ? "bg-brand-50 text-brand-700" : "bg-alert-50 text-alert-700"}`}>{msg.text}</p>}
-
-      {(factory.isAdmin || factory.isCompliance) && <AiUsage factoryId={factory.id} />}
-      <Card title={t("tariff_title")}>
-        <p className="mb-3 text-sm text-ink-600">{t("tariff_help")}</p>
+  const tariffTab = (
+      <section aria-label={t("tariff_title")} className="rounded-card border border-ink-200 bg-white p-4 sm:p-5">
+        <h3 className="mb-1 text-base font-semibold text-ink-900">{t("tariff_title")}</h3>
+        <p className="mb-4 text-sm text-ink-600">{t("tariff_help")}</p>
         {tariffs.error && <LoadError error={tariffs.error} onRetry={tariffs.reload} />}
         {tariffs.loading ? <Loading /> : (
           <form key={`${current?.id ?? "new"}-${chosenId}`} onSubmit={saveTariff} className="grid gap-3 sm:grid-cols-3">
@@ -158,14 +156,18 @@ export default function Settings() {
           </form>
         )}
         {current && <p className="mt-2 text-xs text-ink-500">{t("active_since", { date: f.date(current.valid_from, { day: "numeric", month: "long", year: "numeric" }) })}</p>}
-      </Card>
+      </section>
+  );
 
-      <Card title={t("loads_title")}>
-        <p className="mb-3 text-sm text-ink-600">{t("loads_help")}</p>
+  const loadsTab = (
+      <section aria-label={t("loads_title")} className="rounded-card border border-ink-200 bg-white p-4 sm:p-5">
+        <h3 className="mb-1 text-base font-semibold text-ink-900">{t("loads_title")}</h3>
+        <p className="mb-4 text-sm text-ink-600">{t("loads_help")}</p>
         {loads.error && <LoadError error={loads.error} onRetry={loads.reload} />}
-        {loads.loading ? <Loading /> : (
+        {(
           <DataTable
             caption={t("loads_title")}
+            loading={loads.loading}
             rows={loads.data?.data ?? []}
             rowKey={(r) => r.id}
             empty={<EmptyState title={t("no_loads")} />}
@@ -182,15 +184,14 @@ export default function Settings() {
                   <Badge tone={r.active ? "good" : "neutral"}>{r.active ? t("active") : t("paused")}</Badge>
                 </span>) },
               { key: "x", header: "", render: (r) => editable ? (
-                <span className="flex gap-2 text-sm">
-                  <button type="button" className="text-brand-800 underline"
+                <span className="flex gap-1">
+                  <Button variant="ghost" className="min-h-9 px-2"
                     onClick={() => run(() => send(`/api/v1/flexible-loads/${r.id}`, "PATCH", { active: !r.active }), t("load_updated"))}>
                     {r.active ? t("pause") : t("resume")}
-                  </button>
-                  <button type="button" className="text-alert-600 underline"
-                    onClick={() => window.confirm(t("confirm_delete", { name: r.name })) && run(() => send(`/api/v1/flexible-loads/${r.id}`, "DELETE"), t("load_deleted"))}>
+                  </Button>
+                  <Button variant="ghost" className="min-h-9 px-2 text-alert-700 hover:bg-alert-50" onClick={() => setDeleting(r)}>
                     {t("delete")}
-                  </button>
+                  </Button>
                 </span>) : null },
             ]}
           />
@@ -221,12 +222,36 @@ export default function Settings() {
               <input name="machine_id" maxLength={100} className={input} />
             </label>
             <label className="flex items-center gap-2 text-sm text-ink-800 sm:col-span-3">
-              <input name="can_split" type="checkbox" className="h-4 w-4" /> {t("can_split")}
+              <input name="can_split" type="checkbox" className="size-4 accent-brand-700" /> {t("can_split")}
             </label>
             <div><Button type="submit">{t("add")}</Button></div>
           </form>
         )}
-      </Card>
+      </section>
+  );
+
+  const tabs = [
+    { id: "tariff", label: t("tabs.tariff"), content: tariffTab },
+    { id: "loads", label: t("tabs.loads"), content: loadsTab },
+    ...(factory.isAdmin ? [{ id: "members", label: t("tabs.members"), content: (
+      <section aria-label={t("members.title")} className="rounded-card border border-ink-200 bg-white p-4 sm:p-5">
+        <h3 className="mb-1 text-base font-semibold text-ink-900">{t("members.title")}</h3>
+        <InviteMember />
+      </section>
+    ) }] : []),
+    ...(factory.isAdmin || factory.isCompliance ? [{ id: "ai", label: t("tabs.ai"), content: <AiUsage factoryId={factory.id} /> }] : []),
+  ];
+
+  return (
+    <div className="space-y-6">
+      <div>
+        <h2 className="font-display text-h2 font-medium text-brand-900">{t("title")}</h2>
+        {!editable && <p className="text-sm text-ink-600">{t("read_only")}</p>}
+      </div>
+      <Tabs label={t("tabs.label")} items={tabs} />
+      <ConfirmDialog open={!!deleting} onClose={() => setDeleting(null)} destructive confirmLabel={t("delete")}
+        title={deleting ? t("confirm_delete", { name: deleting.name }) : t("delete_load_title")} description={t("delete_load_body")}
+        onConfirm={async () => { if (deleting && await run(() => send(`/api/v1/flexible-loads/${deleting.id}`, "DELETE"), t("load_deleted"))) setDeleting(null); }} />
     </div>
   );
 }

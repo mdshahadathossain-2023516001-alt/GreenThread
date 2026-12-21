@@ -26,5 +26,15 @@
   },
   "section": "Section: {{path}}",
   "published": "Source: {{source}} {{year}}",
-  "reference_note": "Generated from GreenThread's own factor and tariff tables, the values the calculations use."
+  "reference_note": "Generated from GreenThread's own factor and tariff tables, the values the calculations use.",
+  "title": "Compliance assistant",
+  "sources_title": "Sources",
+  "sources_empty": "Sources for an answer appear here. Click a [D1] or [T1] mark to read the passage.",
+  "sources_of": "Sources of the selected answer",
+  "back_to_sources": "All sources",
+  "new_conversation": "New conversation",
+  "conversation_count_one": "{{count}} conversation",
+  "conversation_count_other": "{{count}} conversations",
+  "not_found_body": "Nothing in your documents or factory data supports an answer, so the assistant does not guess. Add the document to the knowledge base, or ask more specifically.",
+  "show_sources": "Show sources"
 }

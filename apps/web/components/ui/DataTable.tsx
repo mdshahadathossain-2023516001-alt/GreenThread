@@ -1,14 +1,21 @@
+"use client";
+
+import { useRef } from "react";
+import { useStaggerList } from "@/lib/motion/hooks";
 import { Skeleton, SkeletonGroup } from "./Skeleton";
 
 export type Column<T> = { key: string; header: string; render: (row: T) => React.ReactNode; numeric?: boolean };
 
 /** Mobile-first table: scrolls sideways inside its card, never the page. Hairline
  *  rows; figures right-aligned in the ledger font with tabular digits.
- *  `loading` shows placeholder rows with the real columns. */
+ *  `loading` shows placeholder rows with the real columns; new rows fade in. */
 export function DataTable<T>({ columns, rows, rowKey, caption, empty, loading = false, loadingRows = 4 }: {
   columns: Column<T>[]; rows: T[]; rowKey: (row: T, i: number) => string; caption?: string; empty?: React.ReactNode;
   loading?: boolean; loadingRows?: number;
 }) {
+  const body = useRef<HTMLTableSectionElement>(null);
+  // rows that arrive (first load, "load more", a refresh) fade in with a short stagger
+  useStaggerList(body, ":scope > tr", [loading ? "" : rows.map((r, i) => rowKey(r, i)).join()]);
   if (!loading && !rows.length && empty) return <>{empty}</>;
   const table = (
     <table className="w-full min-w-max border-collapse text-sm">
@@ -20,7 +27,7 @@ export function DataTable<T>({ columns, rows, rowKey, caption, empty, loading = 
           ))}
         </tr>
       </thead>
-      <tbody>
+      <tbody ref={body}>
         {loading
           ? Array.from({ length: loadingRows }, (_, i) => (
             <tr key={i} className="border-b border-ink-100 last:border-0">
