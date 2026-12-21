@@ -1,6 +1,54 @@
 @import "tailwindcss";
 @config "../tailwind.config.ts";
 
+/* Redesign foundations (docs/greenthread-frontend-plan.md, "Design system").
+   Colours come from tailwind.config.ts through theme(), so the brand tokens stay
+   the single source of truth; these variables only add roles on top of them. */
+:root {
+  /* type: next/font families (app/layout.tsx); Latin first, then Bangla */
+  --font-ui: var(--font-noto-sans), var(--font-noto-bengali), system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-display: var(--font-fraunces), var(--font-noto-serif-bengali), Georgia, serif;
+  --font-ledger: var(--font-jetbrains), var(--font-noto-bengali), ui-monospace, SFMono-Regular, Menlo, monospace;
+  /* fluid headings; desktop sizes 22 / 28 / 40 / 56 px */
+  --text-h3: clamp(1.125rem, 1.05rem + 0.35vw, 1.375rem);
+  --text-h2: clamp(1.375rem, 1.2rem + 0.75vw, 1.75rem);
+  --text-h1: clamp(1.75rem, 1.35rem + 1.6vw, 2.5rem);
+  --text-display: clamp(2.25rem, 1.6rem + 2.8vw, 3.5rem);
+
+  /* surfaces */
+  --gt-ink-surface: theme(colors.brand.900);
+  --gt-cotton: theme(colors.cotton.DEFAULT);
+  --gt-hairline: theme(colors.ink.200);
+
+  /* provenance: one line style per source type, used by badges, chart lines and
+     thread lines (lib/provenance.ts). Never colour alone: each also has a pattern. */
+  --gt-prov-measured: theme(colors.brand.500);
+  --gt-prov-bill: theme(colors.ink.600);
+  --gt-prov-estimated: theme(colors.ink.400);
+  --gt-prov-simulated: theme(colors.ink.300);
+
+  /* motion, for CSS transitions; GSAP uses lib/motion/tokens.ts (same values) */
+  --gt-dur-press: 150ms;
+  --gt-dur-hover: 250ms;
+  --gt-dur-enter: 600ms;
+  --gt-ease-out: cubic-bezier(0.215, 0.61, 0.355, 1);     /* power3.out */
+  --gt-ease-section: cubic-bezier(0.87, 0, 0.13, 1);      /* expo.inOut */
+}
+
+/* Bangla runs taller: body text at least 1.6 */
+:where(body, main):lang(bn) { line-height: 1.6; }
+
+/* Cotton paper: 2-3 % grain, depth without heavy shadows */
+.paper {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .3 0 0 0 0 .26 0 0 0 0 .16 0 0 0 .07 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+/* Reduced motion: no smooth scrolling and no CSS movement (GSAP has its own fades) */
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto !important; }
+  *, ::before, ::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; }
+}
+
 /* Public passport page styles (plain CSS, below). App screens use Tailwind tokens only. */
 :root {
   --bg: #f7f8f6;
@@ -29,7 +77,7 @@
   }
 }
 * { box-sizing: border-box; }
-body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.5 var(--font-ui); }
 a { color: var(--ok); }
 .wrap { max-width: 860px; margin: 0 auto; padding: 32px 16px 64px; }
 .eyebrow { text-transform: uppercase; letter-spacing: .06em; font-size: 12px; color: var(--muted); margin: 0 0 4px; }
@@ -37,7 +85,7 @@ h1 { font-size: 28px; line-height: 1.2; margin: 0 0 6px; }
 h2 { font-size: 18px; margin: 32px 0 8px; }
 .muted { color: var(--muted); }
 .small { font-size: 14px; }
-.mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; word-break: break-all; }
+.mono { font-family: var(--font-ledger); font-size: 12px; word-break: break-all; }
 .head { display: flex; gap: 16px; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; }
 .badge { font-weight: 700; padding: 8px 14px; border-radius: 999px; white-space: nowrap; }
 .badge.ok { background: var(--ok-bg); color: var(--ok); }

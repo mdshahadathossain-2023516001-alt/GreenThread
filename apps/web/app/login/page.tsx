@@ -53,7 +53,7 @@ function LoginForm() {
 
 export default function LoginPage() {
   return (
-    <main className="flex min-h-dvh flex-col items-center justify-center gap-4 bg-ink-50 px-4">
+    <main className="flex min-h-dvh flex-col items-center justify-center gap-4 bg-cotton paper px-4">
       <LanguageSwitcher saveToProfile={false} />
       <Suspense>
         <LoginForm />

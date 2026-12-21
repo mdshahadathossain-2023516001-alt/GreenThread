@@ -13,7 +13,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   if (!data.user) redirect("/login");
   const { t } = await getT("common");
   return (
-    <div className="min-h-dvh bg-ink-50 text-ink-900">
+    <div className="min-h-dvh bg-cotton paper text-ink-900">
       <header className="sticky top-0 z-10 border-b border-ink-200 bg-white/95 backdrop-blur">
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-2 px-4 py-2">
           <Link href="/app" className="flex items-center gap-2 font-semibold text-brand-800">
