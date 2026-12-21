@@ -41,6 +41,8 @@ export default function Scheduler() {
   const [rejecting, setRejecting] = useState(false);
   const [reason, setReason] = useState("");
   const plan = res.data?.data[0];
+  // a reload of the same day keeps its plan on screen (skeletons only for another day),
+  // so the timeline stays mounted and can animate the accept
 
   async function act(which: NonNullable<typeof busy>, fn: () => Promise<unknown>, ok: string) {
     setBusy(which);
@@ -90,7 +92,7 @@ export default function Scheduler() {
         </div>
       </div>
       {res.error && <LoadError error={res.error} onRetry={res.reload} />}
-      {res.loading ? (
+      {res.loading && plan?.date !== day ? (
         <SkeletonGroup className="space-y-4">
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">{[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-24 w-full rounded-card" />)}</div>
           <Skeleton className="h-72 w-full rounded-card" />

@@ -147,8 +147,10 @@ Scheduler, uploads, assistant, orders, settings, audit and knowledge, redesigned
 
 **Fixed (bug from before the redesign):** the assistant page crashed ("destroy is not a function") once a thread loaded. Its auto-scroll effect returned the result of `scrollIntoView`, which current Chromium makes a Promise, and React then called that as the cleanup. The effect now has a block body.
 
+**Fixed after the first phase-6 commit:** reloading after **Accept** showed skeletons, which remounted the timeline already in its accepted state, so nothing moved. A reload of the same day now keeps the plan on screen, and the check measures the motion itself: blocks part-way at 90 ms, and the peak between 104 and 75 kW.
+
 **Checked** with Playwright on the hosted data, every write intercepted (3 writes caught, none sent):
-- **Scheduler, 18 Dec:** reject needs a reason. Accept sends `status: accepted` and the timeline moves (frames mid-move, at the end and with reduced motion).
+- **Scheduler, 18 Dec:** reject needs a reason. Accept sends `status: accepted`; at 90 ms the blocks are mid-move and the peak reads 91 kW on its way from 104 to 75. With reduced motion they are already in place at 120 ms.
 - **Orders:** status and kg/piece shown; the order without a passport says so.
 - **Knowledge:** the delete dialog is modal with Cancel focused, and cancelling deletes nothing.
 - **Audit:** the tabs send `all`/`change`/`mcp`, and the action filter narrows the rows.

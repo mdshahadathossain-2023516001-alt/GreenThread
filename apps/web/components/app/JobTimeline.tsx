@@ -41,6 +41,8 @@ export function JobTimeline({ jobs, dayStart, peakWindow, status, peakBefore, pe
     mm.add(MOTION_QUERIES, (ctx) => {
       if (ctx.conditions?.reduce) return;
       const n = { v: peakBefore };
+      // start from the old peak in this frame, before the first tween tick
+      if (peakRef.current) peakRef.current.textContent = f.num(peakBefore, 0);
       gsap.to(n, { v: peakAfter, duration: DURATION.enter, ease: EASE.enter,
         onUpdate: () => { if (peakRef.current) peakRef.current.textContent = f.num(n.v, 0); } });
     });
