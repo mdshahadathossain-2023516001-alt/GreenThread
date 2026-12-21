@@ -200,8 +200,22 @@ export default async function PassportPage({ params, searchParams }: Props) {
         {/* Breakdown: by energy source, then by production line */}
         <section aria-labelledby="by-source" className="space-y-3">
           <h2 id="by-source" className={h2}>{t("energy_by_source")}</h2>
-          <div className="overflow-x-auto rounded-card border border-ink-200 bg-white">
-            <table className="w-full min-w-[30rem] border-collapse text-sm">
+          {/* phones: one block per source, energy and kg side by side */}
+          <ul className="divide-y divide-ink-100 rounded-card border border-ink-200 bg-white sm:hidden">
+            {(pl.energy_by_source ?? []).map((s) => (
+              <li key={s.energy_source} className="p-3">
+                <p className="font-medium">{tc(`sources.${s.energy_source}`)}</p>
+                <dl className="mt-2 grid grid-cols-2 gap-3 text-sm">
+                  <div className="min-w-0"><dt className="text-xs text-ink-600">{t("energy")}</dt>
+                    <dd><span className="font-ledger tabular-nums">{n(val(s.energy))}</span> <span className="text-ink-500">{tc(`units.${s.unit}`)}</span><Source x={s.energy} /></dd></div>
+                  <div className="min-w-0"><dt className="text-xs text-ink-600">{t("kg_co2e")}</dt>
+                    <dd><span className="font-ledger tabular-nums">{n(val(s.kg_co2e))}</span><Source x={s.kg_co2e} /></dd></div>
+                </dl>
+              </li>
+            ))}
+          </ul>
+          <div className="hidden overflow-x-auto rounded-card border border-ink-200 bg-white sm:block">
+            <table className="w-full border-collapse text-sm">
               <thead><tr className="border-b border-ink-200"><th className={th}>{t("source")}</th><th className={`${th} text-right`}>{t("energy")}</th><th className={`${th} text-right`}>{t("kg_co2e")}</th></tr></thead>
               <tbody>
                 {(pl.energy_by_source ?? []).map((s) => (
@@ -226,15 +240,15 @@ export default async function PassportPage({ params, searchParams }: Props) {
           <section aria-labelledby="by-line" className="space-y-3">
             <h2 id="by-line" className={h2}>{t("by_line")}</h2>
             <div className="overflow-x-auto rounded-card border border-ink-200 bg-white">
-              <table className="w-full min-w-[30rem] border-collapse text-sm">
-                <thead><tr className="border-b border-ink-200"><th className={th}>{t("line")}</th><th className={`${th} text-right`}>{t("electricity_kwh")}</th><th className={`${th} text-right`}>{t("kg_co2e")}</th><th className={th}><span className="sr-only">{t("source")}</span></th></tr></thead>
+              <table className="w-full border-collapse text-sm">
+                <thead><tr className="border-b border-ink-200"><th className={th}>{t("line")}</th><th className={`${th} text-right`}>{t("electricity_kwh")}</th><th className={`${th} text-right`}>{t("kg_co2e")}</th></tr></thead>
                 <tbody>
                   {lines.map((l) => (
                     <tr key={l.key} className="border-b border-ink-100 last:border-0">
-                      <td className={td}>{l.shared ? t("shared_loads") : l.name}</td>
+                      <td className={td}>{l.shared ? t("shared_loads") : l.name}
+                        {l.source && <div className="mt-1"><ProvenanceTag source={l.source} label={typeLabel(l.source)} /></div>}</td>
                       <td className={`${td} text-right font-ledger tabular-nums`}>{n(l.kwh)}</td>
                       <td className={`${td} text-right font-ledger tabular-nums`}>{n(l.kg)}</td>
-                      <td className={`${td} text-right`}>{l.source && <ProvenanceTag source={l.source} label={typeLabel(l.source)} />}</td>
                     </tr>
                   ))}
                 </tbody>
