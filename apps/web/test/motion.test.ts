@@ -50,13 +50,13 @@ test("provenance: every source type has a style, and no two look the same", () =
 });
 
 test("GSAP and the motion hooks are only imported by client components", () => {
-  const gsapSpecifier = /^(gsap|gsap\/.+|@gsap\/.+)$|(^|\/)motion\/(gsap|hooks)$/;
+  const gsapSpecifier = /^(gsap|gsap\/.+|@gsap\/.+)$|(^|\/)motion\/(gsap|gsap-lite|hooks)$/;
   const offenders: string[] = [];
   for (const file of sourceFiles()) {
     const src = readFileSync(file, "utf8");
     const specifiers = [...src.matchAll(/\bfrom\s+["']([^"']+)["']|\bimport\s*\(\s*["']([^"']+)["']\s*\)/g)].map((m) => m[1] ?? m[2]);
     const inMotion = relative(ROOT, file).startsWith("lib/motion/");
-    const usesGsap = specifiers.some((s) => gsapSpecifier.test(s) || (inMotion && /^\.\/(gsap|hooks)$/.test(s)));
+    const usesGsap = specifiers.some((s) => gsapSpecifier.test(s) || (inMotion && /^\.\/(gsap|gsap-lite|hooks)$/.test(s)));
     if (usesGsap && !/^\s*["']use client["'];/.test(src)) offenders.push(relative(ROOT, file));
   }
   assert.deepEqual(offenders, [], `GSAP imported outside a "use client" file: ${offenders.join(", ")}`);

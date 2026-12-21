@@ -7,6 +7,7 @@ export { EmptyState } from "./EmptyState";
 export { Input } from "./Input";
 export { LedgerLabel } from "./LedgerLabel";
 export { ProvenanceBadge } from "./ProvenanceBadge";
+export { ProvenanceTag } from "./ProvenanceTag";
 export { Select } from "./Select";
 export { Skeleton, SkeletonGroup, SkeletonText } from "./Skeleton";
 export { Spinner } from "./Spinner";

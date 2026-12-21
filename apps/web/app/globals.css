@@ -19,6 +19,8 @@
   --gt-ink-surface: theme(colors.brand.900);
   --gt-cotton: theme(colors.cotton.DEFAULT);
   --gt-hairline: theme(colors.ink.200);
+  --gt-seal: theme(colors.accent.500);       /* the verified seal: saffron's one job */
+  --gt-alert: theme(colors.alert.600);
 
   /* provenance: one line style per source type, used by badges, chart lines and
      thread lines (lib/provenance.ts). Never colour alone: each also has a pattern. */
@@ -49,71 +51,32 @@
   *, ::before, ::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; }
 }
 
-/* Public passport page styles (plain CSS, below). App screens use Tailwind tokens only. */
-:root {
-  --bg: #f7f8f6;
-  --fg: #17201a;
-  --muted: #5b665e;
-  --line: #d9ded9;
-  --ok: #0f6b40;
-  --ok-bg: #e3f3ea;
-  --bad: #a3221b;
-  --bad-bg: #fbe6e4;
-  --warn-bg: #fff4d6;
-  --card: #ffffff;
-}
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #111513;
-    --fg: #e7ece8;
-    --muted: #9aa69e;
-    --line: #2a322d;
-    --ok: #63d199;
-    --ok-bg: #143322;
-    --bad: #ff8a80;
-    --bad-bg: #3a1714;
-    --warn-bg: #3a3014;
-    --card: #181d1a;
-  }
-}
-* { box-sizing: border-box; }
-body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.5 var(--font-ui); }
-a { color: var(--ok); }
-.wrap { max-width: 860px; margin: 0 auto; padding: 32px 16px 64px; }
-.eyebrow { text-transform: uppercase; letter-spacing: .06em; font-size: 12px; color: var(--muted); margin: 0 0 4px; }
-h1 { font-size: 28px; line-height: 1.2; margin: 0 0 6px; }
-h2 { font-size: 18px; margin: 32px 0 8px; }
-.muted { color: var(--muted); }
-.small { font-size: 14px; }
-.mono { font-family: var(--font-ledger); font-size: 12px; word-break: break-all; }
-.head { display: flex; gap: 16px; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; }
-.badge { font-weight: 700; padding: 8px 14px; border-radius: 999px; white-space: nowrap; }
-.badge.ok { background: var(--ok-bg); color: var(--ok); }
-.badge.bad { background: var(--bad-bg); color: var(--bad); }
-.bad-text { color: var(--bad); font-weight: 600; }
-.banner { background: var(--warn-bg); border: 1px solid var(--line); border-radius: 8px; padding: 10px 14px; margin-bottom: 20px; }
-.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin-top: 24px; }
-.stats > div { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 14px; display: flex; flex-direction: column; }
-.big { font-size: 26px; font-weight: 700; font-variant-numeric: tabular-nums; }
-table { width: 100%; border-collapse: collapse; background: var(--card); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
-th, td { text-align: left; padding: 8px 12px; border-bottom: 1px solid var(--line); }
-.num { text-align: right; font-variant-numeric: tabular-nums; }
-dl { display: grid; grid-template-columns: minmax(120px, max-content) 1fr; gap: 6px 16px; }
-dt { color: var(--muted); }
-dd { margin: 0; }
-.verify { border-top: 1px solid var(--line); margin-top: 32px; }
-@media (max-width: 560px) { dl { grid-template-columns: 1fr; } }
-.lang-toggle { text-align: right; margin: 0 0 8px; font-size: 14px; }
+/* Page base. */
+body { margin: 0; background: theme(colors.ink.50); color: theme(colors.ink.900); font: 16px/1.5 var(--font-ui); }
 
-/* plan 3: provenance on the public passport page */
-.shares { list-style: none; padding: 0; margin: 8px 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; }
-.share { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; display: flex; justify-content: space-between; gap: 8px; }
-.share-value { font-weight: 700; font-variant-numeric: tabular-nums; }
-.share-simulated, .share-estimated { border-color: #f2a100; }
-.note { background: var(--warn-bg); border-radius: 8px; padding: 8px 12px; }
-details.source { display: block; font-size: 12px; font-weight: 400; color: var(--muted); }
-details.source summary { cursor: pointer; }
-details.source dl { margin: 4px 0 0; grid-template-columns: max-content 1fr; text-align: left; }
+/* Legacy styles of the landing and not-found pages (until Phase 4). Scoped to .wrap:
+   as unlayered rules they used to override Tailwind on every page (h1, h2, tables). */
+.wrap { max-width: 860px; margin: 0 auto; padding: 32px 16px 64px; }
+.wrap a { color: theme(colors.brand.700); }
+.wrap .eyebrow { text-transform: uppercase; letter-spacing: .06em; font-size: 12px; color: theme(colors.ink.500); margin: 0 0 4px; }
+.wrap .eyebrow:lang(bn) { letter-spacing: normal; }
+.wrap h1 { font-size: 28px; line-height: 1.2; margin: 0 0 6px; }
+.wrap .muted { color: theme(colors.ink.500); }
+
+/* Woven grid: faint warp (vertical) and weft (horizontal) hairlines on ink surfaces
+   (landing hero, public passport header); never inside the app. */
+.woven {
+  background-image:
+    repeating-linear-gradient(90deg, rgb(255 255 255 / 0.05) 0 1px, transparent 1px 64px),
+    repeating-linear-gradient(0deg, rgb(255 255 255 / 0.035) 0 1px, transparent 1px 32px);
+}
+
+/* Provenance fills for bars: solid for measured and bill, stitch stripes for
+   AI-estimated, dots for simulated, so shares differ by pattern, not only colour. */
+.fill-measured { background: var(--gt-prov-measured); }
+.fill-bill { background: var(--gt-prov-bill); }
+.fill-estimated { background: repeating-linear-gradient(135deg, var(--gt-prov-estimated) 0 4px, theme(colors.white) 4px 7px); }
+.fill-simulated { background: radial-gradient(circle, theme(colors.ink.500) 1.1px, theme(colors.ink.100) 1.4px) 0 0 / 6px 6px; }
 
 /* Ledger labels (components/ui/LedgerLabel): small monospace annotations. Letter
    spacing would break Bangla conjuncts, so Bangla text keeps normal spacing. */
