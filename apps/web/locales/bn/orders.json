@@ -34,7 +34,7 @@
   "source_types": {
     "measured": "মিটারে মাপা",
     "bill": "বিল থেকে",
-    "estimated": "এআই-অনুমিত",
+    "estimated": "অনুমিত",
     "simulated": "সিমুলেটেড (ডেমো)"
   },
   "review": {
