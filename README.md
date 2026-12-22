@@ -508,17 +508,22 @@ audit log. See `services/mcp/README.md`.
   whose published source still has to be recorded; the LPG factor is unverified;
   benchmarks and material factors in `seed.sql` are placeholders to check against
   Climate TRACE and the open LCA sources before a public demo.
-- **Live AI checks.** Gemini bill extraction was confirmed with a real key on
-  2026-12-17 (`scripts/check_gemini.py`). Standards answers, the not-found answer,
-  the data assistant, passport text, the monthly batch and the MCP server have
-  been tested offline only (stand-ins for both providers; no test may create a
-  real client). Run `scripts/live_check.py` on a stack with the key and the
-  knowledge base loaded: it asks PEF, ESPR, Scope 2 and one unanswerable question
-  and reads the three example bills, with citations and the `ai_usage` cost.
-- **Knowledge base content.** The PEFCR v3.1 and ESPR PDFs are indexed from
-  `kb/manual/` with `load_kb.py --file`; that run happens where the PDFs are, so
-  check the documents' status after it. The textile DPP page and the ISO 14064-1
-  summary are the closest public substitutes found (`scripts/kb_starter.json`).
+- **Live AI checks.** `scripts/live_check.py` passed on 2026-12-22 against the
+  hosted project with a real Gemini key: the PEF (PEFCR section 5.7), ESPR
+  (Annex III) and Scope 2 (sections 4.1 and 1.5) questions were answered with
+  cited passages, and the unanswerable question came back "not found". The DESCO
+  (42,500 kWh) and Titas (3,100 m3) bills were read by the model; the REB bill,
+  which prints only meter readings, went to review with no units, as its
+  few-shot example teaches (the model does not do the subtraction). Cost of the
+  whole run: USD 0.046. Still tested offline only: passport text, questions that
+  use the data tools, the monthly Gemini batch and the MCP server.
+- **Knowledge base content.** All ten starter documents are indexed on the hosted
+  project (2,476 passages, `gemini-embedding-2`), PEFCR v3.1 and ESPR from local
+  copies in `kb/manual/`. Those two PDFs are not in the repository yet, so a new
+  environment needs them copied in (or committed) before `load_kb.py --file`. The textile DPP page and the
+  ISO 14064-1 summary are the closest public substitutes found. On Gemini's free
+  tier embeddings stop at 1,000 requests a day per model; `load_kb.py` caches
+  every vector, so rerunning after the daily reset finishes the job.
 - **Few-shot bills.** The DESCO, Titas and REB examples in
   `services/core/prompts/examples/` are synthetic layouts with masked accounts.
   Replace them with redacted real bills (no full account or meter number, name,
