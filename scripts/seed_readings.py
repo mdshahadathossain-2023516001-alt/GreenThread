@@ -2,7 +2,11 @@
 """Seed 90 days of synthetic minute readings and production logs for the demo factory.
 
     DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:54322/postgres \\
-        services/core/.venv/bin/python scripts/seed_readings.py [--days 90] [--steel-csv path]
+        services/core/.venv/bin/python scripts/seed_readings.py [--days 90] [--end ISO] [--steel-csv path]
+
+The series ends at the current hour unless --end gives a fixed end (an ISO
+timestamp, UTC if it has no offset): the same --end and --seed always give the
+same data, which is what tests that check model quality need.
 
 The shapes follow the judges' reference datasets:
   * UCI Steel Industry Energy Consumption: light / medium / maximum load bands by
@@ -187,11 +191,23 @@ def copy_readings(conn, ts_utc, series, keep) -> int:
     return total
 
 
+def end_hour(value: str | None) -> datetime:
+    """--end as an aware UTC datetime on the hour; the current hour when not given."""
+    if not value:
+        end = datetime.now(timezone.utc)
+    else:
+        end = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        end = end.replace(tzinfo=timezone.utc) if end.tzinfo is None else end.astimezone(timezone.utc)
+    return end.replace(minute=0, second=0, microsecond=0)
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--database-url", default=os.environ.get("DATABASE_URL"))
     ap.add_argument("--days", type=int, default=90)
     ap.add_argument("--seed", type=int, default=42)
+    ap.add_argument("--end", help="end of the series, ISO timestamp (UTC if no offset; rounded down to the hour). "
+                                  "Default: now")
     ap.add_argument("--steel-csv", type=Path, help="UCI Steel_industry_data.csv to shape the daily profile")
     ap.add_argument("--no-fill", action="store_true", help="leave gaps unfilled")
     args = ap.parse_args()
@@ -200,7 +216,10 @@ def main() -> int:
 
     rng = np.random.default_rng(args.seed)
     profile = steel_profile(args.steel_csv) if args.steel_csv else DEFAULT_PROFILE
-    end = datetime.now(timezone.utc).replace(minute=0, second=0, microsecond=0)
+    try:
+        end = end_hour(args.end)
+    except ValueError:
+        ap.error(f"--end: not an ISO timestamp: {args.end!r}")
     start = end - timedelta(days=args.days)
 
     print(f"generating {args.days} days from {start:%Y-%m-%d %H:%M} UTC ...")
@@ -250,6 +269,10 @@ def main() -> int:
                     pe = datetime.combine(o[1] + timedelta(days=1), datetime.min.time(), TZ).astimezone(timezone.utc)
                     allocs.append({"line_id": L[line], "period_start": ps.isoformat(), "period_end": pe.isoformat(),
                                    "machine_hours": round(float(mh) * spec["share"], 2)})
+            if not allocs:
+                # seed.sql dates the orders from today; with an --end in the past they can fall outside the series
+                print(f"order {oid[-2:]}: no logged machine-hours between {o[0]} and {o[1]}, not allocated")
+                continue
             import json
             conn.execute("select public.set_order_allocations(%s, %s::jsonb)", (oid, json.dumps(allocs)))
             p = conn.execute("select payload -> 'emissions', payload -> 'data_quality' ->> 'score' from public.passports "

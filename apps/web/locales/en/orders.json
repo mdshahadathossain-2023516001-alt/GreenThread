@@ -81,5 +81,35 @@
     "points": "Key points",
     "english": "English",
     "bangla": "Bangla"
-  }
+  },
+  "order_ledger": "Order",
+  "allocation": "Allocation",
+  "allocation_note": "Each line's share of this order's footprint.",
+  "passport": "Passport",
+  "progress": {
+    "label": "Passport progress",
+    "sealed": "Signed and published",
+    "hash": "SHA-256",
+    "open_public": "Open the public page"
+  },
+  "alloc": {
+    "set": "Set allocations",
+    "title": "Set this order's allocations",
+    "body": "Which production lines the order ran on, when, and the machine-hours it used on each (from the production logs). Saving replaces earlier allocations and creates a new draft passport.",
+    "line": "Line",
+    "start": "From",
+    "end": "To",
+    "hours": "Machine-hours",
+    "add": "Add a line",
+    "remove": "Remove",
+    "save": "Save allocations",
+    "saved": "Allocations saved; draft passport version {{v}} is ready to submit.",
+    "check_warning_one": "Saved, but the allocation check does not add up for {{count}} line in this period.",
+    "check_warning_other": "Saved, but the allocation check does not add up for {{count}} lines in this period.",
+    "none_yet": "No passport yet",
+    "none_yet_body": "Set the lines, periods and machine-hours this order ran on; GreenThread then works out its footprint and a draft passport.",
+    "invalid": "Each row needs a line, a period that ends on or after it starts, and machine-hours above zero."
+  },
+  "passport_col": "Passport",
+  "per_piece_col": "kg CO₂e per piece"
 }

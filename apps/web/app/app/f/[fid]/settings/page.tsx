@@ -4,8 +4,10 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useFactory } from "@/components/app/FactoryContext";
 import { AiUsage } from "@/components/app/AiUsage";
-import { Loading, LoadError } from "@/components/app/Status";
-import { Badge, Button, Card, DataTable, EmptyState } from "@/components/ui";
+import { InviteMember } from "@/components/app/InviteMember";
+import { LoadError, Loading } from "@/components/app/Status";
+import { Badge, Button, ConfirmDialog, DataTable, EmptyState, Tabs, useToast } from "@/components/ui";
+import { FIELD, FIELD_BORDER } from "@/components/ui/styles";
 import { send, useApi, useErrorText } from "@/lib/api-client";
 import { useFormat } from "@/lib/format";
 
@@ -26,7 +28,8 @@ type Load = {
   machine_id: string | null; can_split: boolean; active: boolean;
 };
 
-const input = "mt-1 block w-full rounded-lg border border-ink-300 px-3 py-2 text-base focus:border-brand-500 focus:outline-none disabled:bg-ink-50";
+// labels wrap their inputs here (the tariff form fills its values from templates); same look as <Input>
+const input = `mt-1 ${FIELD} ${FIELD_BORDER.normal}`;
 const hhmm = (v: string) => v.slice(0, 5);
 
 export default function Settings() {
@@ -37,7 +40,8 @@ export default function Settings() {
   const tariffs = useApi<{ data: Tariff[] }>(`${base}/tariffs`);
   const loads = useApi<{ data: Load[] }>(`${base}/flexible-loads`);
   const errorText = useErrorText();
-  const [msg, setMsg] = useState<{ tone: "good" | "alert"; text: string } | null>(null);
+  const toast = useToast();
+  const [deleting, setDeleting] = useState<Load | null>(null);
   const editable = factory.canEnergy;
   const current = tariffs.data?.data.find((x) => x.active);
   const templates = useApi<{ data: Template[] }>("/api/v1/tariff-templates");
@@ -46,14 +50,15 @@ export default function Settings() {
   const template = templates.data?.data.find((x) => x.id === chosenId) ?? null;
 
   async function run(fn: () => Promise<unknown>, ok: string) {
-    setMsg(null);
     try {
       await fn();
-      setMsg({ tone: "good", text: ok });
+      toast(ok, "saved");
       tariffs.reload();
       loads.reload();
+      return true;
     } catch (e) {
-      setMsg({ tone: "alert", text: errorText(e) });
+      toast(errorText(e), "error");
+      return false;
     }
   }
 
@@ -83,29 +88,22 @@ export default function Settings() {
     }, t("load_added"));
   }
 
-  return (
-    <div className="space-y-4">
-      <div>
-        <h2 className="text-lg font-semibold">{t("title")}</h2>
-        {!editable && <p className="text-sm text-ink-600">{t("read_only")}</p>}
-      </div>
-      {msg && <p role="status" className={`rounded-lg p-3 text-sm ${msg.tone === "good" ? "bg-brand-50 text-brand-700" : "bg-alert-50 text-alert-700"}`}>{msg.text}</p>}
-
-      {(factory.isAdmin || factory.isCompliance) && <AiUsage factoryId={factory.id} />}
-      <Card title={t("tariff_title")}>
-        <p className="mb-3 text-sm text-ink-600">{t("tariff_help")}</p>
+  const tariffTab = (
+      <section aria-label={t("tariff_title")} className="rounded-card border border-line bg-surface p-4 sm:p-5">
+        <h3 className="mb-1 text-base font-semibold text-fg">{t("tariff_title")}</h3>
+        <p className="mb-4 text-sm text-muted">{t("tariff_help")}</p>
         {tariffs.error && <LoadError error={tariffs.error} onRetry={tariffs.reload} />}
         {tariffs.loading ? <Loading /> : (
           <form key={`${current?.id ?? "new"}-${chosenId}`} onSubmit={saveTariff} className="grid gap-3 sm:grid-cols-3">
             <fieldset disabled={!editable} className="contents">
-              <label className="text-sm font-medium text-ink-800 sm:col-span-3">{t("template")}
+              <label className="text-sm font-medium text-fg-2 sm:col-span-3">{t("template")}
                 <select name="template_id" value={chosenId} onChange={(e) => setTemplateId(e.target.value)} className={input}>
                   <option value="">{t("no_template")}</option>
                   {(templates.data?.data ?? []).map((x) => (
                     <option key={x.id} value={x.id}>{x.name} · {x.customer_class} · {f.date(x.effective_from, { month: "short", year: "numeric" })}</option>
                   ))}
                 </select>
-                <span className="text-xs font-normal text-ink-500">
+                <span className="text-xs font-normal text-subtle">
                   {templates.data && !templates.data.data.length ? t("no_templates_yet") : template ? (
                     <>
                       {t("template_hint")}{" "}
@@ -118,7 +116,7 @@ export default function Settings() {
                   ) : null}
                 </span>
               </label>
-              <label className="text-sm font-medium text-ink-800 sm:col-span-3">{t("tariff_name")}
+              <label className="text-sm font-medium text-fg-2 sm:col-span-3">{t("tariff_name")}
                 <input name="name" required defaultValue={current?.name ?? template?.name ?? ""} className={input} />
               </label>
               {(() => {
@@ -128,44 +126,48 @@ export default function Settings() {
                   template ? (own ? ownV ?? "" : "") : effV ?? "";
                 return (
                   <>
-                    <label className="text-sm font-medium text-ink-800">{t("peak_start")}
+                    <label className="text-sm font-medium text-fg-2">{t("peak_start")}
                       <input name="peak_start" type="time" required={!template} placeholder={template ? hhmm(template.peak_start) : undefined}
                         defaultValue={hhmm(String(val(current?.own_peak_start, current?.peak_start ?? "17:00")))} className={input} />
                     </label>
-                    <label className="text-sm font-medium text-ink-800">{t("peak_end")}
+                    <label className="text-sm font-medium text-fg-2">{t("peak_end")}
                       <input name="peak_end" type="time" required={!template} placeholder={template ? hhmm(template.peak_end) : undefined}
                         defaultValue={hhmm(String(val(current?.own_peak_end, current?.peak_end ?? "23:00")))} className={input} />
                     </label>
                     <span className="hidden sm:block" />
-                    <label className="text-sm font-medium text-ink-800">{t("peak_rate")}
+                    <label className="text-sm font-medium text-fg-2">{t("peak_rate")}
                       <input name="peak" type="number" step="0.01" min="0" required={!template} placeholder={template ? f.num(template.peak_rate, 2) : undefined}
                         defaultValue={val(current?.own_peak_bdt_per_kwh, current?.peak_bdt_per_kwh)} className={input} />
                     </label>
-                    <label className="text-sm font-medium text-ink-800">{t("offpeak_rate")}
+                    <label className="text-sm font-medium text-fg-2">{t("offpeak_rate")}
                       <input name="offpeak" type="number" step="0.01" min="0" required={!template} placeholder={template ? f.num(template.offpeak_rate, 2) : undefined}
                         defaultValue={val(current?.own_offpeak_bdt_per_kwh, current?.offpeak_bdt_per_kwh)} className={input} />
                     </label>
-                    <label className="text-sm font-medium text-ink-800">{t("demand_charge")}
+                    <label className="text-sm font-medium text-fg-2">{t("demand_charge")}
                       <input name="demand" type="number" step="0.01" min="0" placeholder={template ? f.num(template.demand_charge, 2) : undefined}
                         defaultValue={val(current?.own_demand_charge_bdt_per_kw, current?.demand_charge_bdt_per_kw ?? 0)} className={input} />
                     </label>
                   </>
                 );
               })()}
-              {template && <p className="text-xs text-ink-500 sm:col-span-3">{t("override_hint")}</p>}
+              {template && <p className="text-xs text-subtle sm:col-span-3">{t("override_hint")}</p>}
               {editable && <div className="sm:col-span-3"><Button type="submit">{t("save_tariff")}</Button></div>}
             </fieldset>
           </form>
         )}
-        {current && <p className="mt-2 text-xs text-ink-500">{t("active_since", { date: f.date(current.valid_from, { day: "numeric", month: "long", year: "numeric" }) })}</p>}
-      </Card>
+        {current && <p className="mt-2 text-xs text-subtle">{t("active_since", { date: f.date(current.valid_from, { day: "numeric", month: "long", year: "numeric" }) })}</p>}
+      </section>
+  );
 
-      <Card title={t("loads_title")}>
-        <p className="mb-3 text-sm text-ink-600">{t("loads_help")}</p>
+  const loadsTab = (
+      <section aria-label={t("loads_title")} className="rounded-card border border-line bg-surface p-4 sm:p-5">
+        <h3 className="mb-1 text-base font-semibold text-fg">{t("loads_title")}</h3>
+        <p className="mb-4 text-sm text-muted">{t("loads_help")}</p>
         {loads.error && <LoadError error={loads.error} onRetry={loads.reload} />}
-        {loads.loading ? <Loading /> : (
+        {(
           <DataTable
             caption={t("loads_title")}
+            loading={loads.loading}
             rows={loads.data?.data ?? []}
             rowKey={(r) => r.id}
             empty={<EmptyState title={t("no_loads")} />}
@@ -182,51 +184,74 @@ export default function Settings() {
                   <Badge tone={r.active ? "good" : "neutral"}>{r.active ? t("active") : t("paused")}</Badge>
                 </span>) },
               { key: "x", header: "", render: (r) => editable ? (
-                <span className="flex gap-2 text-sm">
-                  <button type="button" className="text-brand-800 underline"
+                <span className="flex gap-1">
+                  <Button variant="ghost" className="min-h-9 px-2"
                     onClick={() => run(() => send(`/api/v1/flexible-loads/${r.id}`, "PATCH", { active: !r.active }), t("load_updated"))}>
                     {r.active ? t("pause") : t("resume")}
-                  </button>
-                  <button type="button" className="text-alert-600 underline"
-                    onClick={() => window.confirm(t("confirm_delete", { name: r.name })) && run(() => send(`/api/v1/flexible-loads/${r.id}`, "DELETE"), t("load_deleted"))}>
+                  </Button>
+                  <Button variant="ghost" className="min-h-9 px-2 text-on-alert hover:bg-tint-alert" onClick={() => setDeleting(r)}>
                     {t("delete")}
-                  </button>
+                  </Button>
                 </span>) : null },
             ]}
           />
         )}
         {editable && (
-          <form onSubmit={addLoad} className="mt-4 grid gap-3 border-t border-ink-100 pt-4 sm:grid-cols-4">
-            <p className="text-sm font-semibold text-ink-800 sm:col-span-4">{t("add_load")}</p>
-            <label className="text-sm font-medium text-ink-800 sm:col-span-2">{t("load_name")}
+          <form onSubmit={addLoad} className="mt-4 grid gap-3 border-t border-line-soft pt-4 sm:grid-cols-4">
+            <p className="text-sm font-semibold text-fg-2 sm:col-span-4">{t("add_load")}</p>
+            <label className="text-sm font-medium text-fg-2 sm:col-span-2">{t("load_name")}
               <input name="name" required maxLength={100} className={input} />
             </label>
-            <label className="text-sm font-medium text-ink-800">{t("power")}
+            <label className="text-sm font-medium text-fg-2">{t("power")}
               <input name="power_kw" type="number" step="0.1" min="0.1" required className={input} />
             </label>
-            <label className="text-sm font-medium text-ink-800">{t("duration")}
+            <label className="text-sm font-medium text-fg-2">{t("duration")}
               <input name="duration_min" type="number" step="15" min="15" max="1440" required defaultValue={60} className={input} />
             </label>
-            <label className="text-sm font-medium text-ink-800">{t("usual_start")}
+            <label className="text-sm font-medium text-fg-2">{t("usual_start")}
               <input name="usual_start" type="time" step="900" required className={input} />
             </label>
-            <label className="text-sm font-medium text-ink-800">{t("earliest_start")}
+            <label className="text-sm font-medium text-fg-2">{t("earliest_start")}
               <input name="earliest_start" type="time" step="900" defaultValue="00:00" className={input} />
             </label>
-            <label className="text-sm font-medium text-ink-800">{t("deadline")}
+            <label className="text-sm font-medium text-fg-2">{t("deadline")}
               <input name="deadline" type="time" step="900" className={input} />
-              <span className="text-xs font-normal text-ink-500">{t("deadline_hint")}</span>
+              <span className="text-xs font-normal text-subtle">{t("deadline_hint")}</span>
             </label>
-            <label className="text-sm font-medium text-ink-800">{t("machine")}
+            <label className="text-sm font-medium text-fg-2">{t("machine")}
               <input name="machine_id" maxLength={100} className={input} />
             </label>
-            <label className="flex items-center gap-2 text-sm text-ink-800 sm:col-span-3">
-              <input name="can_split" type="checkbox" className="h-4 w-4" /> {t("can_split")}
+            <label className="flex items-center gap-2 text-sm text-fg-2 sm:col-span-3">
+              <input name="can_split" type="checkbox" className="size-4 accent-brand-700" /> {t("can_split")}
             </label>
             <div><Button type="submit">{t("add")}</Button></div>
           </form>
         )}
-      </Card>
+      </section>
+  );
+
+  const tabs = [
+    { id: "tariff", label: t("tabs.tariff"), content: tariffTab },
+    { id: "loads", label: t("tabs.loads"), content: loadsTab },
+    ...(factory.isAdmin ? [{ id: "members", label: t("tabs.members"), content: (
+      <section aria-label={t("members.title")} className="rounded-card border border-line bg-surface p-4 sm:p-5">
+        <h3 className="mb-1 text-base font-semibold text-fg">{t("members.title")}</h3>
+        <InviteMember />
+      </section>
+    ) }] : []),
+    ...(factory.isAdmin || factory.isCompliance ? [{ id: "ai", label: t("tabs.ai"), content: <AiUsage factoryId={factory.id} /> }] : []),
+  ];
+
+  return (
+    <div className="space-y-6">
+      <div>
+        <h2 className="font-display text-h2 font-medium text-heading">{t("title")}</h2>
+        {!editable && <p className="text-sm text-muted">{t("read_only")}</p>}
+      </div>
+      <Tabs label={t("tabs.label")} items={tabs} />
+      <ConfirmDialog open={!!deleting} onClose={() => setDeleting(null)} destructive confirmLabel={t("delete")}
+        title={deleting ? t("confirm_delete", { name: deleting.name }) : t("delete_load_title")} description={t("delete_load_body")}
+        onConfirm={async () => { if (deleting && await run(() => send(`/api/v1/flexible-loads/${deleting.id}`, "DELETE"), t("load_deleted"))) setDeleting(null); }} />
     </div>
   );
 }

@@ -1,6 +1,7 @@
 "use client";
 
 import { useTranslation } from "react-i18next";
+import { FOCUS } from "@/components/ui/styles";
 
 export const RANGES = [7, 30, 90] as const;
 export type RangeDays = (typeof RANGES)[number];
@@ -9,10 +10,10 @@ export type RangeDays = (typeof RANGES)[number];
 export function RangePicker({ value, onChange }: { value: RangeDays; onChange: (v: RangeDays) => void }) {
   const { t } = useTranslation("common");
   return (
-    <div role="group" aria-label={t("range.label")} className="inline-flex rounded-lg bg-white p-1 ring-1 ring-ink-200">
+    <div role="group" aria-label={t("range.label")} className="inline-flex rounded-card border border-line bg-surface p-0.5">
       {RANGES.map((d) => (
         <button key={d} type="button" onClick={() => onChange(d)} aria-pressed={value === d}
-          className={`rounded-md px-3 py-1 text-sm ${value === d ? "bg-brand-700 text-white" : "text-ink-700 hover:bg-ink-100"}`}>
+          className={`min-h-9 rounded-[6px] px-3 text-sm transition-colors ${FOCUS} ${value === d ? "bg-brand-700 font-medium text-white" : "text-fg-3 hover:bg-canvas"}`}>
           {t("range.days", { count: d })}
         </button>
       ))}

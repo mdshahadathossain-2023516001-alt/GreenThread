@@ -42,5 +42,20 @@
   "unchanged": "Unchanged",
   "confirmed_total": "Confirmed savings so far: {{days}} days, {{bdt}} BDT.",
   "infeasible_detail": "No plan meets every deadline, so the current order is kept. Check these jobs: {{jobs}}.",
-  "no_tariff_note": "No tariff entered: a flat rate was used. Add your tariff in Settings for cost-aware plans."
+  "no_tariff_note": "No tariff entered: a flat rate was used. Add your tariff in Settings for cost-aware plans.",
+  "timeline": {
+    "title": "Day plan",
+    "label": "Each flexible job on a 24-hour line, with the evening peak shaded: at its usual time, or at its planned time once the plan is accepted.",
+    "usual": "Usual time",
+    "planned": "Planned time",
+    "peak_band": "Tariff peak hours",
+    "showing_usual": "Showing usual times; the dashed outlines are where the plan moves them.",
+    "showing_planned": "Showing the accepted plan; the dashed outlines are the usual times.",
+    "peak": "Peak"
+  },
+  "reject_title": "Reject this plan?",
+  "reject_confirm": "Reject plan",
+  "accepted_toast": "Plan accepted. Jobs move to their planned times.",
+  "rejected_toast": "Plan rejected.",
+  "built_toast": "Plan built."
 }

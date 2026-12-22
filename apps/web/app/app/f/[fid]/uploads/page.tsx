@@ -3,7 +3,9 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useFactory } from "@/components/app/FactoryContext";
-import { Badge, Button, Card, DataTable, EmptyState } from "@/components/ui";
+import { BillsPanel } from "@/components/app/BillsPanel";
+import { Badge, Button, Card, DataTable, EmptyState, Stepper, Tabs } from "@/components/ui";
+import { FIELD, FIELD_BORDER, FOCUS } from "@/components/ui/styles";
 import { send, useApi, useErrorText } from "@/lib/api-client";
 import { useFormat } from "@/lib/format";
 
@@ -12,7 +14,7 @@ type Preview = { kind: "csv" | "xlsx"; columns: string[]; row_count: number; row
 type Meter = { id: string; name: string; unit: string };
 type Result = { accepted: number; rejected: number; duplicates?: number; errors: { row?: number; reason: string; value?: unknown }[] };
 
-const input = "mt-1 block w-full rounded-lg border border-ink-300 px-3 py-2 text-base focus:border-brand-500 focus:outline-none";
+const input = `mt-1 ${FIELD} ${FIELD_BORDER.normal}`;
 const UNITS = ["kWh", "Wh", "MWh", "m3", "ft3", "L", "gal", "kg"];
 
 /** Upload meter readings or production logs from CSV or Excel, with one column-mapping step. */
@@ -88,7 +90,7 @@ export default function Uploads() {
   }
 
   const column = (key: string, label: string, optional = false) => (
-    <label key={key} className="text-sm font-medium text-ink-800">{label}
+    <label key={key} className="text-sm font-medium text-fg-2">{label}
       <select value={map[key] ?? ""} onChange={(e) => setMap((m) => ({ ...m, [key]: e.target.value }))} required={!optional} className={input}>
         <option value="">{optional ? t("not_in_file") : t("choose_column")}</option>
         {preview?.columns.map((c) => <option key={c} value={c}>{c}</option>)}
@@ -99,25 +101,33 @@ export default function Uploads() {
   return (
     <div className="space-y-4">
       <div>
-        <h2 className="text-lg font-semibold">{t("title")}</h2>
-        <p className="text-sm text-ink-600">{t("subtitle")}</p>
+        <h2 className="font-display text-h2 font-medium text-heading">{t("title")}</h2>
+        <p className="text-sm text-muted">{t("subtitle")}</p>
       </div>
+      <Tabs label={t("tabs.label")} items={[{ id: "bills", label: t("tabs.bills"), content: <BillsPanel /> }, { id: "data", label: t("tabs.data"), content: (
+      <div className="space-y-4">
+      {/* where the upload stands: from the page's own state */}
+      <Stepper label={t("steps.label")} steps={[
+        { key: "file", label: t("steps.file"), state: preview ? "done" : "current" },
+        { key: "map", label: t("steps.map"), state: result ? "done" : preview ? "current" : "upcoming" },
+        { key: "result", label: t("steps.result"), state: result ? (result.rejected ? "error" : "done") : "upcoming" },
+      ]} />
       <Card>
         <div className="flex flex-wrap items-end gap-3">
-          <div role="group" aria-label={t("kind")} className="inline-flex rounded-lg p-1 ring-1 ring-ink-200">
+          <div role="group" aria-label={t("kind")} className="inline-flex rounded-card border border-line bg-surface p-0.5">
             {(["readings", "production"] as const).map((k) => (
               <button key={k} type="button" aria-pressed={kind === k} onClick={() => { setKind(k); setResult(null); }}
-                className={`rounded-md px-3 py-1 text-sm ${kind === k ? "bg-brand-700 text-white" : "text-ink-700 hover:bg-ink-100"}`}>
+                className={`min-h-9 rounded-[6px] px-3 text-sm transition-colors ${FOCUS} ${kind === k ? "bg-brand-700 font-medium text-white" : "text-fg-3 hover:bg-canvas"}`}>
                 {t(`kinds.${k}`)}
               </button>
             ))}
           </div>
-          <label className="text-sm font-medium text-ink-800">{t("file")}
+          <label className="text-sm font-medium text-fg-2">{t("file")}
             <input type="file" accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
               onChange={(e) => choose(e.target.files?.[0] ?? null)} className={input} />
           </label>
         </div>
-        {error && <p role="alert" className="mt-3 rounded-lg bg-alert-50 p-3 text-sm text-alert-700">{error}</p>}
+        {error && <p role="alert" className="mt-3 rounded-card border border-edge-alert bg-tint-alert p-3 text-sm text-on-alert">{error}</p>}
       </Card>
 
       {preview && (
@@ -138,24 +148,24 @@ export default function Uploads() {
               <>
                 {column("timestamp_column", t("timestamp_column"))}
                 {column("value_column", t("value_column"))}
-                <label className="text-sm font-medium text-ink-800">{t("meter")}
+                <label className="text-sm font-medium text-fg-2">{t("meter")}
                   <select value={map.meter_id ?? ""} onChange={(e) => setMap((m) => ({ ...m, meter_id: e.target.value }))} className={input}>
                     <option value="">{t("meter_from_column")}</option>
                     {(meters.data?.data ?? []).map((m) => <option key={m.id} value={m.id}>{m.name} ({t(`common:units.${m.unit}`)})</option>)}
                   </select>
                 </label>
                 {!map.meter_id && column("meter_column", t("meter_column"))}
-                <label className="text-sm font-medium text-ink-800">{t("unit")}
+                <label className="text-sm font-medium text-fg-2">{t("unit")}
                   <select value={map.unit ?? ""} onChange={(e) => setMap((m) => ({ ...m, unit: e.target.value }))} className={input}>
                     <option value="">{t("unit_of_meter")}</option>
                     {UNITS.map((u) => <option key={u} value={u}>{u}</option>)}
                   </select>
                 </label>
-                <label className="text-sm font-medium text-ink-800">{t("interval")}
+                <label className="text-sm font-medium text-fg-2">{t("interval")}
                   <input type="number" min={1} max={1440} value={map.interval_minutes ?? ""} placeholder={t("interval_auto")}
                     onChange={(e) => setMap((m) => ({ ...m, interval_minutes: e.target.value }))} className={input} />
                 </label>
-                <label className="flex items-center gap-2 text-sm text-ink-800 sm:col-span-3">
+                <label className="flex items-center gap-2 text-sm text-fg-2 sm:col-span-3">
                   <input type="checkbox" checked={map.cumulative === "yes"} onChange={(e) => setMap((m) => ({ ...m, cumulative: e.target.checked ? "yes" : "" }))} className="h-4 w-4" />
                   {t("cumulative")}
                 </label>
@@ -197,6 +207,8 @@ export default function Uploads() {
           )}
         </Card>
       )}
+      </div>
+      ) }]} />
     </div>
   );
 }

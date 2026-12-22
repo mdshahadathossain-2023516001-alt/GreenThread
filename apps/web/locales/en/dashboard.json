@@ -35,5 +35,19 @@
     "boiler_blowdown": "Recover heat from boiler blowdown and tune combustion",
     "compressor_pressure": "Lower compressed-air pressure by 1 bar",
     "power_factor": "Check power factor correction"
+  },
+  "tile_measured": "Measured share",
+  "measured_hint": "Of this period's emissions, read from meters",
+  "intensity_line": "{{value}} kg CO₂e per kWh",
+  "fixes": {
+    "mark_done": "Mark done",
+    "reject": "Reject…",
+    "reject_title": "Reject this fix?",
+    "reject_body": "Say why, so the team can see it was considered.",
+    "reason": "Reason",
+    "reject_confirm": "Reject fix",
+    "done_toast": "Marked done.",
+    "rejected_toast": "Fix rejected.",
+    "saving_kg": "{{value}} kg CO₂e"
   }
 }

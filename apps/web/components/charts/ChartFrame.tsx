@@ -14,14 +14,14 @@ export function ChartFrame({ title, legend, table, children, note }: {
   return (
     <figure className="min-w-0">
       <div className="mb-2 flex flex-wrap items-start justify-between gap-2">
-        <figcaption className="text-base font-semibold text-ink-900">{title}</figcaption>
+        <figcaption className="text-base font-semibold text-fg">{title}</figcaption>
         <button type="button" onClick={() => setShowTable((v) => !v)} aria-pressed={showTable}
-          className="rounded-md px-2 py-1 text-xs font-medium text-brand-800 ring-1 ring-brand-200 hover:bg-brand-50">
+          className="rounded-md px-2 py-1 text-xs font-medium text-heading-2 ring-1 ring-edge-brand hover:bg-tint-brand">
           {showTable ? t("chart.show_chart") : t("chart.show_table")}
         </button>
       </div>
       {legend && legend.length > 1 && (
-        <ul className="mb-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-ink-700">
+        <ul className="mb-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-fg-3">
           {legend.map((l) => (
             <li key={l.key} className="flex items-center gap-1.5">
               <svg width="16" height="10" aria-hidden>
@@ -34,7 +34,7 @@ export function ChartFrame({ title, legend, table, children, note }: {
         </ul>
       )}
       {showTable ? table : <div className="h-64 w-full sm:h-72">{children}</div>}
-      {note && <p className="mt-2 text-xs text-ink-500">{note}</p>}
+      {note && <p className="mt-2 text-xs text-subtle">{note}</p>}
     </figure>
   );
 }

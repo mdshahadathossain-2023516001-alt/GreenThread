@@ -2,17 +2,19 @@
 
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
+import { useChartMotion } from "@/lib/motion/chart";
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { useFormat } from "@/lib/format";
 import { DataTable } from "@/components/ui";
 import { ChartFrame } from "./ChartFrame";
-import { AXIS, GRID, sourceColor } from "./palette";
+import { AXIS, GAP, GRID, sourceColor } from "./palette";
 import type { EmissionRow } from "./EnergyOverTime";
 
 /** Energy by source: stacked bar per day. Stacked in kg CO2e (one unit); the
  *  tooltip and table give each source's energy in its own unit (kWh, m3, L). */
 export function EnergyBySource({ rows, units }: { rows: EmissionRow[]; units: Record<string, string> }) {
   const { t } = useTranslation("dashboard");
+  const motion = useChartMotion();
   const f = useFormat();
   const { data, sources } = useMemo(() => {
     const byDay = new Map<string, Record<string, number | string>>();
@@ -37,7 +39,7 @@ export function EnergyBySource({ rows, units }: { rows: EmissionRow[]; units: Re
       title={t("energy_by_source")}
       legend={sources.map((s) => ({ key: s, label: name(s), color: sourceColor(s) }))}
       table={
-        <DataTable
+        <DataTable mobile="scroll"
           caption={t("energy_by_source")}
           rows={data}
           rowKey={(r) => String(r.day)}
@@ -66,8 +68,8 @@ export function EnergyBySource({ rows, units }: { rows: EmissionRow[]; units: Re
             labelFormatter={(v) => f.date(String(v), { weekday: "short", day: "numeric", month: "short" })}
           />
           {sources.map((s, i) => (
-            <Bar key={s} dataKey={s} stackId="kg" fill={sourceColor(s)} stroke="#ffffff" strokeWidth={1}
-              radius={i === sources.length - 1 ? [4, 4, 0, 0] : 0} isAnimationActive={false} />
+            <Bar key={s} dataKey={s} stackId="kg" fill={sourceColor(s)} stroke={GAP} strokeWidth={1}
+              radius={i === sources.length - 1 ? [4, 4, 0, 0] : 0} {...motion} />
           ))}
         </BarChart>
       </ResponsiveContainer>

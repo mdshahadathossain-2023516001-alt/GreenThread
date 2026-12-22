@@ -1,6 +1,6 @@
 {
   "title": "Upload data",
-  "subtitle": "Meter readings or production logs from a CSV or Excel (.xlsx) file.",
+  "subtitle": "Utility bills (PDF or photo), and meter readings or production logs from a CSV or Excel (.xlsx) file.",
   "no_access": "Uploads are for factory admins and energy managers.",
   "kind": "What the file holds",
   "kinds": {
@@ -52,5 +52,70 @@
     "timestamp_without_timezone": "Time without a time zone",
     "timestamp_in_future": "In the future",
     "older_than_late_window": "Older than the late-data window"
+  },
+  "tabs": {
+    "label": "What to upload",
+    "data": "Meter and production data",
+    "bills": "Bills"
+  },
+  "bills": {
+    "upload_title": "Upload a bill",
+    "upload_help": "A PDF or photo of an electricity, gas or diesel bill, up to 20 MB. GreenThread reads the fields; a person checks them before they count.",
+    "file": "Bill file",
+    "defer": "Read it in the monthly batch (half the AI cost; results within a day of the run)",
+    "upload": "Upload bill",
+    "uploaded": "Bill uploaded. Check its fields below.",
+    "queue_title": "Bills",
+    "empty": "No bills yet.",
+    "period": "Period",
+    "provider": "Provider",
+    "source": "Source",
+    "quantity": "Quantity",
+    "cost": "Cost (BDT)",
+    "confidence": "Read with confidence",
+    "status_col": "Status",
+    "status": {
+      "pending_review": "Needs review",
+      "approved": "Approved",
+      "rejected": "Rejected"
+    },
+    "queued": "Queued for the monthly batch",
+    "review": "Review",
+    "review_title": "Check the bill",
+    "file_preview": "Bill file",
+    "open_file": "Open the file",
+    "no_file": "The file could not be opened.",
+    "issues_title": "Points to check",
+    "no_issues": "No problems found when the bill was read.",
+    "issues": {
+      "missing_fields": "Some fields could not be read",
+      "unknown_energy_source": "Energy source not recognised",
+      "unit_does_not_match_source": "The unit does not match the energy source",
+      "implausible_period": "The billing period looks wrong",
+      "bad_date": "A date could not be read",
+      "non_positive_quantity": "The quantity is zero or negative",
+      "unusual_tariff": "Unusual price per unit",
+      "no_tariff_to_check": "No tariff set, so the amount could not be checked",
+      "no_pre_vat_amount_to_check": "No amount before VAT to check",
+      "no_sanctioned_load_to_check": "No sanctioned load to check against",
+      "no_recorded_demand_to_check": "No recorded demand to check against",
+      "amount_does_not_match_tariff": "The amount does not match the tariff",
+      "other": "Something to check"
+    },
+    "unit": "Unit",
+    "period_start": "Period start",
+    "period_end": "Period end",
+    "approve": "Approve bill",
+    "reject": "Reject",
+    "approved_toast": "Bill approved. Its energy now counts in the emissions.",
+    "rejected_toast": "Bill rejected.",
+    "locked": "Approved bills can't be changed; upload a corrected bill instead.",
+    "close": "Close review"
+  },
+  "steps": {
+    "file": "Choose a file",
+    "map": "Match the columns",
+    "result": "Check the result",
+    "label": "Upload steps"
   }
 }

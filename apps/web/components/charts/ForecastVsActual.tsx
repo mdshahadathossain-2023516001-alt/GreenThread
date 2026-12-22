@@ -1,6 +1,7 @@
 "use client";
 
 import { useTranslation } from "react-i18next";
+import { useChartMotion } from "@/lib/motion/chart";
 import { Area, CartesianGrid, ComposedChart, Line, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { useFormat } from "@/lib/format";
 import { DataTable } from "@/components/ui";
@@ -12,6 +13,7 @@ export type ForecastRow = { hour: string; forecast_kwh: number | null; lower_kwh
 /** Forecast vs actual: forecast dashed (with its 80% band), actual solid. */
 export function ForecastVsActual({ rows, unit }: { rows: ForecastRow[]; unit: string }) {
   const { t } = useTranslation("dashboard");
+  const motion = useChartMotion();
   const f = useFormat();
   const data = rows.map((r) => ({ ...r, band: r.lower_kwh != null && r.upper_kwh != null ? [r.lower_kwh, r.upper_kwh] : null }));
   const now = new Date().toISOString();
@@ -25,7 +27,7 @@ export function ForecastVsActual({ rows, unit }: { rows: ForecastRow[]; unit: st
       ]}
       note={t("forecast_note")}
       table={
-        <DataTable
+        <DataTable mobile="scroll"
           caption={t("forecast_vs_actual")}
           rows={rows}
           rowKey={(r) => r.hour}
@@ -50,9 +52,9 @@ export function ForecastVsActual({ rows, unit }: { rows: ForecastRow[]; unit: st
                 : [`${f.num(Number(v), 1)} ${u}`, key === "actual_kwh" ? t("actual") : t("forecast")]}
             labelFormatter={(v) => f.dateTime(String(v))}
           />
-          <Area dataKey="band" stroke="none" fill={SERIES[1]} fillOpacity={0.12} isAnimationActive={false} connectNulls />
-          <Line dataKey="forecast_kwh" stroke={SERIES[1]} strokeWidth={2} strokeDasharray="5 4" dot={false} isAnimationActive={false} connectNulls />
-          <Line dataKey="actual_kwh" stroke={SERIES[0]} strokeWidth={2} dot={false} isAnimationActive={false} />
+          <Area dataKey="band" stroke="none" fill={SERIES[1]} fillOpacity={0.12} {...motion} connectNulls />
+          <Line dataKey="forecast_kwh" stroke={SERIES[1]} strokeWidth={2} strokeDasharray="5 4" dot={false} {...motion} connectNulls />
+          <Line dataKey="actual_kwh" stroke={SERIES[0]} strokeWidth={2} dot={false} {...motion} />
           <ReferenceLine x={data.find((d) => d.hour >= now)?.hour} stroke={AXIS} strokeDasharray="2 3" label={{ value: t("now"), fill: AXIS, fontSize: 11, position: "top" }} />
         </ComposedChart>
       </ResponsiveContainer>

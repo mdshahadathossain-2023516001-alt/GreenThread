@@ -40,25 +40,25 @@ export function PassportText({ passportId }: { passportId: string }) {
 
   return (
     <Card title={t("text.title")}>
-      {!x && <p className="text-sm text-ink-600">{t("text.none")}</p>}
-      {x?.status === "rejected" && <p className="rounded-lg bg-ink-50 p-3 text-sm text-ink-800">{t("text.rejected")}</p>}
+      {!x && <p className="text-sm text-muted">{t("text.none")}</p>}
+      {x?.status === "rejected" && <p className="rounded-lg bg-wash p-3 text-sm text-fg-2">{t("text.rejected")}</p>}
       {x?.status === "verified" && (
-        <div className="space-y-2 text-sm text-ink-800">
+        <div className="space-y-2 text-sm text-fg-2">
           <Badge tone="good">{t("text.verified", { attempts: x.attempts })}</Badge>
           <p lang={bn ? "bn" : "en"}>{bn ? x.summary_bn : x.summary_en}</p>
           {x.points.length > 0 && (
             <>
-              <h4 className="font-medium text-ink-900">{t("text.points")}</h4>
+              <h4 className="font-medium text-fg">{t("text.points")}</h4>
               <ul className="list-disc pl-5" lang="en">
                 {x.points.map((p) => (
-                  <li key={p.source_ref + p.text}>{p.text} <span className="font-mono text-xs text-ink-500">{p.source_ref}</span></li>
+                  <li key={p.source_ref + p.text}>{p.text} <span className="font-mono text-xs text-subtle">{p.source_ref}</span></li>
                 ))}
               </ul>
             </>
           )}
         </div>
       )}
-      {msg && <p role="status" className={`mt-3 text-sm ${msg.tone === "good" ? "text-brand-700" : "text-alert-600"}`}>{msg.text}</p>}
+      {msg && <p role="status" className={`mt-3 text-sm ${msg.tone === "good" ? "text-link" : "text-on-alert-2"}`}>{msg.text}</p>}
       {canWrite && (
         <div className="mt-3">
           <Button onClick={write} disabled={busy}>{busy ? t("text.writing") : x ? t("text.rewrite") : t("text.write")}</Button>

@@ -4,8 +4,8 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { KB_TOPICS } from "@greenthread/schema";
 import { useFactory } from "@/components/app/FactoryContext";
-import { Loading, LoadError } from "@/components/app/Status";
-import { Badge, Button, Card, DataTable, EmptyState } from "@/components/ui";
+import { LoadError } from "@/components/app/Status";
+import { Badge, Button, Card, ConfirmDialog, DataTable, EmptyState, Input, Select, useToast } from "@/components/ui";
 import { send, useApi, useErrorText } from "@/lib/api-client";
 import { useFormat } from "@/lib/format";
 
@@ -16,122 +16,122 @@ type Doc = {
 };
 
 const DOC_TYPES = ["buyer_code", "internal", "standard", "regulation"] as const;
-const input = "mt-1 block w-full rounded-lg border border-ink-300 px-3 py-2 text-base focus:border-brand-500 focus:outline-none";
 
+/** The documents the compliance assistant answers from; factory admins add and delete their own. */
 export default function Knowledge() {
   const { t } = useTranslation("knowledge");
   const fmt = useFormat();
   const factory = useFactory();
+  const toast = useToast();
+  const errorText = useErrorText();
   const docs = useApi<{ data: Doc[] }>(`/api/v1/factories/${factory.id}/kb/documents`);
   const [busy, setBusy] = useState(false);
-  const errorText = useErrorText();
-  const [msg, setMsg] = useState<{ tone: "good" | "alert"; text: string } | null>(null);
+  const [deleting, setDeleting] = useState<Doc | null>(null);
+  const [removing, setRemoving] = useState(false);
 
   async function upload(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    const form = new FormData(e.currentTarget);
+    const formEl = e.currentTarget;
+    const form = new FormData(formEl);
     if (!(form.get("file") as File)?.size) form.delete("file");
     if (!form.get("url")) form.delete("url");
     setBusy(true);
-    setMsg(null);
     try {
       const r = await send<{ data: { chunks: number } }>(`/api/v1/factories/${factory.id}/kb/documents`, "POST", form);
-      setMsg({ tone: "good", text: t("uploaded", { chunks: fmt.num(r.data.chunks) }) });
-      (e.target as HTMLFormElement).reset();
+      toast(t("uploaded", { chunks: fmt.num(r.data.chunks) }), "saved");
+      formEl.reset();
       docs.reload();
     } catch (err) {
-      setMsg({ tone: "alert", text: errorText(err) });
+      toast(errorText(err), "error");
     } finally {
       setBusy(false);
     }
   }
 
-  async function remove(d: Doc) {
-    if (!window.confirm(t("confirm_delete", { title: d.title }))) return;
+  async function remove() {
+    if (!deleting) return;
+    setRemoving(true);
     try {
-      await send(`/api/v1/kb/documents/${d.id}`, "DELETE");
+      await send(`/api/v1/kb/documents/${deleting.id}`, "DELETE");
+      toast(t("deleted"), "saved");
+      setDeleting(null);
       docs.reload();
     } catch (err) {
-      setMsg({ tone: "alert", text: errorText(err) });
+      toast(errorText(err), "error");
+    } finally {
+      setRemoving(false);
     }
   }
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-6">
       <div>
-        <h2 className="text-lg font-semibold">{t("title")}</h2>
-        <p className="text-sm text-ink-600">{t("subtitle")}</p>
+        <h2 className="font-display text-h2 font-medium text-heading">{t("title")}</h2>
+        <p className="text-sm text-muted">{t("subtitle")}</p>
       </div>
       {factory.isAdmin && (
         <Card title={t("upload_title")}>
-          <form onSubmit={upload} className="grid gap-3 sm:grid-cols-2">
-            <label className="text-sm font-medium text-ink-800 sm:col-span-2">{t("doc_title")}
-              <input name="title" required maxLength={300} className={input} />
-            </label>
-            <label className="text-sm font-medium text-ink-800">{t("doc_type")}
-              <select name="doc_type" className={input} defaultValue="buyer_code">
-                {DOC_TYPES.map((d) => <option key={d} value={d}>{t(`types.${d}`)}</option>)}
-              </select>
-            </label>
-            <label className="text-sm font-medium text-ink-800">{t("language")}
-              <select name="language" className={input} defaultValue="en">
-                <option value="en">{t("common:languages.en")}</option>
-                <option value="bn">{t("common:languages.bn")}</option>
-              </select>
-            </label>
-            <fieldset className="text-sm text-ink-800 sm:col-span-2">
-              <legend className="font-medium">{t("topics")}</legend>
-              <p className="text-xs text-ink-500">{t("topics_hint")}</p>
-              <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1">
+          <form onSubmit={upload} className="grid gap-4 sm:grid-cols-2">
+            <Input className="sm:col-span-2" label={t("doc_title")} name="title" required maxLength={300} />
+            <Select label={t("doc_type")} name="doc_type" defaultValue="buyer_code">
+              {DOC_TYPES.map((d) => <option key={d} value={d}>{t(`types.${d}`)}</option>)}
+            </Select>
+            <Select label={t("language")} name="language" defaultValue="en">
+              <option value="en">{t("common:languages.en")}</option>
+              <option value="bn">{t("common:languages.bn")}</option>
+            </Select>
+            <fieldset className="sm:col-span-2">
+              <legend className="text-sm font-medium text-fg-2">{t("topics")}</legend>
+              <p className="text-xs text-muted">{t("topics_hint")}</p>
+              <div className="mt-2 flex flex-wrap gap-2">
                 {KB_TOPICS.map((k) => (
-                  <label key={k} className="inline-flex items-center gap-1">
-                    <input type="checkbox" name="topics" value={k} /> {t(`topic_names.${k}`)}
+                  <label key={k} className="inline-flex cursor-pointer items-center gap-2 rounded-full border border-line bg-surface px-3 py-1 text-sm text-fg-2 has-[:checked]:border-brand-500 has-[:checked]:bg-tint-brand has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-focus">
+                    <input type="checkbox" name="topics" value={k} className="size-3.5 accent-brand-700" /> {t(`topic_names.${k}`)}
                   </label>
                 ))}
               </div>
             </fieldset>
-            <label className="text-sm font-medium text-ink-800">{t("year")}
-              <input name="year" type="number" min={1900} max={2100} inputMode="numeric" className={input} />
-            </label>
-            <label className="text-sm font-medium text-ink-800">{t("file")}
-              <input name="file" type="file" accept=".pdf,.txt,.md,.html,application/pdf,text/plain,text/markdown,text/html" className={input} />
-            </label>
-            <label className="text-sm font-medium text-ink-800">{t("or_url")}
-              <input name="url" type="url" placeholder="https://" className={input} />
-            </label>
-            <div className="flex items-center gap-3 sm:col-span-2">
-              <Button type="submit" disabled={busy}>{busy ? t("indexing") : t("upload")}</Button>
-              <p className="text-xs text-ink-500">{t("upload_hint")}</p>
+            <Input label={t("year")} name="year" type="number" min={1900} max={2100} inputMode="numeric" />
+            <Input label={t("file")} name="file" type="file" accept=".pdf,.txt,.md,.html,application/pdf,text/plain,text/markdown,text/html" />
+            <Input className="sm:col-span-2" label={t("or_url")} name="url" type="url" placeholder="https://" />
+            <div className="flex flex-wrap items-center gap-3 sm:col-span-2">
+              <Button type="submit" loading={busy}>{busy ? t("indexing") : t("upload")}</Button>
+              <p className="text-xs text-muted">{t("upload_hint")}</p>
             </div>
           </form>
-          {msg && <p role="status" className={`mt-3 text-sm ${msg.tone === "good" ? "text-brand-700" : "text-alert-600"}`}>{msg.text}</p>}
         </Card>
       )}
       <Card title={t("documents")}>
         {docs.error && <LoadError error={docs.error} onRetry={docs.reload} />}
-        {docs.loading ? <Loading /> : (
-          <DataTable
-            caption={t("documents")}
-            rows={docs.data?.data ?? []}
-            rowKey={(r) => r.id}
-            empty={<EmptyState title={t("empty")} body={factory.isAdmin ? t("empty_admin") : t("empty_viewer")} />}
-            columns={[
-              { key: "title", header: t("doc_title"), render: (r) => r.source_url
-                ? <a href={r.source_url} target="_blank" rel="noopener noreferrer" className="text-brand-800 underline">{r.title}</a> : r.title },
-              { key: "type", header: t("doc_type"), render: (r) => t(`types.${r.doc_type}`) },
-              { key: "topics", header: t("topics"), render: (r) => (r.topics ?? []).map((k) => t(`topic_names.${k}`)).join(", ")
-                + (r.year ? ` · ${r.year}` : "") + (r.version ? ` · ${r.version}` : "") },
-              { key: "scope", header: t("scope"), render: (r) => <Badge tone={r.shared ? "neutral" : "good"}>{r.shared ? t("shared") : t("factory_only")}</Badge> },
-              { key: "status", header: t("status"), render: (r) => (
-                <Badge tone={r.status === "ready" ? "good" : r.status === "failed" ? "alert" : "warn"}>{t(`statuses.${r.status}`)}</Badge>) },
-              { key: "chunks", header: t("passages"), numeric: true, render: (r) => fmt.num(r.chunk_count) },
-              { key: "date", header: t("added"), render: (r) => fmt.date(r.uploaded_at) },
-              { key: "x", header: "", render: (r) => (factory.isAdmin && !r.shared
-                ? <button type="button" onClick={() => remove(r)} className="text-sm text-alert-600 underline">{t("delete")}</button> : null) },
-            ]}
-          />
-        )}
+        <DataTable
+          caption={t("documents")}
+          loading={docs.loading}
+          rows={docs.data?.data ?? []}
+          rowKey={(r) => r.id}
+          empty={<EmptyState title={t("empty")} body={factory.isAdmin ? t("empty_admin") : t("empty_viewer")} />}
+          columns={[
+            { key: "title", header: t("doc_title"), render: (r) => (
+              <span className="block max-w-xs whitespace-normal">
+                {r.source_url ? <a href={r.source_url} target="_blank" rel="noopener noreferrer" className="font-medium text-heading-2 underline underline-offset-4">{r.title}</a>
+                  : <span className="font-medium text-fg">{r.title}</span>}
+                <span className="block text-xs text-subtle">{t(`types.${r.doc_type}`)}{r.year ? ` · ${fmt.digits(String(r.year))}` : ""}{r.version ? ` · ${r.version}` : ""}</span>
+              </span>
+            ) },
+            { key: "topics", header: t("topics"), render: (r) => (
+              <span className="flex max-w-xs flex-wrap gap-1">{(r.topics ?? []).map((k) => <Badge key={k}>{t(`topic_names.${k}`)}</Badge>)}</span>
+            ) },
+            { key: "scope", header: t("scope"), render: (r) => <Badge tone={r.shared ? "neutral" : "good"}>{r.shared ? t("shared") : t("factory_only")}</Badge> },
+            { key: "status", header: t("status"), render: (r) => (
+              <Badge tone={r.status === "ready" ? "good" : r.status === "failed" ? "alert" : "warn"}>{t(`statuses.${r.status}`)}</Badge>) },
+            { key: "chunks", header: t("passages"), numeric: true, render: (r) => fmt.num(r.chunk_count) },
+            { key: "date", header: t("added"), render: (r) => fmt.date(r.uploaded_at) },
+            { key: "x", header: "", render: (r) => (factory.isAdmin && !r.shared
+              ? <Button variant="ghost" className="min-h-9 text-on-alert hover:bg-tint-alert" onClick={() => setDeleting(r)}>{t("delete")}</Button> : null) },
+          ]}
+        />
       </Card>
+      <ConfirmDialog open={!!deleting} onClose={() => setDeleting(null)} onConfirm={remove} busy={removing} destructive
+        title={deleting ? t("confirm_delete", { title: deleting.title }) : ""} description={t("delete_body")} confirmLabel={t("delete")} />
     </div>
   );
 }

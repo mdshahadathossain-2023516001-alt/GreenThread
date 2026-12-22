@@ -32,5 +32,11 @@
   "all": "Everything",
   "only_changes": "Data changes",
   "only_mcp": "MCP tool calls",
-  "more": "Load older entries"
+  "more": "Load older entries",
+  "tabs_label": "Which entries",
+  "filter_user": "User",
+  "filter_action": "Action",
+  "any": "Any",
+  "no_match": "No loaded entries match these filters.",
+  "shown": "{{shown}} of {{total}} loaded entries"
 }

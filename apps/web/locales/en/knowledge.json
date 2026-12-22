@@ -52,5 +52,7 @@
     "tariff": "Tariff",
     "iso14064": "ISO 14064",
     "buyer_requirements": "Buyer requirements"
-  }
+  },
+  "delete_body": "The assistant will stop answering from it. This can't be undone.",
+  "deleted": "Document deleted."
 }

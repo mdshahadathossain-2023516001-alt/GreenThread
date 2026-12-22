@@ -26,10 +26,10 @@ export function LanguageSwitcher({ saveToProfile = true }: { saveToProfile?: boo
     }
   }
   return (
-    <div role="group" aria-label={t("language")} className="inline-flex rounded-lg p-0.5 ring-1 ring-ink-200">
+    <div role="group" aria-label={t("language")} className="inline-flex rounded-lg p-0.5 ring-1 ring-line">
       {LOCALES.map((l) => (
         <button key={l} type="button" lang={l} onClick={() => choose(l)} aria-pressed={i18n.language === l} disabled={busy}
-          className={`rounded-md px-2 py-1 text-xs font-medium ${i18n.language === l ? "bg-brand-700 text-white" : "text-ink-700 hover:bg-ink-100"}`}>
+          className={`rounded-md px-2 py-1 text-xs font-medium ${i18n.language === l ? "bg-brand-700 text-white" : "text-fg-3 hover:bg-sunken"}`}>
           {t(`languages.${l}`)}
         </button>
       ))}

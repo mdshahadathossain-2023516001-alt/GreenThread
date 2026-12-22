@@ -30,22 +30,22 @@ function LoginForm() {
   }
 
   return (
-    <form onSubmit={submit} className="w-full max-w-sm space-y-4 rounded-xl border border-ink-200 bg-white p-6 shadow-sm">
+    <form onSubmit={submit} className="w-full max-w-sm space-y-4 rounded-xl border border-line bg-surface p-6 shadow-sm">
       <div>
-        <h1 className="text-xl font-semibold text-brand-800">{t("title")}</h1>
-        <p className="text-sm text-ink-600">{t("subtitle")}</p>
+        <h1 className="text-xl font-semibold text-heading-2">{t("title")}</h1>
+        <p className="text-sm text-muted">{t("subtitle")}</p>
       </div>
-      <label className="block text-sm font-medium text-ink-800">
+      <label className="block text-sm font-medium text-fg-2">
         {t("email")}
         <input type="email" required autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)}
-          className="mt-1 block w-full rounded-lg border border-ink-300 px-3 py-2 text-base focus:border-brand-500 focus:outline-none" />
+          className="mt-1 block w-full rounded-lg border border-line-strong px-3 py-2 text-base focus:border-brand-500 focus:outline-none" />
       </label>
-      <label className="block text-sm font-medium text-ink-800">
+      <label className="block text-sm font-medium text-fg-2">
         {t("password")}
         <input type="password" required autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)}
-          className="mt-1 block w-full rounded-lg border border-ink-300 px-3 py-2 text-base focus:border-brand-500 focus:outline-none" />
+          className="mt-1 block w-full rounded-lg border border-line-strong px-3 py-2 text-base focus:border-brand-500 focus:outline-none" />
       </label>
-      {error && <p role="alert" className="text-sm text-alert-600">{error}</p>}
+      {error && <p role="alert" className="text-sm text-on-alert-2">{error}</p>}
       <Button type="submit" disabled={busy} className="w-full">{busy ? t("signing_in") : t("sign_in")}</Button>
     </form>
   );
@@ -53,7 +53,7 @@ function LoginForm() {
 
 export default function LoginPage() {
   return (
-    <main className="flex min-h-dvh flex-col items-center justify-center gap-4 bg-ink-50 px-4">
+    <main className="flex min-h-dvh flex-col items-center justify-center gap-4 bg-canvas paper px-4">
       <LanguageSwitcher saveToProfile={false} />
       <Suspense>
         <LoginForm />

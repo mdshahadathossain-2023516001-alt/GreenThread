@@ -23,13 +23,16 @@
     "knowledge": "Knowledge base",
     "settings": "Settings",
     "uploads": "Upload data",
-    "audit": "Audit"
+    "audit": "Audit",
+    "more": "More",
+    "all_sections": "All sections"
   },
   "roles": {
     "factory_admin": "Factory admin",
     "energy_manager": "Energy manager",
     "merchandiser": "Merchandiser",
-    "auditor": "Auditor"
+    "auditor": "Auditor",
+    "compliance_officer": "Compliance officer"
   },
   "range": {
     "label": "Date range",
@@ -88,5 +91,47 @@
     "not_configured": "This feature is not set up on the server yet.",
     "assistant_failed": "The assistant could not answer. Please try again.",
     "cannot_load": "The document could not be read."
+  },
+  "provenance": {
+    "label": "Data source",
+    "measured": "Measured",
+    "bill": "From bill",
+    "estimated": "Estimated",
+    "estimated_confidence": "Estimated · {{pct}}",
+    "simulated": "Simulated (demo)"
+  },
+  "stepper": {
+    "label": "Progress",
+    "done": "completed",
+    "current": "current step",
+    "upcoming": "not started",
+    "error": "needs attention"
+  },
+  "dialog": {
+    "cancel": "Cancel",
+    "confirm": "Confirm"
+  },
+  "toast": {
+    "region": "Notifications",
+    "dismiss": "Dismiss"
+  },
+  "shell": {
+    "factory": "Factory",
+    "account": "Account",
+    "signed_in_as": "Signed in as"
+  },
+  "picker": {
+    "tariff": "Tariff",
+    "no_tariff": "No tariff set",
+    "this_month": "This month",
+    "no_data": "No data this month yet",
+    "sources": "Data sources this month"
+  },
+  "theme": {
+    "label": "Appearance",
+    "system": "Device",
+    "light": "Light",
+    "dark": "Dark",
+    "system_hint": "Follows your phone or computer"
   }
 }
