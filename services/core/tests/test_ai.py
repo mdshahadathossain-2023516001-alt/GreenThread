@@ -391,6 +391,8 @@ def test_data_agent_usage_is_logged(client, user_headers, conn, monkeypatch):
 
 def test_task_names_cover_the_usage_table():
     sql = (ROOT / "supabase/migrations/20261207000005_ai_costs.sql").read_text()
-    for task in models.ROUTES:
-        assert f"'{task}'" in sql
+    for routes in models.ROUTES.values():
+        for task in routes:
+            assert f"'{task}'" in sql
+    assert set(models.ROUTES["gemini"]) == set(models.ROUTES["anthropic"]), "both providers route every task"
     assert task_of({"system": [{"text": prompts.text("standards_qa")}]}) == "standards_qa"

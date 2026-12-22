@@ -96,8 +96,8 @@
     "label": "Data source",
     "measured": "Measured",
     "bill": "From bill",
-    "estimated": "AI-estimated",
-    "estimated_confidence": "AI-estimated · {{pct}}",
+    "estimated": "Estimated",
+    "estimated_confidence": "Estimated · {{pct}}",
     "simulated": "Simulated (demo)"
   },
   "stepper": {

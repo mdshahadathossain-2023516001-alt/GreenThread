@@ -9,7 +9,7 @@ const LOOK: Record<SourceType, string> = {
 };
 
 /** Where a value comes from, drawn the same way everywhere: solid for meter and bill
- *  data, a dashed outline for AI estimates, dotted for demo data, each with a small
+ *  data, a dashed outline for estimates, dotted for demo data, each with a small
  *  line in the same pattern as the chart and thread lines, and always a text label:
  *  never colour alone. Server-safe; the caller passes the translated label
  *  (ProvenanceBadge does that in client components). */

@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Index the shared knowledge-base documents for the compliance assistant (platform admin task).
 
-    DATABASE_URL=... OPENAI_API_KEY=... services/core/.venv/bin/python scripts/load_kb.py [options]
+    DATABASE_URL=... GEMINI_API_KEY=... services/core/.venv/bin/python scripts/load_kb.py [options]
+    (embeddings: EMBEDDINGS_PROVIDER=gemini by default; =openai needs OPENAI_API_KEY)
 
     --list FILE        documents to index (default scripts/kb_starter.json)
     --rechunk          re-index documents that are already indexed (by section, with topics)
@@ -38,15 +39,37 @@ def main() -> int:
     if not args.database_url:
         ap.error("set DATABASE_URL or --database-url")
     os.environ["DATABASE_URL"] = args.database_url
-    files = dict(f.split("=", 1) for f in args.file)
+    # every Gemini passage vector is kept here as it arrives, so a run stopped by a quota
+    # resumes without sending the same passages again (services/core/.data is not committed)
+    os.environ.setdefault("GEMINI_EMBED_CACHE", str(ROOT / "services/core/.data/embed-cache.jsonl"))
+    items = json.loads(args.list.read_text())["documents"]
+    titles = [item["title"] for item in items]
+    files = {}
+    for f in args.file:
+        title, sep, path = f.partition("=")
+        if not sep or not title.strip() or not path.strip():
+            ap.error(f'--file needs "TITLE=PATH", got {f!r}. Titles:\n  ' + "\n  ".join(titles))
+        if title.strip() not in titles:
+            ap.error(f"--file: no document titled {title.strip()!r} in {args.list.name}. Titles:\n  " + "\n  ".join(titles))
+        if not Path(path.strip().strip('"')).is_file():
+            ap.error(f"--file: {path.strip()!r} is not a file")
+        files[title.strip()] = path.strip().strip('"')
+
+    import logging
 
     import psycopg
     from psycopg.rows import dict_row
 
+    logging.getLogger("pypdf").setLevel(logging.ERROR)     # font-encoding notices from some PDFs are harmless
+    progress = logging.StreamHandler(sys.stdout)            # "<title>: N passages ...", "embedded 50/N passages"
+    progress.setFormatter(logging.Formatter("        %(message)s"))
+    kb_log = logging.getLogger("greenthread.kb")
+    kb_log.addHandler(progress)
+    kb_log.setLevel(logging.INFO)
+    kb_log.propagate = False
     from app import storage
     from app.assistant import reference, store
 
-    items = json.loads(args.list.read_text())["documents"]
     failed = 0
     with psycopg.connect(args.database_url, row_factory=dict_row) as conn:
         if args.reference:
@@ -77,19 +100,36 @@ def main() -> int:
                 print(f"failed  {title}: {e}")
                 failed += 1
                 continue
-            out = store.index_document(conn, factory_id=None, title=title, doc_type=item["doc_type"],
-                                       language=item.get("language", "en"), source_url=item.get("url"), docs=docs,
-                                       storage_path=None, uploaded_by=None, topics=item.get("topics"),
-                                       source=item.get("source"), year=item.get("year"), version=item.get("version"),
-                                       document_id=existing["id"] if existing else None)
-            ext = "pdf" if ctype == "application/pdf" else "html" if ctype == "text/html" else "txt"
-            path = f"shared/{out['document_id']}.{ext}"
-            storage.put("kb", path, data, ctype)
-            conn.execute("update public.kb_documents set storage_path = %s where id = %s", (path, out["document_id"]))
-            conn.commit()
+            print(f"loading {title}", flush=True)
+            try:
+                out = store.index_document(conn, factory_id=None, title=title, doc_type=item["doc_type"],
+                                           language=item.get("language", "en"), source_url=item.get("url"), docs=docs,
+                                           storage_path=None, uploaded_by=None, topics=item.get("topics"),
+                                           source=item.get("source"), year=item.get("year"), version=item.get("version"),
+                                           document_id=existing["id"] if existing else None)
+                ext = "pdf" if ctype == "application/pdf" else "html" if ctype == "text/html" else "txt"
+                path = f"shared/{out['document_id']}.{ext}"
+                storage.put("kb", path, data, ctype)
+                conn.execute("update public.kb_documents set storage_path = %s where id = %s", (path, out["document_id"]))
+                conn.commit()                    # each finished document is kept, so a rerun resumes here
+            except store.QuotaExceeded as e:
+                conn.rollback()
+                print(f"stopped {title}: {e}")
+                print("        Finished documents are saved, and every passage embedded so far is cached. Run the"
+                      " same command again once the quota resets: it skips finished documents and only sends"
+                      " the passages still missing.")
+                return 1
+            except Exception as e:  # noqa: BLE001 - report and carry on with the other documents
+                conn.rollback()
+                print(f"failed  {title}: {e}")
+                failed += 1
+                continue
             print(f"{out['status']:7} {title} ({out['chunks']} chunks, {out.get('sections', 0)} sections)")
     return 1 if failed else 0
 
 
 if __name__ == "__main__":
+    import _dotenv                      # services/core/.env, unless already set in the shell
+
+    _dotenv.load()
     sys.exit(main())

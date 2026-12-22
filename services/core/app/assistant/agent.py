@@ -1,4 +1,6 @@
-"""Compliance assistant: retrieved passages + factory-data tools + Claude (via langchain-anthropic).
+"""Compliance assistant: retrieved passages + factory-data tools + a chat model through LangChain
+(Gemini via langchain-google-genai with LLM_PROVIDER=gemini, the default; Claude via
+langchain-anthropic with LLM_PROVIDER=anthropic).
 
 Retrieval (plan 3): the question's topic comes from a keyword map (small model as
 fallback); the top 4 passages within that topic are searched; if the best one is
@@ -7,7 +9,7 @@ knowledge base" without calling the model. Each cited passage carries its source
 year and section path.
 
 Routing (plan 3): a knowledge question with matching passages goes to the
-standards_qa prompt (Sonnet, JSON schema: answer, citations, found); questions
+standards_qa prompt (the strong model, JSON schema: answer, citations, found); questions
 about the factory's own data go to the tool-using agent. Every call is logged to
 ai_usage and stops once the factory's monthly AI budget is spent.
 
@@ -19,14 +21,16 @@ Grounding rules, enforced in code and not only in the prompt:
     otherwise the model gets one chance to fix it, then the answer is withheld
   * the model never sees another factory's data: tools and search run as the user
 
-Newer Claude models do not take a temperature parameter, so determinism comes
+No temperature is set (newer Claude models do not take one), so determinism comes
 from these checks rather than from sampling settings.
 """
 from __future__ import annotations
 
 import json
+import logging
 import os
 import re
+import time
 from collections.abc import Iterator
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -36,7 +40,7 @@ from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, System
 
 from ..ai import client as ai
 from ..ai import prompts
-from ..ai.models import model_for
+from ..ai.models import model_for, provider
 from ..ai.schemas import StandardsAnswer
 from ..config import get_settings
 from . import topics as topic_tags
@@ -129,7 +133,17 @@ def text_of(msg: BaseMessage) -> str:
 
 
 def get_chat_model():
-    """Claude through langchain-anthropic. Credentials come from ANTHROPIC_API_KEY."""
+    """The assistant's chat model for LLM_PROVIDER: Gemini through langchain-google-genai
+    (GEMINI_API_KEY) or Claude through langchain-anthropic (ANTHROPIC_API_KEY)."""
+    if provider() == "gemini":
+        key = ai.gemini_key()
+        if not key:
+            raise NotConfigured("GEMINI_API_KEY is not set")
+        from langchain_google_genai import ChatGoogleGenerativeAI
+
+        # thinking tokens count against max_output_tokens on Gemini: leave room for them
+        return ChatGoogleGenerativeAI(model=model_for("assistant"), google_api_key=key,
+                                      max_output_tokens=4096 + ai.THINKING_ALLOWANCE["medium"], max_retries=2, timeout=120)
     if not os.environ.get("ANTHROPIC_API_KEY"):
         raise NotConfigured("ANTHROPIC_API_KEY is not set")
     from langchain_anthropic import ChatAnthropic
@@ -236,26 +250,37 @@ def standards_answer(conn, user: dict, factory: dict, question: str, src: "Sourc
             "outcome": "ok"}
 
 
+log = logging.getLogger("greenthread.assistant")
+
+
 def run(conn, user: dict, factory: dict, question: str, history: list[dict] | None = None,
         model=None, embeddings=None, topic_classifier=_DEFAULT) -> Iterator[tuple[str, dict]]:
     """Answer one question. Yields (event, data): status, sources, tool, answer."""
     lang = language_of(question)
     tz = factory["timezone"]
     src = Sources()
+    t0 = time.monotonic()
+
+    def took(since: float) -> str:
+        return f"{time.monotonic() - since:.1f}s"
 
     if topic_classifier is _DEFAULT:
         topic_classifier = topic_tags.model_classifier(conn, factory["id"], user.get("sub"))
+    t = time.monotonic()
     topics, how = topic_tags.classify_question(question, topic_classifier)
     data_question = topic_tags.is_data_question(question)
+    log.info("ask: topics %s (%s), data question %s, %s", topics or "none", how, data_question, took(t))
 
     yield "status", {"step": "searching_documents", "topics": topics}
     searched = False
+    t = time.monotonic()
     try:
         store = PgVectorStore(conn, embeddings or get_embeddings(), factory_id=factory["id"], user=user)
         found = src.add_passages(store.similarity_search_with_score(question, k=get_settings().retrieval_k, topics=topics))
         searched = True
     except NotConfigured:
         store, found = None, []
+    log.info("ask: document search found %d passages, %s", len(found), took(t))
     yield "sources", {"passages": [{k: v for k, v in p.items() if k != "text"} for p in found], "topics": topics,
                       "topic_source": how}
 
@@ -287,7 +312,10 @@ def run(conn, user: dict, factory: dict, question: str, history: list[dict] | No
         """Tool loop; yields tool events and returns the final text (None if it never settles)."""
         for _ in range(MAX_TOOL_ROUNDS):
             ai.check_budget(conn, factory["id"], task="assistant", model=model_for("assistant"), user_id=user.get("sub"))
+            t = time.monotonic()
             reply = llm.invoke([system(), *convo])
+            log.info("ask: model round %s, %s, tool calls: %s", len(convo), took(t),
+                     ", ".join(tc["name"] for tc in reply.tool_calls) or "none")
             log_chat_usage(conn, reply, factory["id"], user.get("sub"))
             convo.append(reply)
             if not reply.tool_calls:
@@ -298,10 +326,12 @@ def run(conn, user: dict, factory: dict, question: str, history: list[dict] | No
                 if tool is None:
                     result = json.dumps({"error": f"unknown tool {tc['name']}"})
                 else:
+                    t = time.monotonic()
                     try:
                         result = tool.invoke(tc["args"])
                     except Exception as e:  # noqa: BLE001 - report tool errors to the model
                         result = json.dumps({"error": str(e)[:300]})
+                    log.info("ask: tool %s, %s", tc["name"], took(t))
                 label = f"T{len(src.tool_results) + 1}"
                 src.tool_results.append({"label": label, "tool": tc["name"], "args": tc["args"], "result": result})
                 convo.append(ToolMessage(f"[{label}] {result}", tool_call_id=tc["id"]))
@@ -338,6 +368,7 @@ def run(conn, user: dict, factory: dict, question: str, history: list[dict] | No
     else:
         text = (UNVERIFIED_TEXT if outcome == "unverified" else NOT_FOUND_TEXT)[lang]
         citations = []
+    log.info("ask: answered (%s) in %s", outcome, took(t0))
     yield "answer", {"text": text, "citations": citations, "not_found": outcome != "ok", "outcome": outcome,
                      "unverified_numbers": unverified if outcome == "unverified" else [], "language": lang,
                      "tool_calls": [{"label": t["label"], "tool": t["tool"], "args": t["args"]} for t in src.tool_results],

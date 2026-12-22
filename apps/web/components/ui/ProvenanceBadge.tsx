@@ -6,7 +6,7 @@ import { useFormat } from "@/lib/format";
 import { ProvenanceTag } from "./ProvenanceTag";
 
 /** ProvenanceTag with its label translated: "Measured", "From bill",
- *  "AI-estimated · 87%", "Simulated (demo)". */
+ *  "Estimated · 87%", "Simulated (demo)". */
 export function ProvenanceBadge({ source, confidence, className = "" }: {
   source: SourceType; confidence?: number | null; className?: string;
 }) {

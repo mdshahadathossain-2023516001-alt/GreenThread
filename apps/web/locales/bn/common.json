@@ -96,8 +96,8 @@
     "label": "তথ্যের উৎস",
     "measured": "মিটারে মাপা",
     "bill": "বিল থেকে",
-    "estimated": "এআই-অনুমিত",
-    "estimated_confidence": "এআই-অনুমিত · {{pct}}",
+    "estimated": "অনুমিত",
+    "estimated_confidence": "অনুমিত · {{pct}}",
     "simulated": "সিমুলেটেড (ডেমো)"
   },
   "stepper": {

@@ -1,5 +1,5 @@
 // The provenance rule made visible (docs/greenthread-frontend-plan.md, "Provenance
-// styles"): measured, bill, AI-estimated and simulated values look different
+// styles"): measured, bill, estimated and simulated values look different
 // everywhere, in badges, chart lines and thread lines. Never by colour alone:
 // each source type also has a line pattern, and badges always carry a text label.
 // Colours are the CSS variables in app/globals.css, which read tailwind.config.ts.

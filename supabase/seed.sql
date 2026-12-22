@@ -19,10 +19,10 @@ insert into public.emission_factors (id, country, energy_source, kg_co2e_per_uni
   ('e0000000-0000-4000-8000-000000000002', 'BD', 'natural_gas', 1.98, 'm3', 2026, '2020-01-01',
    'IPCC 2006 default 56.1 t CO2/TJ x NCV 35.3 MJ/m3 (Titas pipeline gas)',
    'https://www.ipcc-nggip.iges.or.jp/public/2006gl/vol2.html', false,
-   'TODO: the 35.3 MJ/m3 calorific value is not confirmed. Enter the Titas gas analysis in fuel_properties and run derive_fuel_factor().'),
+   'Superseded for all data by the factor derived in migration 20261221000001 (verified IPCC values, assumed density 0.68 kg/m3).'),
   ('e0000000-0000-4000-8000-000000000003', 'GLOBAL', 'diesel', 2.68, 'L', 2026, '2020-01-01',
    'IPCC 2006 default 74.1 t CO2/TJ x NCV 36.2 MJ/L', 'https://www.ipcc-nggip.iges.or.jp/public/2006gl/vol2.html', false,
-   'TODO: the 36.2 MJ/L calorific value is not confirmed. Enter diesel density in fuel_properties and run derive_fuel_factor().'),
+   'Superseded for all data by the factor derived in migration 20261221000001 (verified IPCC values, assumed density 0.84 kg/L).'),
   ('e0000000-0000-4000-8000-000000000004', 'GLOBAL', 'lpg', 1.51, 'L', 2026, '2020-01-01',
    'IPCC 2006 default 63.1 t CO2/TJ x NCV 23.9 MJ/L', 'https://www.ipcc-nggip.iges.or.jp/public/2006gl/vol2.html', false,
    'TODO: confirm the per-TJ factor and calorific value against IPCC 2006 Vol. 2.'),
@@ -32,26 +32,28 @@ insert into public.emission_factors (id, country, energy_source, kg_co2e_per_uni
   ('e0000000-0000-4000-8000-000000000006', 'GLOBAL', 'natural_gas', 56100, 'TJ', 2006, '2006-01-01',
    'IPCC 2006 Guidelines, Vol. 2, Ch. 2, Table 2.2: natural gas, stationary combustion, 56,100 kg CO2/TJ',
    'https://www.ipcc-nggip.iges.or.jp/public/2006gl/pdf/2_Volume2/V2_2_Ch2_Stationary_Combustion.pdf', false,
-   'TODO: confirm against the cited table; the IPCC site refused automated download when this was seeded.'),
+   'Superseded by e0000000-0000-4000-8000-000000000008 (same value, checked against EU 2018/2066 Annex VI, migration 20261221000001).'),
   ('e0000000-0000-4000-8000-000000000007', 'GLOBAL', 'diesel', 74100, 'TJ', 2006, '2006-01-01',
    'IPCC 2006 Guidelines, Vol. 2, Ch. 2, Table 2.2: gas/diesel oil, stationary combustion, 74,100 kg CO2/TJ',
    'https://www.ipcc-nggip.iges.or.jp/public/2006gl/pdf/2_Volume2/V2_2_Ch2_Stationary_Combustion.pdf', false,
-   'TODO: confirm against the cited table; the IPCC site refused automated download when this was seeded.')
+   'Superseded by e0000000-0000-4000-8000-000000000009 (same value, checked against EU 2018/2066 Annex VI, migration 20261221000001).')
 on conflict do nothing;
 
 -- Calorific values and densities that turn m3 of Titas gas and litres of diesel into TJ.
--- Values are left empty (null) where no source could be confirmed.
-insert into public.fuel_properties (fuel, property, value, unit, source_name, source_url, verified, todo) values
-  ('natural_gas', 'ncv', 48.0, 'TJ/Gg', 'IPCC 2006 Guidelines, Vol. 2, Ch. 1, Table 1.2 (natural gas NCV)',
-   'https://www.ipcc-nggip.iges.or.jp/public/2006gl/pdf/2_Volume2/V2_1_Ch1_Introduction.pdf', false,
-   'Confirm against the cited table (automated download was refused). Titas gas may differ from the IPCC default: prefer its own gas analysis.'),
-  ('natural_gas', 'density', null, 'kg/m3', 'Titas Gas / Petrobangla gas composition analysis (to be entered)', null, false,
-   'Enter the density at the billing reference conditions from Titas or Petrobangla; no confirmed public value was found.'),
-  ('diesel', 'ncv', 43.0, 'TJ/Gg', 'IPCC 2006 Guidelines, Vol. 2, Ch. 1, Table 1.2 (gas/diesel oil NCV)',
-   'https://www.ipcc-nggip.iges.or.jp/public/2006gl/pdf/2_Volume2/V2_1_Ch1_Introduction.pdf', false,
-   'Confirm against the cited table (automated download was refused).'),
-  ('diesel', 'density', null, 'kg/L', 'Bangladesh diesel specification (BSTI / BPC) (to be entered)', null, false,
-   'Enter the density from the national fuel specification; no confirmed public value was found.')
+-- The same rows are written by migration 20261221000001 (which runs first on a fresh
+-- database); they are repeated here so the seed reads on its own. Calorific values
+-- are verified; the densities are assumptions until Titas / BPC figures replace them.
+insert into public.fuel_properties (fuel, property, value, unit, source_name, source_url, verified, status, note) values
+  ('natural_gas', 'ncv', 48.0, 'TJ/Gg', 'IPCC 2006 GL via EU 2018/2066 Annex VI, Table 1 (natural gas NCV)',
+   'https://www.legislation.gov.uk/eur/2018/2066/annex/VI', true, 'verified',
+   'Checked against Table 1 on 2026-12-21: 48,0 TJ/Gg. Titas gas may differ from this IPCC default; its own gas analysis would be better.'),
+  ('natural_gas', 'density', 0.68, 'kg/m3', 'Assumption: near-pure methane at about 15 C', null, false, 'assumption',
+   'Assumption, not a measured value: Bangladesh pipeline gas is 95-99% methane, and methane at about 15 C and 1 atm is about 0.68 kg/m3. Replace with the density at billing reference conditions from the Titas / Petrobangla gas analysis.'),
+  ('diesel', 'ncv', 43.0, 'TJ/Gg', 'IPCC 2006 GL via EU 2018/2066 Annex VI, Table 1 (gas/diesel oil NCV)',
+   'https://www.legislation.gov.uk/eur/2018/2066/annex/VI', true, 'verified',
+   'Checked against Table 1 on 2026-12-21: 43,0 TJ/Gg.'),
+  ('diesel', 'density', 0.84, 'kg/L', 'Assumption: typical automotive diesel at 15 C', null, false, 'assumption',
+   'Assumption, not a measured value: diesel is typically 0.82-0.86 kg/L at 15 C. Replace with the density from the BPC / BSTI diesel specification.')
 on conflict do nothing;
 
 -- ---------------------------------------------------------------------------
@@ -135,7 +137,8 @@ begin
       ('a0000000-0000-4000-8000-000000000002'::uuid, 'energy@demo.greenthread.test',  'energy_manager'),
       ('a0000000-0000-4000-8000-000000000003'::uuid, 'merch@demo.greenthread.test',   'merchandiser'),
       ('a0000000-0000-4000-8000-000000000004'::uuid, 'auditor@demo.greenthread.test', 'auditor'),
-      ('a0000000-0000-4000-8000-000000000005'::uuid, 'buyer@demo.greenthread.test',   'buyer')) as t(id, email, role)
+      ('a0000000-0000-4000-8000-000000000005'::uuid, 'buyer@demo.greenthread.test',   'buyer'),
+      ('a0000000-0000-4000-8000-000000000006'::uuid, 'compliance@demo.greenthread.test', 'compliance_officer')) as t(id, email, role)
   loop
     execute $q$
       insert into auth.users (instance_id, id, aud, role, email, encrypted_password, email_confirmed_at,

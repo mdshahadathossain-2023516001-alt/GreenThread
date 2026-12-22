@@ -14,6 +14,8 @@ export type Database = {
           submitted_at: string;
           collected_at: string | null;
           error: string | null;
+          provider: string;
+          model: string | null;
         };
         Insert: {
           id?: string;
@@ -24,6 +26,8 @@ export type Database = {
           submitted_at?: string;
           collected_at?: string | null;
           error?: string | null;
+          provider?: string;
+          model?: string | null;
         };
         Update: {
           id?: string;
@@ -34,6 +38,8 @@ export type Database = {
           submitted_at?: string;
           collected_at?: string | null;
           error?: string | null;
+          provider?: string;
+          model?: string | null;
         };
         Relationships: [];
       };
@@ -51,6 +57,60 @@ export type Database = {
         Update: {
           factory_id?: string;
           monthly_limit_usd?: number;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
+      ai_model_prices: {
+        Row: {
+          model: string;
+          provider: string;
+          kind: string;
+          input_per_mtok: number;
+          output_per_mtok: number;
+          cache_read_per_mtok: number;
+          cache_write_per_mtok: number | null;
+          cache_storage_per_mtok_hour: number;
+          batch_input_per_mtok: number | null;
+          batch_output_per_mtok: number | null;
+          batch_cache_read_per_mtok: number | null;
+          source_url: string;
+          checked_on: string;
+          notes: string | null;
+          updated_at: string;
+        };
+        Insert: {
+          model: string;
+          provider: string;
+          kind?: string;
+          input_per_mtok: number;
+          output_per_mtok?: number;
+          cache_read_per_mtok?: number;
+          cache_write_per_mtok?: number | null;
+          cache_storage_per_mtok_hour?: number;
+          batch_input_per_mtok?: number | null;
+          batch_output_per_mtok?: number | null;
+          batch_cache_read_per_mtok?: number | null;
+          source_url: string;
+          checked_on: string;
+          notes?: string | null;
+          updated_at?: string;
+        };
+        Update: {
+          model?: string;
+          provider?: string;
+          kind?: string;
+          input_per_mtok?: number;
+          output_per_mtok?: number;
+          cache_read_per_mtok?: number;
+          cache_write_per_mtok?: number | null;
+          cache_storage_per_mtok_hour?: number;
+          batch_input_per_mtok?: number | null;
+          batch_output_per_mtok?: number | null;
+          batch_cache_read_per_mtok?: number | null;
+          source_url?: string;
+          checked_on?: string;
+          notes?: string | null;
           updated_at?: string;
         };
         Relationships: [];
@@ -498,6 +558,7 @@ export type Database = {
           created_at: string;
           verified: boolean;
           notes: string | null;
+          estimated: boolean;
         };
         Insert: {
           id?: string;
@@ -512,6 +573,7 @@ export type Database = {
           created_at?: string;
           verified?: boolean;
           notes?: string | null;
+          estimated?: boolean;
         };
         Update: {
           id?: string;
@@ -526,6 +588,7 @@ export type Database = {
           created_at?: string;
           verified?: boolean;
           notes?: string | null;
+          estimated?: boolean;
         };
         Relationships: [];
       };
@@ -791,6 +854,8 @@ export type Database = {
           todo: string | null;
           valid_from: string;
           created_at: string;
+          status: string;
+          note: string | null;
         };
         Insert: {
           id?: string;
@@ -804,6 +869,8 @@ export type Database = {
           todo?: string | null;
           valid_from?: string;
           created_at?: string;
+          status?: string;
+          note?: string | null;
         };
         Update: {
           id?: string;
@@ -817,6 +884,8 @@ export type Database = {
           todo?: string | null;
           valid_from?: string;
           created_at?: string;
+          status?: string;
+          note?: string | null;
         };
         Relationships: [];
       };
@@ -916,7 +985,7 @@ export type Database = {
           source?: string | null;
           year?: number | null;
           topic?: string[];
-          embedding_model?: string;
+          embedding_model: string;
           embedding_bge?: unknown | null;
         };
         Update: {
@@ -2003,7 +2072,7 @@ export type Database = {
       invite_member: { Args: { p_factory: string; p_email: string; p_role: Database["public"]["Enums"]["member_role"]; p_valid_until?: string | null }; Returns: Json };
       is_buyer_of: { Args: { oid: string }; Returns: boolean };
       is_member: { Args: { fid: string; roles?: string[] | null }; Returns: boolean };
-      match_chunks: { Args: { query_embedding: unknown; p_factory_id: string; k?: number | null; p_topics?: string[] | null }; Returns: { id: number | null; document_id: string | null; chunk_index: number | null; content: string | null; metadata: Json | null; title: string | null; source_url: string | null; doc_type: string | null; factory_id: string | null; similarity: number | null; section_title: string | null; section_path: string | null; source: string | null; year: number | null; topic: string[] | null }[] };
+      match_chunks: { Args: { query_embedding: unknown; p_factory_id: string; k?: number | null; p_topics?: string[] | null; p_model?: string | null }; Returns: { id: number | null; document_id: string | null; chunk_index: number | null; content: string | null; metadata: Json | null; title: string | null; source_url: string | null; doc_type: string | null; factory_id: string | null; similarity: number | null; section_title: string | null; section_path: string | null; source: string | null; year: number | null; topic: string[] | null }[] };
       order_emission_parts: { Args: { p_order: string; p_from?: string | null; p_to?: string | null }; Returns: { bucket: string | null; line_id: string | null; energy_source: Database["public"]["Enums"]["energy_source"] | null; unit: string | null; share: number | null; energy: number | null; energy_raw: number | null; energy_filled: number | null; energy_estimated: number | null; energy_simulated: number | null; kg_co2e: number | null; kg_missing_factor: number | null; factor_ids: string[] | null }[] };
       payload_digest: { Args: { p: Json }; Returns: string };
       publish_passport: { Args: { p_passport: string; p_payload: Json; p_sha256: string; p_signature: string; p_key_id: string; p_slug: string; p_published_at: string; p_actor: string; p_reason?: string | null }; Returns: Database["public"]["Tables"]["passports"]["Row"] };

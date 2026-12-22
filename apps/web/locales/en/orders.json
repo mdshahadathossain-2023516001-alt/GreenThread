@@ -34,7 +34,7 @@
   "source_types": {
     "measured": "Measured",
     "bill": "From bill",
-    "estimated": "AI-estimated",
+    "estimated": "Estimated",
     "simulated": "Simulated (demo)"
   },
   "review": {

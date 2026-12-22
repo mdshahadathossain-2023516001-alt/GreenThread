@@ -14,7 +14,7 @@ Verification of phases 0–5 against the checklist in
 | `npm run build`, `npm run typecheck` and all tests pass after every phase | **Pass** | Every phase commit; final run below: web 21 tests, packages 6, both typechecks clean. |
 | No API call, data shape, auth rule or route path changed | **Pass** | See "Backend unchanged" below. |
 | Every screen works in Bangla and English with no overflowing text | **Pass** | See "Screen sweep" below. |
-| Measured, from bill, AI-estimated and simulated look different everywhere, with text labels | **Pass** | One source of truth (`lib/provenance.ts`, tested). Used by the passport (tags, source bar, line table), landing trust section, order detail, factory picker and dashboard tile. Each has its own line pattern (solid, solid grey, dashed stitch, dotted) and a text label. |
+| Measured, from bill, estimated and simulated look different everywhere, with text labels | **Pass** | One source of truth (`lib/provenance.ts`, tested). Used by the passport (tags, source bar, line table), landing trust section, order detail, factory picker and dashboard tile. Each has its own line pattern (solid, solid grey, dashed stitch, dotted) and a text label. |
 | Reduced motion turns every movement into a fade | **Pass** | See "Reduced motion" below. |
 | Fast route switching leaves no ScrollTrigger running | **Pass** | See "Route switching" below. |
 | Lighthouse targets met on the landing page and public passport | **Pass** | See "Lighthouse" below. |
@@ -179,7 +179,7 @@ Scheduler, uploads, assistant, orders, settings, audit and knowledge, redesigned
 **Checked:**
 - **Light mode is unchanged:** every sweep page was pixel-diffed against screenshots taken before phase 7. The only differences are the phone tables (orders, knowledge, audit at 375 px), and the chart x-axis tick labels on the dashboard, which also differ between two runs of the same build.
 - **Contrast,** from the CSS variables: in dark, every text role is ≥ 4.5:1 on every surface (lowest: `subtle` on `sunken`, 5.25). Focus ring, provenance lines and chart axis are ≥ 3:1.
-  - Light has five pairs that predate phase 7 and were left as they are, because light must not change: `subtle` (ink.500) on the grey fills (4.17–4.48), `faint` (ink.400) at 2.59, and the dashed AI-estimated line at 2.59, which also carries a pattern and a label.
+  - Light has five pairs that predate phase 7 and were left as they are, because light must not change: `subtle` (ink.500) on the grey fills (4.17–4.48), `faint` (ink.400) at 2.59, and the dashed estimated line at 2.59, which also carries a pattern and a label.
 - **Dark-mode DOM scan:** 14 pages (both orders), en and bn, 375 and 1280 px. No light background patches, and no text under 4.5:1 (3:1 for large text) against its real background. The scan was proven by planting a low-contrast paragraph, which it caught on all 14 pages.
 - **The 14-page sweep** in light and dark, each with full and reduced motion: 0 findings in each set of 56 page views.
 - **20 interaction checks:**
@@ -194,6 +194,13 @@ Scheduler, uploads, assistant, orders, settings, audit and knowledge, redesigned
   - at 1280 px the table is back;
   - chart data tables still scroll.
 - **The phase 6 checks** still pass (3 writes intercepted, none sent).
+
+## Merged with the backend branch (22 Dec)
+
+`claude/greenthread-backend` was merged in before the pull request.
+- **Assistant scroll fix:** it had the same fix as phase 6; one copy is kept.
+- **Passport:** each emission factor now says whether it is verified against its source, unverified, or estimated from an assumed fuel property. The new estimated-factor note is shown with the other notes.
+- **"Estimated" everywhere:** the backend branch renamed "AI-estimated" to "Estimated" on the order page, the PDF and the passport. The redesign's badges now say the same, in English and Bangla ("অনুমিত").
 
 ## 25 Dec rehearsal checklist
 

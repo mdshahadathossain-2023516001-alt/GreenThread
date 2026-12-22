@@ -11,10 +11,10 @@ insert into public.kb_documents (id, factory_id, title, doc_type, status) values
   ('d1000000-0000-4000-8000-000000000001', null, 'GHG Protocol', 'standard', 'ready'),
   ('d1000000-0000-4000-8000-000000000002', 'f0000000-0000-4000-8000-000000000001', 'Buyer code A', 'buyer_code', 'ready'),
   ('d1000000-0000-4000-8000-000000000003', 'f0000000-0000-4000-8000-000000000002', 'Buyer code B', 'buyer_code', 'ready');
-insert into public.kb_chunks (document_id, factory_id, chunk_index, content, embedding)
-  select 'd1000000-0000-4000-8000-000000000001'::uuid, null::uuid, 0, 'Scope 3 covers value chain emissions', x from v union all
-  select 'd1000000-0000-4000-8000-000000000002', 'f0000000-0000-4000-8000-000000000001', 0, 'Buyer A wants scope 3 data', x from v union all
-  select 'd1000000-0000-4000-8000-000000000003', 'f0000000-0000-4000-8000-000000000002', 0, 'Buyer B secret rule', x from v;
+insert into public.kb_chunks (document_id, factory_id, chunk_index, content, embedding, embedding_model)
+  select 'd1000000-0000-4000-8000-000000000001'::uuid, null::uuid, 0, 'Scope 3 covers value chain emissions', x, 'openai/text-embedding-3-small' from v union all
+  select 'd1000000-0000-4000-8000-000000000002', 'f0000000-0000-4000-8000-000000000001', 0, 'Buyer A wants scope 3 data', x, 'openai/text-embedding-3-small' from v union all
+  select 'd1000000-0000-4000-8000-000000000003', 'f0000000-0000-4000-8000-000000000002', 0, 'Buyer B secret rule', x, 'openai/text-embedding-3-small' from v;
 insert into public.assistant_threads (id, factory_id, user_id, title) values
   ('a1000000-0000-4000-8000-000000000001', 'f0000000-0000-4000-8000-000000000001', 'c0000000-0000-4000-8000-000000000002', 'Energy question');
 insert into public.assistant_messages (thread_id, factory_id, role, content) values
@@ -51,8 +51,9 @@ do $$ declare ok boolean := false; begin
     'asking with factory A id returns only the shared chunk';
   assert (select count(*) from public.kb_documents) = 2, 'shared + own documents';
   begin
-    insert into public.kb_chunks (document_id, factory_id, chunk_index, content, embedding)
-      select 'd1000000-0000-4000-8000-000000000003'::uuid, 'f0000000-0000-4000-8000-000000000002'::uuid, 1, 'x', y from v;
+    insert into public.kb_chunks (document_id, factory_id, chunk_index, content, embedding, embedding_model)
+      select 'd1000000-0000-4000-8000-000000000003'::uuid, 'f0000000-0000-4000-8000-000000000002'::uuid, 1, 'x', y,
+             'openai/text-embedding-3-small' from v;
   exception when insufficient_privilege then ok := true; end;
   assert ok, 'only the core service writes chunks';
 end $$;

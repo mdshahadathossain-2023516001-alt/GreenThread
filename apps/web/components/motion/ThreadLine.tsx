@@ -8,7 +8,7 @@ import { provenanceStyle } from "@/lib/provenance";
 /** A thread: the one decorative element. A 1.5 px line with rounded ends that
  *  connects related things (meter → line → order → passport), styled by where its
  *  data comes from: solid for measured or billed, a dashed running stitch for
- *  AI-estimated, dotted for simulated.
+ *  estimated, dotted for simulated.
  *
  *  It draws in from its start. DrawSVG works by rewriting stroke-dasharray, which
  *  would erase the stitch pattern, so the visible line keeps its pattern and a

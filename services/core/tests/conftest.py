@@ -29,12 +29,13 @@ os.environ["DATABASE_URL"] = DB_URL
 os.environ["CORE_API_KEY"] = "test-core-key"
 os.environ["BILL_LLM"] = "off"
 os.environ["EMBEDDINGS_PROVIDER"] = "hashing"          # offline embeddings for tests
+os.environ["GEMINI_EMBED_RPM"] = "0"                 # no pacing against the offline Gemini stand-in
 # hashing vectors score lower than real embeddings for the same match; tests of the
 # 0.75 production threshold set it explicitly (test_kb_sections.py)
 os.environ["RETRIEVAL_MIN_SIMILARITY"] = "0.3"
 os.environ["SUPABASE_JWT_SECRET"] = "test-jwt-secret-with-at-least-32-bytes"
-os.environ.pop("ANTHROPIC_API_KEY", None)
-os.environ.pop("OPENAI_API_KEY", None)
+for _key in ("ANTHROPIC_API_KEY", "OPENAI_API_KEY", "GEMINI_API_KEY", "GOOGLE_API_KEY"):
+    os.environ.pop(_key, None)          # no test may call a real model API
 os.environ.setdefault("LOCAL_STORAGE_DIR", str(Path(__file__).parent / ".storage"))
 # no Supabase Storage in tests: model files go to the local directory, by explicit opt-in
 os.environ["ALLOW_LOCAL_MODEL_STORAGE"] = "1"
@@ -139,14 +140,35 @@ def user_headers(headers):
 
 
 @pytest.fixture(autouse=True)
-def fake_ai():
-    """Every test runs with an offline Anthropic stand-in (tests/fake_anthropic.py);
-    a test scripts it by setting fake_ai.script / fake_ai.batch_script."""
+def fake_ai(monkeypatch):
+    """Every test runs offline: the Anthropic stand-in (tests/fake_anthropic.py) and the
+    Gemini stand-in (tests/fake_gemini.py) replace the real clients, and creating a
+    real Gemini client fails. Tests run with LLM_PROVIDER=anthropic unless they use
+    the fake_gemini fixture; a test scripts a fake by setting .script / .batch_script."""
+    import google.genai
+
     from app.ai import client as ai
 
     from .fake_anthropic import FakeAnthropic
+    from .fake_gemini import FakeGemini
 
+    class NoRealClient(google.genai.Client):
+        def __init__(self, *a, **kw):
+            raise AssertionError("tests must not create a real Gemini client")
+
+    monkeypatch.setattr(google.genai, "Client", NoRealClient)
+    monkeypatch.setenv("LLM_PROVIDER", "anthropic")
     fake = FakeAnthropic()
-    ai.set_client(fake)
+    ai.set_client(fake, "anthropic")
+    ai.set_client(FakeGemini(), "gemini")
     yield fake
     ai.set_client(None)
+
+
+@pytest.fixture
+def fake_gemini(fake_ai, monkeypatch):
+    """The Gemini stand-in, with LLM_PROVIDER=gemini (the production default)."""
+    from app.ai import client as ai
+
+    monkeypatch.setenv("LLM_PROVIDER", "gemini")
+    return ai.get_client("gemini")

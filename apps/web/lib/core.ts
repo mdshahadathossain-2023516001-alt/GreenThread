@@ -21,8 +21,8 @@ export async function callCore(path: string, init: { json?: unknown; form?: Form
       body: bodyInit,
       signal: AbortSignal.timeout(init.timeoutMs ?? 120_000),
     });
-  } catch {
-    throw new ApiError(503, "core_unavailable", "the ingestion service did not respond");
+  } catch (e) {
+    throw unreachable("ingestion", base, init.timeoutMs ?? 120_000, e);
   }
   const data = await res.json().catch(() => null);
   if (!res.ok) {
@@ -47,9 +47,20 @@ export async function coreFetch(path: string, init: { body: BodyInit; contentTyp
       body: init.body,
       signal: AbortSignal.timeout(init.timeoutMs ?? 180_000),
     });
-  } catch {
-    throw new ApiError(503, "core_unavailable", "the assistant service did not respond");
+  } catch (e) {
+    throw unreachable("assistant", base, init.timeoutMs ?? 180_000, e);
   }
+}
+
+/** Says whether the core service timed out or could not be reached (not running, wrong CORE_URL). */
+function unreachable(service: string, base: string, timeoutMs: number, e: unknown): ApiError {
+  const err = e as { name?: string; cause?: { code?: string } } | null;
+  if (err?.name === "TimeoutError" || err?.name === "AbortError") {
+    return new ApiError(503, "core_unavailable", `the ${service} service did not respond within ${Math.round(timeoutMs / 1000)} s`);
+  }
+  const code = err?.cause?.code ? ` (${err.cause.code})` : "";
+  return new ApiError(503, "core_unavailable",
+    `could not reach the ${service} service at ${base}${code}; is it running, and is CORE_URL right?`);
 }
 
 export async function coreError(res: Response): Promise<ApiError> {

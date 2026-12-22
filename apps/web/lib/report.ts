@@ -191,7 +191,7 @@ export async function reportPdf(p: PassportRow): Promise<Uint8Array> {
 
   heading("Data quality");
   const sh = sourceShares(pl.data_quality);
-  text(`Measured ${pct(sh.measured)}   |   from bills ${pct(sh.bill)}   |   AI-estimated ${pct(sh.estimated)}   |   simulated (demo) ${pct(sh.simulated)}`, 40, 9);
+  text(`Measured ${pct(sh.measured)}   |   from bills ${pct(sh.bill)}   |   estimated ${pct(sh.estimated)}   |   simulated (demo) ${pct(sh.simulated)}`, 40, 9);
   y -= 14;
 
   heading("Emission factors");

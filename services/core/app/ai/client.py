@@ -1,28 +1,37 @@
-"""One way to call Claude for a task, with the plan-3 cost controls:
+"""One way to call a model for a task, with the plan-3 cost controls, on Gemini
+(LLM_PROVIDER=gemini, the default) or Claude (LLM_PROVIDER=anthropic):
 
-* model routing        models.model_for(task)
-* structured outputs   output_config.format = the task's JSON schema; the reply is
-                       validated with Pydantic and retried once on failure
-* prompt caching       the static system blocks (prompt, few-shot examples,
-                       emission-factor table) end with a cache_control marker
+* model routing        models.model_for(task): a fast model for bills and topics, a
+                       stronger one for passport text, standards answers, the assistant
+* structured outputs   the task's JSON schema (Claude: output_config.format; Gemini:
+                       response_json_schema); the reply is validated with Pydantic and
+                       retried once on failure
+* prompt caching       Claude: the static system blocks end with a cache_control marker.
+                       Gemini 4 models have implicit caching only: the same static system
+                       instruction goes first in every request, so a repeated prefix of
+                       4,096+ tokens is billed at the cached rate with no setup call
+* multimodal input     a bill's PDF or image is sent as a document/image block (Claude)
+                       or an inline_data part with its MIME type (Gemini)
 * budget guard         a factory past its monthly limit gets BudgetExceeded and
                        no call is made
 * usage log            every call (and every blocked or cached one) is written to
-                       ai_usage with its tokens and cost
+                       ai_usage with its tokens and cost (Gemini prices: ai_model_prices)
 
-Credentials come from ANTHROPIC_API_KEY (or `ant auth login` in development).
+Credentials: GEMINI_API_KEY for Gemini; ANTHROPIC_API_KEY (or `ant auth login` in
+development) for Claude.
 """
 from __future__ import annotations
 
 import json
 import logging
-from dataclasses import dataclass
+import os
+from dataclasses import dataclass, field
 from decimal import Decimal
 
 from pydantic import BaseModel, ValidationError
 
 from ..config import get_settings
-from .models import cost_usd, model_for
+from .models import cost_usd, model_for, provider
 from .schemas import api_schema
 
 log = logging.getLogger("greenthread.ai")
@@ -48,26 +57,59 @@ class Refused(AIError):
     code = "ai_refused"
 
 
-_client = None
+KEY_ENV = {"gemini": "GEMINI_API_KEY", "anthropic": "ANTHROPIC_API_KEY"}
+_clients: dict[str, object] = {}
 
 
-def get_client():
-    """The Anthropic client, created once. Raises NotConfigured without credentials."""
-    global _client
-    if _client is None:
-        try:
-            import anthropic
-
-            _client = anthropic.Anthropic(max_retries=2, timeout=120)
-        except Exception as e:  # noqa: BLE001 - missing package or credentials
-            raise NotConfigured(f"the Anthropic client could not be created: {e}") from e
-    return _client
+def gemini_key() -> str:
+    return os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY") or ""
 
 
-def set_client(client) -> None:
-    """Swap the client (tests use an offline fake)."""
-    global _client
-    _client = client
+def configured(prov: str | None = None) -> bool:
+    """True when the provider's API key is set."""
+    prov = prov or provider()
+    return bool(gemini_key()) if prov == "gemini" else bool(os.environ.get("ANTHROPIC_API_KEY"))
+
+
+def get_client(prov: str | None = None):
+    """The provider's client, created once. Raises NotConfigured without credentials."""
+    prov = prov or provider()
+    if prov not in _clients:
+        if prov == "gemini":
+            key = gemini_key()
+            if not key:
+                raise NotConfigured("GEMINI_API_KEY is not set")
+            try:
+                from google import genai
+                from google.genai import types
+
+                _clients[prov] = genai.Client(
+                    api_key=key, http_options=types.HttpOptions(timeout=120_000,
+                                                                retry_options=types.HttpRetryOptions(attempts=3)))
+            except NotConfigured:
+                raise
+            except Exception as e:  # noqa: BLE001 - missing package or bad options
+                raise NotConfigured(f"the Gemini client could not be created: {e}") from e
+        else:
+            try:
+                import anthropic
+
+                _clients[prov] = anthropic.Anthropic(max_retries=2, timeout=120)
+            except Exception as e:  # noqa: BLE001 - missing package or credentials
+                raise NotConfigured(f"the Anthropic client could not be created: {e}") from e
+    return _clients[prov]
+
+
+def set_client(client, prov: str | None = None) -> None:
+    """Swap a provider's client (tests use offline fakes). With client None, drop all
+    clients. Without prov, an object with .messages is taken as Anthropic's, else Gemini's."""
+    if client is None:
+        if prov:
+            _clients.pop(prov, None)
+        else:
+            _clients.clear()
+        return
+    _clients[prov or ("anthropic" if hasattr(client, "messages") else "gemini")] = client
 
 
 # ---------------------------------------------------------------------------
@@ -95,7 +137,7 @@ def log_usage(conn, *, task: str, model: str, outcome: str, factory_id: str | No
 
     tin, tout, tread, twrite = (n("input_tokens"), n("output_tokens"), n("cache_read_input_tokens"),
                                 n("cache_creation_input_tokens"))
-    cost = 0.0 if cached_result else cost_usd(model, tin, tout, tread, twrite, batch)
+    cost = 0.0 if cached_result else cost_usd(model, tin, tout, tread, twrite, batch, conn=conn)
     conn.execute(
         """insert into public.ai_usage (factory_id, user_id, task, model, input_tokens, output_tokens, cache_read_tokens,
                                         cache_write_tokens, cost_usd, batch, cached_result, outcome, ref, request_id)
@@ -119,8 +161,9 @@ def check_budget(conn, factory_id: str | None, *, task: str, model: str, user_id
 # Requests
 # ---------------------------------------------------------------------------
 def system_blocks(*texts: str) -> list[dict]:
-    """Static system text as blocks; the last one carries the cache marker, so the
-    whole static prefix is cached (5-minute TTL) and later calls read it at ~0.1x."""
+    """Static system text as blocks; the last one carries the Claude cache marker, so the
+    whole static prefix is cached (5-minute TTL) and later calls read it at ~0.1x.
+    Gemini gets the same text, joined, as its system instruction."""
     blocks = [{"type": "text", "text": t} for t in texts if t]
     if blocks:
         blocks[-1]["cache_control"] = {"type": "ephemeral"}
@@ -138,10 +181,20 @@ class Request:
 
     def params(self, messages: list[dict] | None = None) -> dict:
         """Messages API parameters (also used as a Message Batches request)."""
-        return {"model": model_for(self.task), "max_tokens": self.max_tokens, "system": self.system,
+        return {"model": model_for(self.task, "anthropic"), "max_tokens": self.max_tokens, "system": self.system,
                 "messages": messages or [{"role": "user", "content": self.content}],
                 "output_config": {"effort": self.effort,
                                   "format": {"type": "json_schema", "schema": api_schema(self.schema)}}}
+
+
+@dataclass
+class Reply:
+    """A provider's answer in one shape: stop is "ok", "refusal" or "max_tokens"."""
+    text: str
+    stop: str
+    usage: dict | object | None
+    request_id: str | None = None
+    turn: object | None = field(default=None, repr=False)     # Gemini: the model's Content, kept for the retry
 
 
 def response_text(resp) -> str:
@@ -156,47 +209,170 @@ def validate(schema: type[BaseModel], text: str) -> BaseModel:
     return schema.model_validate_json(text)
 
 
+# ---------------------------------------------------------------------------
+# Gemini request and reply
+# ---------------------------------------------------------------------------
+GEMINI_THINKING = {"low": "LOW", "medium": "MEDIUM", "high": "HIGH"}
+# Gemini counts thinking tokens against max_output_tokens; leave room for them on top
+# of the answer's own limit so a reply is not cut off by the model's reasoning
+THINKING_ALLOWANCE = {"low": 2048, "medium": 8192, "high": 16384}
+# finish reasons that mean the model (or Google's filters) declined to answer
+GEMINI_REFUSALS = {"SAFETY", "PROHIBITED_CONTENT", "BLOCKLIST", "SPII", "RECITATION", "LANGUAGE", "IMAGE_SAFETY",
+                   "IMAGE_PROHIBITED_CONTENT", "MODEL_ARMOR"}
+
+
+def gemini_system(blocks: list[dict]) -> str:
+    return "\n\n".join(b["text"] for b in blocks if b.get("type") == "text" and b.get("text"))
+
+
+def gemini_parts(content) -> list:
+    """Claude-style content (a string, or text/document/image blocks with base64 data)
+    as Gemini parts; files become inline_data with their MIME type."""
+    import base64
+
+    from google.genai import types
+
+    if isinstance(content, str):
+        return [types.Part(text=content)]
+    parts = []
+    for b in content:
+        kind = b.get("type")
+        if kind == "text":
+            parts.append(types.Part(text=b["text"]))
+        elif kind in ("document", "image") and b.get("source", {}).get("type") == "base64":
+            src = b["source"]
+            parts.append(types.Part.from_bytes(data=base64.b64decode(src["data"]), mime_type=src["media_type"]))
+    return parts
+
+
+def gemini_contents(turns: list[dict]) -> list:
+    from google.genai import types
+
+    out = []
+    for t in turns:
+        if t.get("turn") is not None:
+            out.append(t["turn"])                  # the model's own reply, thought signatures intact
+        else:
+            out.append(types.Content(role="model" if t["role"] == "assistant" else "user", parts=gemini_parts(t["content"])))
+    return out
+
+
+def gemini_config(req: Request):
+    from google.genai import types
+
+    return types.GenerateContentConfig(
+        system_instruction=gemini_system(req.system) or None,
+        response_mime_type="application/json",
+        response_json_schema=api_schema(req.schema),
+        max_output_tokens=req.max_tokens + THINKING_ALLOWANCE.get(req.effort, 8192),
+        thinking_config=types.ThinkingConfig(thinking_level=GEMINI_THINKING.get(req.effort, "MEDIUM")),
+    )
+
+
+def _name(v) -> str:
+    return (getattr(v, "name", None) or str(v or "")).split(".")[-1].upper()
+
+
+def gemini_usage(meta) -> dict:
+    """Gemini usage_metadata in ai_usage terms. prompt_token_count includes the cached
+    tokens; output includes thinking tokens (billed at the output price)."""
+    def g(name):
+        return int(getattr(meta, name, 0) or 0) if meta is not None else 0
+
+    cached = g("cached_content_token_count")
+    return {"input_tokens": max(g("prompt_token_count") - cached, 0) + g("tool_use_prompt_token_count"),
+            "output_tokens": g("candidates_token_count") + g("thoughts_token_count"),
+            "cache_read_input_tokens": cached, "cache_creation_input_tokens": 0}
+
+
+def gemini_reply(resp) -> Reply:
+    usage = gemini_usage(getattr(resp, "usage_metadata", None))
+    rid = getattr(resp, "response_id", None)
+    feedback = getattr(resp, "prompt_feedback", None)
+    if feedback is not None and getattr(feedback, "block_reason", None) and _name(feedback.block_reason) not in (
+            "", "NONE", "BLOCKED_REASON_UNSPECIFIED"):
+        return Reply("", "refusal", usage, rid)
+    cands = getattr(resp, "candidates", None) or []
+    if not cands:
+        return Reply("", "refusal", usage, rid)
+    cand = cands[0]
+    reason = _name(getattr(cand, "finish_reason", None))
+    content = getattr(cand, "content", None)
+    text = "".join(p.text for p in (getattr(content, "parts", None) or []) if getattr(p, "text", None)
+                   and not getattr(p, "thought", False))
+    stop = "refusal" if reason in GEMINI_REFUSALS else "max_tokens" if reason == "MAX_TOKENS" else "ok"
+    return Reply(text, stop, usage, rid, content)
+
+
+def gemini_error(e) -> str:
+    """Google's own explanation (status and message; it never contains the key), e.g.
+    "403 PERMISSION_DENIED: The Gemini API free tier is not available for this project ..."."""
+    msg = (getattr(e, "message", None) or str(e)).strip()
+    head = " ".join(str(x) for x in (getattr(e, "code", None), getattr(e, "status", None)) if x)
+    return f"{head}: {msg}" if head else msg
+
+
+def _gemini_call(conn, cl, req: Request, model: str, turns: list[dict], **who) -> Reply:
+    from google.genai import errors
+
+    try:
+        resp = cl.models.generate_content(model=model, contents=gemini_contents(turns), config=gemini_config(req))
+    except errors.APIError as e:
+        msg = gemini_error(e)
+        if getattr(e, "code", None) in (401, 403) or "API key" in msg or "API_KEY" in msg:
+            raise NotConfigured(f"Gemini refused the request: {msg}") from e
+        log_usage(conn, task=req.task, model=model, outcome="error", **who)
+        raise AIError(f"the {req.task} call failed: {msg}") from e
+    return gemini_reply(resp)
+
+
+def _anthropic_call(conn, cl, req: Request, model: str, turns: list[dict], **who) -> Reply:
+    import anthropic
+
+    try:
+        resp = cl.messages.create(**req.params([{"role": t["role"], "content": t["content"]} for t in turns]))
+    except anthropic.AuthenticationError as e:
+        raise NotConfigured("Anthropic credentials were rejected") from e
+    except anthropic.APIError as e:
+        log_usage(conn, task=req.task, model=model, outcome="error", **who)
+        raise AIError(f"the {req.task} call failed: {getattr(e, 'message', e)}") from e
+    rid = getattr(resp, "_request_id", None) or getattr(resp, "id", None)
+    stop = {"refusal": "refusal", "max_tokens": "max_tokens"}.get(resp.stop_reason, "ok")
+    return Reply(response_text(resp), stop, resp.usage, rid)
+
+
 def structured_call(conn, req: Request, *, factory_id: str | None, user_id: str | None = None, ref: str | None = None,
                     client=None) -> BaseModel:
     """Call the task's model with its JSON schema; validate with Pydantic and retry
     once with the validation errors. Every call is logged to ai_usage."""
-    import anthropic
-
-    model = model_for(req.task)
-    messages = [{"role": "user", "content": req.content}]
+    prov = provider()
+    model = model_for(req.task, prov)
+    call = _gemini_call if prov == "gemini" else _anthropic_call
+    who = {"factory_id": factory_id, "user_id": user_id, "ref": ref}
+    turns: list[dict] = [{"role": "user", "content": req.content}]
     for attempt in (1, 2):
         check_budget(conn, factory_id, task=req.task, model=model, user_id=user_id, ref=ref)
-        cl = client or get_client()
-        try:
-            resp = cl.messages.create(**req.params(messages))
-        except anthropic.AuthenticationError as e:
-            raise NotConfigured("Anthropic credentials were rejected") from e
-        except anthropic.APIError as e:
-            log_usage(conn, task=req.task, model=model, outcome="error", factory_id=factory_id, user_id=user_id, ref=ref)
-            raise AIError(f"the {req.task} call failed: {getattr(e, 'message', e)}") from e
-        rid = getattr(resp, "_request_id", None) or getattr(resp, "id", None)
-        if resp.stop_reason == "refusal":
-            log_usage(conn, task=req.task, model=model, outcome="refused", factory_id=factory_id, user_id=user_id,
-                      usage=resp.usage, ref=ref, request_id=rid)
+        reply = call(conn, client or get_client(prov), req, model, turns, **who)
+        if reply.stop == "refusal":
+            log_usage(conn, task=req.task, model=model, outcome="refused", usage=reply.usage, request_id=reply.request_id,
+                      **who)
             raise Refused(f"the model declined the {req.task} request")
-        text = response_text(resp)
         try:
-            if resp.stop_reason == "max_tokens":
+            if reply.stop == "max_tokens":
                 raise ValueError("the reply was cut off at max_tokens")
-            out = validate(req.schema, text)
+            out = validate(req.schema, reply.text)
         except (ValidationError, ValueError) as e:
-            log_usage(conn, task=req.task, model=model, outcome="invalid_output", factory_id=factory_id, user_id=user_id,
-                      usage=resp.usage, ref=ref, request_id=rid)
+            log_usage(conn, task=req.task, model=model, outcome="invalid_output", usage=reply.usage,
+                      request_id=reply.request_id, **who)
             if attempt == 2:
                 raise InvalidOutput(f"the {req.task} reply failed validation twice") from e
             why = _short(e) if isinstance(e, ValidationError) else str(e)
             log.info("%s reply failed validation (%s); retrying once", req.task, why)
-            messages = messages + [{"role": "assistant", "content": text or "{}"},
-                                   {"role": "user", "content": f"That JSON failed validation: {why}. "
-                                                               "Return the corrected JSON object only."}]
+            turns = turns + [{"role": "assistant", "content": reply.text or "{}", "turn": reply.turn},
+                             {"role": "user", "content": f"That JSON failed validation: {why}. "
+                                                         "Return the corrected JSON object only."}]
             continue
-        log_usage(conn, task=req.task, model=model, outcome="ok", factory_id=factory_id, user_id=user_id, usage=resp.usage,
-                  ref=ref, request_id=rid)
+        log_usage(conn, task=req.task, model=model, outcome="ok", usage=reply.usage, request_id=reply.request_id, **who)
         return out
     raise InvalidOutput("unreachable")  # pragma: no cover
 

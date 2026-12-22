@@ -6,7 +6,6 @@ Chunks get their document's topics, narrowed to the ones their own text mentions
 """
 from __future__ import annotations
 
-import os
 import re
 from functools import lru_cache
 
@@ -91,13 +90,15 @@ def chunk_topics(text: str, doc_topics: list[str] | None, doc_type: str | None =
 
 
 def model_classifier(conn=None, factory_id: str | None = None, user_id: str | None = None):
-    """The small model (Haiku, TOPIC_MODEL) as a fallback classifier: a function
-    question -> topics, or None when no Anthropic key is configured. Calls go
-    through app.ai.client, so they are logged and count against the budget."""
-    if not os.environ.get("ANTHROPIC_API_KEY") or conn is None:
-        return None
+    """The small model (TOPIC_MODEL: Gemini Flash-Lite or Claude Haiku) as a fallback
+    classifier: a function question -> topics, or None when the LLM provider has no
+    credentials. Calls go through app.ai.client, so they are logged and count against
+    the budget."""
     from ..ai import client as ai
     from ..ai.schemas import Topics
+
+    if conn is None or not ai.configured():
+        return None
 
     system = ai.system_blocks("Classify the question into topic tags for a garment-industry emissions knowledge base. "
                               "Allowed tags: " + ", ".join(TOPICS) + ". Return at most three tags, or none if the "

@@ -57,7 +57,9 @@ do $$ begin
                and hour >= '2026-10-31 18:00+00' and hour < '2026-11-01 18:00+00') - 2250) < 1e-6, '75% on the 300-piece day';
   assert (select bool_and(energy_estimated = energy and energy_raw = 0) from public.emissions_hourly where basis = 'bill'),
     'bill rows are estimated';
-  assert abs((select sum(kg_co2e) from public.emissions_hourly where basis = 'bill') - 3000 * 1.98) < 1e-6, 'gas factor applied';
+  -- the gas factor in force: verified IPCC values x assumed density (migration 20261221000001)
+  assert abs((select sum(kg_co2e) from public.emissions_hourly where basis = 'bill') - 3000 * 56100 * 48.0 / 1e6 * 0.68) < 1e-6,
+    'gas factor applied';
   assert (select reviewed_at from public.bills where id = '99000000-0000-4000-8000-000000000001') is not null, 'review stamped';
 end $$;
 

@@ -4,7 +4,7 @@
    file uploaded again for the factory reuses the earlier extraction without a
    model call, and is held for review as a possible duplicate.
 2. OCR: text layer of a PDF (pypdf), or Tesseract for photos when installed.
-3. Claude Haiku (prompts/bill_extraction.md, three few-shot examples, JSON schema)
+3. The fast model, Gemini Flash-Lite or Claude Haiku (prompts/bill_extraction.md, three few-shot examples, JSON schema)
    reads the bill and the OCR text. Pydantic validates the reply; one retry.
    Bills uploaded with defer=true wait for the monthly Message Batches job
    (app/ai/batch.py) at half the price.
@@ -16,7 +16,7 @@
    BILL_AUTO_APPROVE (0.9), sends the bill to human review; otherwise it is
    approved and spread into emissions.
 
-Without Anthropic credentials, or once the factory's monthly AI budget is spent, a
+Without the LLM provider's key, or once the factory's monthly AI budget is spent, a
 regex extractor runs instead; its confidence is capped at 0.5, so its results
 always go to a human.
 """
@@ -123,24 +123,43 @@ def regex_extract(text: str) -> BillFields:
     provider = next((p for p in PROVIDERS if p in up), None)
     source = PROVIDERS.get(provider) if provider else None
     qty = unit = None
-    m = re.search(r"(?:TOTAL\s+)?(?:CONSUMPTION|UNITS?\s+CONSUMED|USAGE)[^\d]{0,30}([\d,]+(?:\.\d+)?)\s*(KWH|M3|M³|CUBIC)?", up)
+    m = re.search(r"(?:TOTAL\s+)?(?:CONSUMPTION|(?:UNITS?|GAS|ENERGY)\s+CONSUMED|USAGE)[^\d]{0,30}?"
+                  r"(?:\((KWH|M3|M³)\)[^\d]{0,10})?([\d,]+(?:\.\d+)?)\s*(KWH|M3|M³|CUBIC)?", up)
     if m:
-        qty = float(m.group(1).replace(",", ""))
-        unit = {"KWH": "kWh", "M3": "m3", "M³": "m3", "CUBIC": "m3"}.get(m.group(2) or "", None)
+        qty = float(m.group(2).replace(",", ""))
+        unit = {"KWH": "kWh", "M3": "m3", "M³": "m3", "CUBIC": "m3"}.get(m.group(3) or m.group(1) or "", None)
+    else:
+        # meter readings only (e.g. REB): present - previous, times the multiplying factor
+        prev = re.search(r"PREVIOUS\s+READING[^\d]{0,10}([\d,]+(?:\.\d+)?)", up)
+        pres = re.search(r"PRESENT\s+READING[^\d]{0,10}([\d,]+(?:\.\d+)?)", up)
+        mf = re.search(r"M\.?\s*F\.?[^\d]{0,5}([\d.]+)", up)
+        if prev and pres:
+            diff = float(pres.group(1).replace(",", "")) - float(prev.group(1).replace(",", ""))
+            if diff > 0:
+                qty = diff * (float(mf.group(1)) if mf else 1.0)
     if unit is None and source:
         unit = SOURCE_UNIT[source]
     cost = None
-    m = re.search(r"(?:TOTAL\s+(?:AMOUNT|PAYABLE|BILL)|NET\s+PAYABLE|AMOUNT\s+PAYABLE)[^\d]{0,30}([\d,]+(?:\.\d+)?)", up)
+    m = re.search(r"(?:TOTAL\s+(?:AMOUNT|PAYABLE|BILL)|NET\s+PAYABLE|AMOUNT\s+PAYABLE|BILL\s+AMOUNT)[^\d]{0,30}([\d,]+(?:\.\d+)?)", up)
     if m:
         cost = float(m.group(1).replace(",", ""))
-    dates = re.findall(r"(\d{4})-(\d{2})-(\d{2})|(\d{2})[/.-](\d{2})[/.-](\d{4})", t)
-    parsed = []
-    for d in dates:
-        try:
-            parsed.append(date(int(d[0]), int(d[1]), int(d[2])) if d[0] else date(int(d[5]), int(d[4]), int(d[3])))
-        except ValueError:
-            pass
-    parsed.sort()
+    def dates_in(s: str) -> list[date]:
+        out = []
+        for d in re.findall(r"(\d{4})-(\d{2})-(\d{2})|(\d{2})[/.-](\d{2})[/.-](\d{4})", s):
+            try:
+                out.append(date(int(d[0]), int(d[1]), int(d[2])) if d[0] else date(int(d[5]), int(d[4]), int(d[3])))
+            except ValueError:
+                pass
+        return out
+
+    # the billing period: a line with two dates ("01-10-2026 to 31-10-2026", previous and
+    # present reading dates); else every date except the payment due date's line
+    pairs = [sorted(ds) for ds in (dates_in(ln) for ln in t.splitlines()) if len(ds) >= 2]
+    if pairs:
+        parsed = pairs[0]
+    else:
+        parsed = sorted(d for ln in t.splitlines()
+                        if not re.search(r"LAST\s+DATE|DUE\s+DATE|PAY\s+BY|পরিশোধের", ln, re.I) for d in dates_in(ln))
     return BillFields(provider=provider, energy_source=source, quantity=qty, unit=unit, cost_bdt=cost,
                       period_start=parsed[0].isoformat() if len(parsed) >= 2 else None,
                       period_end=parsed[-1].isoformat() if len(parsed) >= 2 else None,
@@ -166,7 +185,7 @@ def request(data: bytes, content_type: str, ocr: str) -> ai.Request:
 
 
 def llm_extract(conn, factory_id: str, data: bytes, content_type: str, ocr: str, ref: str | None = None) -> BillFields | None:
-    """Claude Haiku reads the bill. None (regex fallback) when the model is not
+    """The fast model (BILL_MODEL) reads the bill, as a PDF or image plus OCR text. None (regex fallback) when the model is not
     configured, the budget is spent, or the reply fails validation twice.
     BILL_LLM=off forces the regex extractor."""
     if os.environ.get("BILL_LLM", "on").lower() in ("off", "0", "false"):

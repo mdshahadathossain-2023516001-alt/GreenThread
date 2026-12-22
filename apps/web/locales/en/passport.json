@@ -33,13 +33,14 @@
   "source_types": {
     "measured": "Measured",
     "bill": "From bill",
-    "estimated": "AI-estimated",
+    "estimated": "Estimated",
     "simulated": "Simulated (demo)"
   },
   "notes": {
     "bill_only": "This factory reports from utility bills, not meters. Values come from approved bills; no penalty is applied.",
     "contains_simulated_data": "Part of this footprint is simulated demonstration data, not measured.",
-    "unverified_emission_factor": "At least one emission factor has not yet been checked against its cited source."
+    "unverified_emission_factor": "At least one emission factor has not yet been checked against its cited source.",
+    "estimated_emission_factor": "At least one emission factor rests on an assumed fuel property (such as the density of gas or diesel), so the emissions that use it are estimated, not measured."
   },
   "summary_title": "Summary",
   "summary_note": "Written by AI from the figures on this page. Every number in it was checked against the signed passport; the signed figures are what count.",
@@ -49,7 +50,7 @@
   "seal_not_verified": "Not verified",
   "seal_signed_by": "Signed by GreenThread · key {{key}}",
   "weakest_source": "Least certain source in this footprint",
-  "source_estimated_confidence": "AI-estimated · {{pct}}",
+  "source_estimated_confidence": "Estimated · {{pct}}",
   "share_caption": "Share of this footprint by data source",
   "by_line": "Emissions by production line",
   "line": "Line",
@@ -58,5 +59,10 @@
   "hash_matches": "Matches the published hash",
   "hash_differs": "Does not match the published hash",
   "how_to_verify": "How to verify",
-  "download_json": "Download signed JSON"
+  "download_json": "Download signed JSON",
+  "factor_status": {
+    "verified": "verified against its source",
+    "unverified": "not yet checked against its source",
+    "estimated": "estimated: rests on an assumed fuel property"
+  }
 }

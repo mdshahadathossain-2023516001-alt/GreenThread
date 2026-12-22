@@ -27,7 +27,8 @@ type Payload = {
   breakdown?: BreakdownRow[];
   data_quality?: { score?: number; shares?: Record<string, number>; metered_share?: number; filled_share?: number; estimated_share?: number };
   warnings?: (string | { code: string; note?: string })[];
-  emission_factors?: { energy_source: string; country: string; kg_co2e_per_unit: number; unit: string; source_name: string }[];
+  emission_factors?: { energy_source: string; country: string; kg_co2e_per_unit: number; unit: string; source_name: string;
+                       verified?: boolean; value_status?: "verified" | "unverified" | "estimated" }[];
   method_version?: string;
 };
 
@@ -103,7 +104,7 @@ export default async function PassportPage({ params, searchParams }: Props) {
   };
   const perPiece = pl.emissions?.kg_co2e_per_piece;
   const lines = byLine(pl.breakdown ?? []);
-  const notes = (pl.warnings ?? []).filter((w): w is { code: string } => typeof w === "object" && ["bill_only", "contains_simulated_data", "unverified_emission_factor"].includes(w.code));
+  const notes = (pl.warnings ?? []).filter((w): w is { code: string } => typeof w === "object" && ["bill_only", "contains_simulated_data", "unverified_emission_factor", "estimated_emission_factor"].includes(w.code));
   const h2 = "text-h3 font-semibold text-fg";
   const th = "px-3 py-2 text-left text-xs font-medium text-muted";
   const td = "px-3 py-2.5 align-top";
@@ -263,7 +264,8 @@ export default async function PassportPage({ params, searchParams }: Props) {
             {(pl.emission_factors ?? []).map((f) => (
               <li key={f.energy_source + f.country}>
                 <span className="font-medium text-fg">{tc(`sources.${f.energy_source}`)}</span> ({f.country}):{" "}
-                <span className="font-ledger tabular-nums">{n(f.kg_co2e_per_unit, 2)}</span> {tc("units.kg_co2e")}/{tc(`units.${f.unit}`)}. {f.source_name}
+                <span className="font-ledger tabular-nums">{n(f.kg_co2e_per_unit, 2)}</span> {tc("units.kg_co2e")}/{tc(`units.${f.unit}`)}
+                {" "}({t(`factor_status.${f.value_status ?? (f.verified ? "verified" : "unverified")}`)}). {f.source_name}
               </li>
             ))}
           </ul>

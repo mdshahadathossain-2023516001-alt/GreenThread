@@ -98,9 +98,10 @@ simulated one, above their simulated 15-minute peaks. Every value was checked ag
 the notification PDF on 2026-12-12.
 
 **Compliance assistant (`app/assistant/`).** Documents are split into
-1,000-character passages (150 overlap), embedded with `text-embedding-3-small`
-and stored in pgvector (`kb_chunks`, HNSW). Claude, through `langchain-anthropic`,
-answers from retrieved passages `[D#]` and from tools `[T#]`: `get_emissions`,
+1,000-character passages (150 overlap), embedded with Gemini `gemini-embedding-2`
+or OpenAI `text-embedding-3-small` (see AI providers below) and stored in pgvector
+(`kb_chunks`, HNSW). The chat model (Gemini through `langchain-google-genai`, or
+Claude through `langchain-anthropic`) answers from retrieved passages `[D#]` and from tools `[T#]`: `get_emissions`,
 `get_recommendations`, `get_order_footprint` and `get_schedule`. Tools and search run
 as the asking user, so RLS applies. Code enforces the grounding rules:
 - an answer must cite a source;
@@ -108,7 +109,7 @@ as the asking user, so RLS applies. Code enforces the grounding rules:
 - without support the reply is "not found in your documents";
 - the reply comes in the question's language.
 
-Newer Claude models do not take a `temperature` setting, so these checks
+No `temperature` is set (newer Claude models do not take one), so these checks
 replace "temperature 0". `scripts/load_kb.py` indexes the shared starter
 documents (`scripts/kb_starter.json`).
 
@@ -120,7 +121,7 @@ pages are skipped. A section over 1,500 characters is split again with a
 `Scope 2 Guidance > 6 Calculating Emissions > 6.10 Location-based emission factors`),
 source, year and topic tags (`app/assistant/topics.py`). A question's topic comes
 from a keyword map (English and Bangla), or from the small model
-(`TOPIC_MODEL`, Haiku) when no keyword matches. Search returns at most 4 passages
+(`TOPIC_MODEL`: Gemini Flash-Lite or Claude Haiku) when no keyword matches. Search returns at most 4 passages
 within that topic. If the best one is below 0.75 similarity, a knowledge question
 gets "not found in the knowledge base" without calling the model; questions about
 the factory's own data still go to the tools. Citations show source, year and
@@ -129,8 +130,10 @@ section path.
 The emission-factor table (`emission_factors` + `fuel_properties`) and the BERC
 tariff table (`tariff_templates`) are written out from the database as
 `reference` documents, so answers quote the values the calculations use:
-`scripts/load_kb.py --reference`. `EMBEDDING_MODEL` picks `text-embedding-3-small` (column
-`embedding`) or `bge-m3` (column `embedding_bge`, its own HNSW index), and
+`scripts/load_kb.py --reference`. `EMBEDDINGS_PROVIDER` and `EMBEDDING_MODEL` pick the
+embeddings: Gemini or OpenAI at 1,536 dimensions (column `embedding`) or `bge-m3`
+(column `embedding_bge`, its own HNSW index). Every chunk records `provider/model` in
+`embedding_model`, a search compares only chunks of the query's own model, and
 `scripts/reembed_kb.py` re-embeds the chunks after a change. Re-index documents
 from plan 2 by section with `scripts/load_kb.py --rechunk`. Two documents are
 indexed from copies kept in `kb/manual/` (the only files there that are committed):
@@ -143,9 +146,10 @@ links to; and the ESPR, because EUR-Lex refuses automated downloads:
       --file "Regulation (EU) 2024/1781 Ecodesign for Sustainable Products Regulation (ESPR)=kb/manual/espr_2024_1781.pdf"
 
 **Prompts and AI cost controls (plan 3, phase I; `services/core/prompts/`, `app/ai/`).**
-Each AI task has its own prompt, model and JSON schema: `bill_extraction` (Claude
-Haiku 5.5, three masked few-shot bills), `passport_writer` and `standards_qa`
-(Claude Sonnet 5.5); topic classification also uses Haiku. Language models only
+Each AI task has its own prompt, model and JSON schema: `bill_extraction` (the fast
+model, three masked few-shot bills), `passport_writer` and `standards_qa` (the
+strong model); topic classification also uses the fast model. Which models those
+are depends on `LLM_PROVIDER` (see AI providers below). Language models only
 read documents and write explanations; Python checks what they return:
 - for an electricity bill, the energy charge (units × the factory's BERC rate)
   plus the demand charge (by the class's demand basis) must be within 15% of the
@@ -157,17 +161,81 @@ read documents and write explanations; Python checks what they return:
   number is not in the payload or a point's `source_ref` is not a payload path;
 - standards answers must cite passages that were sent, with numbers from them.
 
-Every reply is validated with Pydantic and retried once. System prompts, few-shot
-examples and the emission-factor table carry `cache_control`. A bill file's
+Every reply is validated with Pydantic and retried once. On Claude, system prompts,
+few-shot examples and the emission-factor table carry `cache_control`; on Gemini
+they are the system instruction at the start of every request (implicit caching).
+A bill file's
 SHA-256 (`bills.file_hash`) returns the earlier result without a model call, and
 the repeat upload waits for review so its energy is not counted twice. Bills sent
-with `defer=true` go out monthly through the Message Batches API (half price).
+with `defer=true` go out monthly through the Message Batches API or the Gemini
+Batch API (half price).
 `ai_usage` logs tokens and cost for every call; a factory past its monthly limit
 (`ai_budgets`, default `AI_MONTHLY_BUDGET_USD`) gets no more calls: bills fall back
 to the regex reader and review, and the assistant says the budget is used up.
 Settings shows the month's use. A verified passport summary appears on the public
 page only while it describes the published payload. The few-shot bills are
 synthetic layouts with masked accounts (TODO: replace with redacted real bills).
+
+**AI providers (`LLM_PROVIDER`, `EMBEDDINGS_PROVIDER`; default Gemini).** Every model
+call goes to one provider; the Claude and OpenAI code paths stay available.
+
+| Setting | Key needed | Fast model (`BILL_MODEL`, `TOPIC_MODEL`) | Strong model (`PASSPORT_MODEL`, `STANDARDS_MODEL`, `ASSISTANT_MODEL`) |
+| --- | --- | --- | --- |
+| `LLM_PROVIDER=gemini` (default) | `GEMINI_API_KEY` | `gemini-3.5-flash-lite` | `gemini-4-hydrogen` |
+| `LLM_PROVIDER=anthropic` | `ANTHROPIC_API_KEY` | `claude-haiku-5-5` | `claude-sonnet-5-5` |
+
+| Setting | Key needed | Model (1,536 dimensions) |
+| --- | --- | --- |
+| `EMBEDDINGS_PROVIDER=gemini` (default) | `GEMINI_API_KEY` | `gemini-embedding-2` (or `gemini-embedding-001`) |
+| `EMBEDDINGS_PROVIDER=openai` | `OPENAI_API_KEY` | `text-embedding-3-small` |
+| `EMBEDDINGS_PROVIDER=hashing` | none | offline word hashing, tests and local development only |
+
+A Gemini key alone runs everything. `scripts/check_gemini.py` checks the key in `services/core/.env` against the real API
+(one bill extraction, one topic classification, one embedding pair; well under a cent), and
+`scripts/check_env.py` checks the `.env` file itself; neither prints a secret. The Gemini models were chosen from Google's
+model list on 2026-12-16: Flash-Lite is Google's model for structured JSON
+extraction at scale, and Gemini 4 Hydrogen is the stronger model on the free tier.
+`gemini-4-neon` and `gemini-4-carbon` need a paid key; set them per task in the
+model variables. Gemini specifics:
+- **Bills** are sent as multimodal input: the PDF or image as an `inline_data` part
+  with its MIME type, followed by the OCR text. The reply follows the task's JSON
+  schema (`response_json_schema`) and is validated with Pydantic as on Claude.
+- **Prompt caching.** Gemini 4 models support implicit caching only (explicit
+  context caching is not offered on them). The static prompt goes first as the system
+  instruction, so a repeated prefix is billed at the cached rate automatically, but
+  only when it is at least 4,096 tokens long, which most of these prompts are not.
+  Explicit caching (`cachedContents`) is therefore not used. Google announces a 1.25x
+  charge on Gemini 4 cache writes from 2027-01-12: update `ai_model_prices` then.
+- **Batching.** The monthly bill job uses the Gemini Batch API (inline requests, each
+  keyed by its bill id, under 18 MB per batch). If Google refuses the batch (for
+  example a model without Batch API on the free tier) or a file is too large for an
+  inline request, those bills are extracted one by one, each behind the same budget
+  guard.
+- **Prices** for Gemini models are rows in `ai_model_prices` (migration
+  `20261216000001_gemini.sql`, with the source URL and date), not constants in the
+  code; change one with an `UPDATE`. Output prices include thinking tokens, which
+  are logged as output in `ai_usage`; cached tokens are logged separately.
+- **Free tier.** Google's free tier is free of charge, but Google may use its content
+  to improve its products. Bills carry account data: use a paid key for real bills.
+  Some Google projects get no free tier at all: every call then fails with "403
+  PERMISSION_DENIED: The Gemini API free tier is not available for this project"
+  until billing is set up in AI Studio (aistudio.google.com/billing). The service
+  shows Google's message as is, bills fall back to the regex reader and review.
+- **Embeddings.** `gemini-embedding-2` is called once per text (it merges a list
+  into one vector), with Google's task prefixes (`title: none | text: …` for
+  passages, `task: question answering | query: …` for questions), at 1,536
+  dimensions so it uses the existing `embedding` column. Gemini and OpenAI vectors
+  share that column but are never compared with each other. Calls are paced to
+  `GEMINI_EMBED_RPM` per minute (default 90; the free tier allows 100), a per-minute
+  limit is waited out and a daily one stops `load_kb.py`, which keeps finished
+  documents and caches every passage vector as it arrives
+  (`services/core/.data/embed-cache.jsonl`), so the next run sends only what is
+  missing. After switching
+  provider or model, re-embed:
+
+```bash
+DATABASE_URL=... EMBEDDINGS_PROVIDER=gemini GEMINI_API_KEY=... services/core/.venv/bin/python scripts/reembed_kb.py
+```
 
 **Screens (`apps/web/app/app`).** Sign-in, factory picker, dashboard, orders,
 scheduler, assistant (streamed, with cited sources that open the passage),
@@ -247,8 +315,8 @@ supabase db reset
 ```
 
 `db reset` applies the migrations and `supabase/seed.sql`, including demo users
-(`admin@`, `energy@`, `merch@`, `auditor@`, `buyer@demo.greenthread.test`, password
-`greenthread-demo`). Then fill in the env files:
+(`admin@`, `energy@`, `merch@`, `auditor@`, `compliance@`, `buyer@demo.greenthread.test`,
+password `greenthread-demo`). Then fill in the env files:
 
 ```bash
 cp services/core/.env.example services/core/.env
@@ -270,7 +338,8 @@ node scripts/gen_signing_key.mjs gt-2026-12
 ```
 
 Pre-train the global forecast and fault models (downloads the UCI datasets), and
-index the starter documents for the assistant (needs `OPENAI_API_KEY`):
+index the starter documents for the assistant (needs `GEMINI_API_KEY`, or
+`OPENAI_API_KEY` with `EMBEDDINGS_PROVIDER=openai`):
 
 ```bash
 DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:54322/postgres services/core/.venv/bin/python scripts/pretrain_models.py
@@ -293,8 +362,12 @@ DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:54322/postgres services/co
 Run the services:
 
 ```bash
-cd services/core && .venv/bin/uvicorn app.main:app --port 8000
+cd services/core && .venv/bin/uvicorn app.main:app --port 8000 --env-file .env
 ```
+
+`--env-file .env` loads `services/core/.env` (keys such as `GEMINI_API_KEY`) for the service.
+The scripts in `scripts/` read the same file themselves; a variable set in the shell wins, and
+`GREENTHREAD_ENV_FILE` points them at another file (or `none` to skip it).
 
 ```bash
 supabase functions serve sign_passport --env-file supabase/functions/.env
@@ -306,6 +379,20 @@ npm install && npm run dev
 
 For pg_cron to reach the core service, set `app_settings.core_url` and
 `app_settings.core_api_key` in the database.
+
+Check the whole path once the services run (the anon key is in `supabase status`):
+
+```bash
+SUPABASE_ANON_KEY=... services/core/.venv/bin/python scripts/demo_path.py
+```
+
+It signs in as the energy manager, merchandiser, compliance officer, factory admin
+and buyer and goes through bill upload and review, the emissions dashboard, a
+schedule, an order, review, signing, the buyer's view and the public page, through
+the same `/api/v1` routes the screens use. With a real AI key and the knowledge
+base loaded, `scripts/live_check.py` asks four standards questions (one with no
+answer in the documents) and reads the three example bills, and prints the
+answers, citations, extracted fields and the `ai_usage` cost.
 
 ### Plain Postgres (tests only)
 
@@ -408,54 +495,62 @@ audit log. See `services/mcp/README.md`.
 
 ## Known limitations
 
-- **Plan 3 reference data still to confirm.** IPCC per-TJ factors and calorific
-  values are seeded but marked unverified: the IPCC site refused automated
-  downloads, so a person must check them against the cited tables. Gas and
-  diesel densities are empty TODOs.
-- **Plan 3 AI tasks not run against the live APIs.** Bill extraction, passport
-  text, standards answers, topic classification, the monthly batch and the MCP
-  server were tested offline. The tests use an Anthropic stand-in
-  (`tests/fake_anthropic.py`) and hashing embeddings. Prices in
-  `app/ai/models.py` are from the Claude API reference as of 2026-12-12. The
-  few-shot bills are synthetic layouts with masked accounts; replace them with
-  redacted real bills.
-
-- **Not yet run end to end on a Supabase stack.** The SQL runs on plain Postgres
-  through the shim. The Edge Function has not been executed because Deno was
-  not available. The `/api/v1` routes are typechecked, built and unit tested,
-  but not exercised against a live PostgREST/GoTrue/Storage. Run the demo path
-  once on `supabase start` before relying on it.
-- **Placeholder reference data.** Benchmarks and material factors in `seed.sql`
-  are placeholders. Check them against the Climate TRACE and open LCA sources
-  before a public demo.
+- **Assumed fuel densities.** Diesel 0.84 kg/L and natural gas 0.68 kg/m3 (about
+  15 C, near-pure methane; Bangladesh gas is 95-99% methane) are assumptions
+  (`fuel_properties.status = 'assumption'`), not measured values. The gas and
+  diesel factors derived from them are marked estimated: passport figures that
+  use them show "Estimated", never "Measured", and the compliance officer sees an
+  `estimated_factor` flag. Replace them with the Titas / Petrobangla gas analysis
+  (density at billing reference conditions) and the BPC / BSTI diesel
+  specification, then run `derive_fuel_factor()`. The per-TJ factors and calorific
+  values themselves are verified (IPCC 2006 GL via EU 2018/2066 Annex VI).
+- **Other reference data.** The grid factor (0.62 t CO2/MWh) is a project decision
+  whose published source still has to be recorded; the LPG factor is unverified;
+  benchmarks and material factors in `seed.sql` are placeholders to check against
+  Climate TRACE and the open LCA sources before a public demo.
+- **Live AI checks.** Gemini bill extraction was confirmed with a real key on
+  2026-12-17 (`scripts/check_gemini.py`). Standards answers, the not-found answer,
+  the data assistant, passport text, the monthly batch and the MCP server have
+  been tested offline only (stand-ins for both providers; no test may create a
+  real client). Run `scripts/live_check.py` on a stack with the key and the
+  knowledge base loaded: it asks PEF, ESPR, Scope 2 and one unanswerable question
+  and reads the three example bills, with citations and the `ai_usage` cost.
+- **Knowledge base content.** The PEFCR v3.1 and ESPR PDFs are indexed from
+  `kb/manual/` with `load_kb.py --file`; that run happens where the PDFs are, so
+  check the documents' status after it. The textile DPP page and the ISO 14064-1
+  summary are the closest public substitutes found (`scripts/kb_starter.json`).
+- **Few-shot bills.** The DESCO, Titas and REB examples in
+  `services/core/prompts/examples/` are synthetic layouts with masked accounts.
+  Replace them with redacted real bills (no full account or meter number, name,
+  address, phone or readable QR code).
+- **End-to-end runs.** The demo path (`scripts/demo_path.py`: bill upload and
+  review, dashboard, schedule, order, review, signing, buyer view, public
+  verification, as the energy manager, merchandiser, compliance officer, factory
+  admin and buyer) passed on 2026-12-20 on a stack of GoTrue, PostgREST, the
+  `sign_passport` function under Deno, the core service and the web app, with the
+  screens checked in a browser. That stack used a small stand-in for Supabase
+  Storage (no Storage RLS policies) and no pg_cron; run the script once on
+  `supabase start` or the hosted project to cover those.
+- **Bill extraction without AI.** Without the `LLM_PROVIDER` key a regex extractor
+  reads the bill (capped at 0.5 confidence, so every bill goes to review). It
+  handles the example layouts, including Bangla digits and readings-only REB
+  bills, but not every utility's format.
 - **Forecasting.** On the synthetic data XGBoost beats the baseline by a modest
-  margin (WAPE 0.079 vs 0.091). Real factory data will decide its true value; the
-  baseline is served automatically whenever it is better. The pre-training uses
-  UCI Steel only. The "NIST machine energy data" named in the plan has no URL
-  here; add it with `--energy-csv`.
+  margin; real factory data will decide its value, and the baseline is served
+  whenever it is better. Pre-training uses UCI Steel only; the NIST machine energy
+  data named in the plan has no URL here (add it with `--energy-csv`). One
+  forecast test compares daily error against the baseline on data generated up to
+  the current hour, so its result can change with the time of day it runs.
 - **Holidays.** Lunar holiday dates in `holidays.csv` are approximate. Check them
   against the government gazette each year.
 - **Fault classifier.** It needs machine condition readings (temperatures, rpm,
   torque, tool wear) that factories do not send yet. Until they do, it adds
   nothing to the anomaly evidence.
-- **Assistant not run against the live APIs.** No Anthropic or OpenAI keys were
-  available here. The agent, tools, citations, number checks and RLS were tested
-  with a scripted chat model and offline hashing embeddings
-  (`EMBEDDINGS_PROVIDER=hashing`, test and development use only). Try a few real
-  questions once the keys are set.
-- **Starter documents.** The textile DPP page and the ISO 14064-1 summary are the
-  closest public substitutes found; see `scripts/kb_starter.json`.
 - **Bangla.** The translations were written for this project and should be
   reviewed by a native speaker before launch. The buyer PDF stays English,
   because pdf-lib cannot shape Bangla script correctly. Recommendation titles and
   API errors are translated by type and code. Factory-entered names, such as
   lines and jobs, are shown as entered.
-- **Screens not run against a live Supabase.** They were typechecked, built and
-  rendered with real demo data at phone and desktop widths, but sign-in and the
-  data routes need a running Supabase.
 - **Optional extensions.** TimescaleDB, pg_cron, pg_net and Storage are used when
   present and skipped otherwise. Supabase no longer offers TimescaleDB on
   Postgres 17, where `readings` uses a BRIN index instead.
-- **Bill extraction.** Bill extraction uses Claude when Anthropic credentials are
-  configured. Without them a regex extractor runs, capped at 0.5 confidence, so
-  every bill goes to manual review.

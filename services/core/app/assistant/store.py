@@ -6,8 +6,11 @@ Split  by section (PDF outline, else heading detection: chapters, articles, anne
        numbered and Markdown headings), then any section over 1,500 characters with
        a 150-character overlap; every piece keeps its section title and path
 Tag    topics from the document's tags narrowed by the chunk's own text (topics.py)
-Embed  EMBEDDING_MODEL: OpenAI text-embedding-3-small (1,536 dimensions, column
-       `embedding`, the default) or BGE-M3 (1,024 dimensions, column `embedding_bge`)
+Embed  EMBEDDINGS_PROVIDER (gemini, the default; openai; hashing for tests) and
+       EMBEDDING_MODEL: Gemini gemini-embedding-2 or OpenAI text-embedding-3-small at
+       1,536 dimensions (column `embedding`), or BGE-M3 (1,024, column
+       `embedding_bge`). Each chunk records "provider/model" in embedding_model and a
+       search compares only chunks of the query's own model
 Store  PgVectorStore, a LangChain VectorStore over Supabase pgvector (kb_chunks);
        writes use the service connection, searches run as the asking user and
        return at most 4 passages, optionally within topics
@@ -18,6 +21,7 @@ import hashlib
 import io
 import json
 import math
+import os
 import re
 from collections.abc import Iterable
 from html.parser import HTMLParser
@@ -28,13 +32,15 @@ from langchain_core.embeddings import Embeddings
 from langchain_core.vectorstores import VectorStore
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 
-from ..config import get_settings
 from . import topics as topic_tags
 from .auth import as_user
 
-DIMENSIONS = 1536                       # text-embedding-3-small, column kb_chunks.embedding
+DIMENSIONS = 1536                       # kb_chunks.embedding: OpenAI text-embedding-3-small, Gemini at 1,536
 BGE_DIMENSIONS = 1024                   # BGE-M3, column kb_chunks.embedding_bge
-MODEL_DIMENSIONS = {"text-embedding-3-small": DIMENSIONS, "bge-m3": BGE_DIMENSIONS, "BAAI/bge-m3": BGE_DIMENSIONS}
+MODEL_DIMENSIONS = {"text-embedding-3-small": DIMENSIONS, "gemini-embedding-2": DIMENSIONS,
+                    "gemini-embedding-001": DIMENSIONS, "bge-m3": BGE_DIMENSIONS, "BAAI/bge-m3": BGE_DIMENSIONS}
+PROVIDERS = ("gemini", "openai", "hashing")
+DEFAULT_MODEL = {"gemini": "gemini-embedding-2", "openai": "text-embedding-3-small", "hashing": "hash"}
 CHUNK_SIZE, CHUNK_OVERLAP = 1500, 150
 MAX_K = 4                               # never send more than 4 passages to the model
 
@@ -47,7 +53,8 @@ def model_dimensions(model: str) -> int:
     try:
         return MODEL_DIMENSIONS[model]
     except KeyError:
-        raise NotConfigured(f"EMBEDDING_MODEL {model!r} is not supported; use text-embedding-3-small or bge-m3") from None
+        raise NotConfigured(f"EMBEDDING_MODEL {model!r} is not supported; use gemini-embedding-2, gemini-embedding-001, "
+                            "text-embedding-3-small or bge-m3") from None
 
 
 def column_for(dims: int) -> str:
@@ -141,33 +148,267 @@ class ModelEmbeddings(Embeddings):
         return self.inner.embed_query(text)
 
 
-def get_embeddings(model: str | None = None) -> ModelEmbeddings:
-    """The embeddings for EMBEDDING_MODEL (or `model`)."""
-    import os
+class QuotaExceeded(RuntimeError):
+    """A provider quota that waiting a minute does not fix (e.g. requests per day)."""
 
-    s = get_settings()
-    model = model or s.embedding_model
+
+class _Pacer:
+    """At most `rpm` calls per minute, shared by all threads (0 = no pacing)."""
+
+    def __init__(self, rpm: float):
+        import threading
+
+        self.gap = 60.0 / rpm if rpm > 0 else 0.0
+        self.lock = threading.Lock()
+        self.next = 0.0
+
+    def wait(self) -> None:
+        import time
+
+        if not self.gap:
+            return
+        with self.lock:
+            now = time.monotonic()
+            at = max(now, self.next)
+            self.next = at + self.gap
+        if at > now:
+            time.sleep(at - now)
+
+
+_PACERS: dict[tuple[str, float], _Pacer] = {}
+
+
+def _retry_delay(e) -> float | None:
+    """Seconds Google asks us to wait (RetryInfo.retryDelay, or "retry in Ns" in the message)."""
+    details = ((getattr(e, "details", None) or {}).get("error") or {}).get("details") or []
+    for d in details:
+        if isinstance(d, dict) and str(d.get("@type", "")).endswith("RetryInfo"):
+            m = re.match(r"([\d.]+)s", str(d.get("retryDelay", "")))
+            if m:
+                return float(m.group(1))
+    m = re.search(r"retry in ([\d.]+)s", getattr(e, "message", None) or str(e))
+    return float(m.group(1)) if m else None
+
+
+def _quota_text(e, msg: str) -> str:
+    """Which quota Google says was hit, its limit and the retry hint, e.g.
+    "EmbedContentRequestsPerDayPerUserPerProjectPerModel-FreeTier (limit 1000), retry in 3600s"."""
+    details = ((getattr(e, "details", None) or {}).get("error") or {}).get("details") or []
+    parts = []
+    for d in details:
+        if isinstance(d, dict) and str(d.get("@type", "")).endswith("QuotaFailure"):
+            for v in d.get("violations") or []:
+                qid = v.get("quotaId") or v.get("quotaMetric") or "quota"
+                kind = "daily limit" if "PerDay" in qid else "per-minute limit" if "PerMinute" in qid else "limit"
+                parts.append(f"{kind} {qid}" + (f" (limit {v['quotaValue']})" if v.get("quotaValue") else ""))
+    delay = _retry_delay(e)
+    text = ", ".join(parts) or msg.splitlines()[0][:200]
+    return text + (f", retry in {delay:.0f}s" if delay is not None else "")
+
+
+class GeminiEmbeddings(Embeddings):
+    """Gemini text embeddings at 1,536 dimensions (fits kb_chunks.embedding).
+
+    gemini-embedding-2 (the default) takes no task_type: following Google's guide, a
+    document is sent as "title: none | text: ..." and a question as "task: question
+    answering | query: ...", one text per call (a list would be merged into one
+    vector), a few calls at a time. gemini-embedding-001 takes task_type
+    RETRIEVAL_DOCUMENT / RETRIEVAL_QUERY and up to 100 texts per call. Vectors are
+    L2-normalised here (001 needs it below 3,072 dimensions; 2 already is).
+
+    Rate limits: calls are paced to GEMINI_EMBED_RPM per minute (default 90, under the
+    free tier's 100). On a 429 the call waits as long as Google asks (up to 2 minutes)
+    and tries again; a longer wait (e.g. the daily quota) raises QuotaExceeded.
+
+    Cache: with cache_file (load_kb.py sets one; env GEMINI_EMBED_CACHE), every passage
+    vector is appended to a JSON-lines file as soon as it arrives, keyed by the SHA-256
+    of model, size and text. A rerun after a quota stop only sends the missing passages,
+    so a document larger than a day's quota still finishes over several runs.
+    """
+
+    MAX_WAIT = 120.0
+    MAX_TRIES = 6
+
+    def __init__(self, client, model: str = "gemini-embedding-2", dims: int = DIMENSIONS, workers: int = 8,
+                 rpm: float | None = None, cache_file: str | None = None):
+        import threading
+
+        self.client, self.model, self.dims, self.workers = client, model, dims, workers
+        rpm = float(os.environ.get("GEMINI_EMBED_RPM", "90")) if rpm is None else rpm
+        self.pacer = _PACERS.setdefault((model, rpm), _Pacer(rpm))
+        self.cache_file = cache_file if cache_file is not None else (os.environ.get("GEMINI_EMBED_CACHE") or None)
+        self._cache: dict[str, list[float]] | None = None
+        self._cache_lock = threading.Lock()
+
+    def _key(self, text: str) -> str:
+        return hashlib.sha256(f"{self.model}|{self.dims}|{text}".encode()).hexdigest()
+
+    def _cached(self) -> dict[str, list[float]]:
+        if self._cache is None:
+            self._cache = {}
+            if self.cache_file and os.path.exists(self.cache_file):
+                with open(self.cache_file, encoding="utf-8") as f:
+                    for line in f:
+                        try:
+                            row = json.loads(line)
+                            self._cache[row["k"]] = row["v"]
+                        except (ValueError, KeyError):
+                            continue          # a line cut off by an interrupted run
+        return self._cache
+
+    def _remember(self, key: str, vec: list[float]) -> None:
+        if not self.cache_file:
+            return
+        with self._cache_lock:
+            self._cached()[key] = vec
+            os.makedirs(os.path.dirname(os.path.abspath(self.cache_file)), exist_ok=True)
+            with open(self.cache_file, "a", encoding="utf-8") as f:
+                f.write(json.dumps({"k": key, "v": [float(f"{x:.7g}") for x in vec]}) + "\n")
+
+    @staticmethod
+    def _norm(v) -> list[float]:
+        v = [float(x) for x in v]
+        n = math.sqrt(sum(x * x for x in v)) or 1.0
+        return [x / n for x in v]
+
+    def _call(self, contents, task_type: str | None):
+        import logging
+        import time
+
+        from google.genai import errors, types
+
+        cfg = types.EmbedContentConfig(output_dimensionality=self.dims, **({"task_type": task_type} if task_type else {}))
+        for attempt in range(1, self.MAX_TRIES + 1):
+            self.pacer.wait()
+            try:
+                r = self.client.models.embed_content(model=self.model, contents=contents, config=cfg)
+                return [self._norm(e.values) for e in r.embeddings]
+            except errors.APIError as e:
+                from ..ai.client import gemini_error
+
+                msg = gemini_error(e)
+                code = getattr(e, "code", None)
+                if code in (401, 403) or "API key" in msg or "API_KEY" in msg:
+                    raise NotConfigured(f"Gemini refused the request: {msg}") from e
+                if code != 429:
+                    raise
+                delay = _retry_delay(e)
+                per_day = "PerDay" in str(getattr(e, "details", "")) or "per day" in msg.lower()
+                if per_day or (delay is not None and delay > self.MAX_WAIT) or attempt == self.MAX_TRIES:
+                    raise QuotaExceeded(f"Gemini embedding quota reached: {_quota_text(e, msg)}") from e
+                wait = delay if delay is not None else 30.0
+                logging.getLogger("greenthread.kb").warning(
+                    "Gemini embedding rate limit (try %d of %d), waiting %.0fs: %s", attempt, self.MAX_TRIES, wait,
+                    _quota_text(e, msg))
+                time.sleep(wait)
+        raise QuotaExceeded("Gemini embedding quota reached")  # pragma: no cover
+
+    def _embed(self, texts: list[str], query: bool) -> list[list[float]]:
+        import logging
+
+        log = logging.getLogger("greenthread.kb")
+        if self.model == "gemini-embedding-001":
+            task = "RETRIEVAL_QUERY" if query else "RETRIEVAL_DOCUMENT"
+            out: list[list[float]] = []
+            for i in range(0, len(texts), 100):
+                part = texts[i:i + 100]
+                keys = [self._key(task + "|" + t) for t in part]
+                cache = self._cached() if self.cache_file and not query else {}
+                if all(k in cache for k in keys):
+                    out += [cache[k] for k in keys]
+                    continue
+                vecs = self._call(part, task)
+                if not query:
+                    for k, v in zip(keys, vecs):
+                        self._remember(k, v)
+                out += vecs
+            return out
+        fmt = (lambda t: f"task: question answering | query: {t}") if query else (lambda t: f"title: none | text: {t}")
+        if len(texts) == 1 and query:
+            return self._call(fmt(texts[0]), None)
+        import threading
+        from concurrent.futures import ThreadPoolExecutor
+
+        cache = self._cached() if self.cache_file else {}
+        keys = [self._key(fmt(t)) for t in texts]
+        missing = [i for i, k in enumerate(keys) if k not in cache]
+        if self.cache_file and len(missing) < len(texts):
+            log.info("%d of %d passages already embedded (cache)", len(texts) - len(missing), len(texts))
+        done, lock, total = [len(texts) - len(missing)], threading.Lock(), len(texts)
+
+        def one(i: int) -> tuple[int, list[float]]:
+            v = self._call(fmt(texts[i]), None)[0]
+            self._remember(keys[i], v)               # kept even if a later passage hits the quota
+            with lock:
+                done[0] += 1
+                if done[0] % 50 == 0 or done[0] == total:
+                    log.info("embedded %d/%d passages", done[0], total)
+            return i, v
+
+        got: dict[int, list[float]] = {}
+        if len(missing) == 1:
+            got[missing[0]] = one(missing[0])[1]
+        elif missing:
+            with ThreadPoolExecutor(max_workers=self.workers) as pool:
+                got = dict(pool.map(one, missing))
+        return [got[i] if i in got else cache[keys[i]] for i in range(len(texts))]
+
+    def embed_documents(self, texts: list[str]) -> list[list[float]]:
+        return self._embed(list(texts), query=False)
+
+    def embed_query(self, text: str) -> list[float]:
+        return self._embed([text], query=True)[0]
+
+
+def embeddings_provider() -> str:
+    p = (os.environ.get("EMBEDDINGS_PROVIDER") or "gemini").strip().lower()
+    if p not in PROVIDERS:
+        raise NotConfigured(f"EMBEDDINGS_PROVIDER={p!r} is not supported; use gemini, openai or hashing")
+    return p
+
+
+def get_embeddings(model: str | None = None) -> ModelEmbeddings:
+    """The embeddings for EMBEDDINGS_PROVIDER and EMBEDDING_MODEL (or `model`), tagged
+    with "provider/model" (recorded on every chunk) and their size (picks the column)."""
+    prov = embeddings_provider()
+    model = model or os.environ.get("EMBEDDING_MODEL", "").strip() or DEFAULT_MODEL[prov]
+    if prov == "hashing":
+        dims = DIMENSIONS if model == DEFAULT_MODEL["hashing"] else model_dimensions(model)
+        return ModelEmbeddings(HashingEmbeddings(dims), hashing_label(dims), dims)
     dims = model_dimensions(model)
-    name = "bge-m3" if dims == BGE_DIMENSIONS else model
-    if s.embeddings_provider == "hashing":
-        return ModelEmbeddings(HashingEmbeddings(dims), name, dims)
     if dims == BGE_DIMENSIONS:
         return ModelEmbeddings(BgeM3Embeddings(os.environ.get("BGE_M3_URL") or None, os.environ.get("HF_TOKEN") or None),
-                               name, dims)
+                               "bge/bge-m3", dims)
+    if prov == "gemini":
+        if not model.startswith("gemini-"):
+            raise NotConfigured(f"EMBEDDING_MODEL {model!r} is not a Gemini model (EMBEDDINGS_PROVIDER=gemini)")
+        from ..ai import client as ai
+
+        if not ai.gemini_key() and "gemini" not in ai._clients:
+            raise NotConfigured("GEMINI_API_KEY is not set; document search needs embeddings")
+        return ModelEmbeddings(GeminiEmbeddings(ai.get_client("gemini"), model, dims), f"gemini/{model}", dims)
+    if model.startswith("gemini-"):
+        raise NotConfigured(f"EMBEDDING_MODEL {model!r} is a Gemini model; set EMBEDDINGS_PROVIDER=gemini")
     if not os.environ.get("OPENAI_API_KEY"):
         raise NotConfigured("OPENAI_API_KEY is not set; document search needs embeddings")
     from langchain_openai import OpenAIEmbeddings
 
-    return ModelEmbeddings(OpenAIEmbeddings(model=model, dimensions=DIMENSIONS), name, dims)
+    return ModelEmbeddings(OpenAIEmbeddings(model=model, dimensions=DIMENSIONS), f"openai/{model}", dims)
+
+
+def hashing_label(dims: int) -> str:
+    return f"hashing/hash-{dims}"
 
 
 def spec_of(emb: Embeddings) -> tuple[str, int]:
-    """(model name, dimensions) of an embeddings object."""
+    """("provider/model", dimensions) of an embeddings object."""
     if isinstance(emb, ModelEmbeddings):
         return emb.model, emb.dims
     if isinstance(emb, HashingEmbeddings):
-        return ("bge-m3" if emb.size == BGE_DIMENSIONS else "text-embedding-3-small"), emb.size
-    return "text-embedding-3-small", DIMENSIONS
+        return hashing_label(emb.size), emb.size
+    if isinstance(emb, GeminiEmbeddings):
+        return f"gemini/{emb.model}", emb.dims
+    return "openai/text-embedding-3-small", DIMENSIONS
 
 
 # ---------------------------------------------------------------------------
@@ -473,7 +714,8 @@ class PgVectorStore(VectorStore):
     add_documents() needs the service connection (users cannot write chunks).
     Searches run as `user` (JWT claims) when given, so RLS limits results to
     shared documents and the user's own factories. The embeddings' size picks the
-    column: 1,536 = embedding, 1,024 = embedding_bge.
+    column (1,536 = embedding, 1,024 = embedding_bge) and their "provider/model" label
+    limits the search to chunks embedded with the same model.
     """
 
     COLUMNS = ["id", "document_id", "chunk_index", "content", "metadata", "title", "source_url", "doc_type", "factory_id",
@@ -513,10 +755,11 @@ class PgVectorStore(VectorStore):
 
     def similarity_search_with_score(self, query: str, k: int = MAX_K, topics: list[str] | None = None,
                                      **kwargs) -> list[tuple[Document, float]]:
-        _, dims = spec_of(self._embeddings)
+        model, dims = spec_of(self._embeddings)
         vec = vector_literal(self._embeddings.embed_query(query), dims)
-        sql = "select * from public.match_chunks(%s::extensions.vector, %s, %s, %s::text[])"
-        args = (vec, self.factory_id, min(k, MAX_K), list(topics) if topics else None)
+        # only chunks embedded with the query's model: vectors from different models are not comparable
+        sql = "select * from public.match_chunks(%s::extensions.vector, %s, %s, %s::text[], %s)"
+        args = (vec, self.factory_id, min(k, MAX_K), list(topics) if topics else None, model)
         if self.user:
             with as_user(self.conn, self.user):
                 rows = self.conn.execute(sql, args).fetchall()
@@ -579,6 +822,11 @@ def index_document(conn, *, factory_id: str | None, title: str, doc_type: str, l
         conn.execute("update public.kb_documents set status = 'failed', error = 'no text could be extracted' where id = %s",
                      (doc_id,))
         return {"document_id": doc_id, "status": "failed", "chunks": 0, "error": "no text could be extracted"}
+    import logging
+
+    rpm = getattr(getattr(embeddings, "inner", None), "pacer", None)
+    minutes = f", about {max(1, round(len(chunks) * rpm.gap / 60))} min" if rpm is not None and rpm.gap else ""
+    logging.getLogger("greenthread.kb").info("%s: %d passages to embed%s", title, len(chunks), minutes)
     store = PgVectorStore(conn, embeddings)
     keep = ("page", "source", "section_title", "section_path", "year", "topic")
     metas = [{k: v for k, v in c.metadata.items() if k in keep} for c in chunks]

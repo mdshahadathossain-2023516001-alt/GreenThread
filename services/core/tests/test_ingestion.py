@@ -8,7 +8,7 @@ from app.ingestion.csv_ingest import CsvMapping, ingest_csv
 from app.ingestion.readings import check_reading
 from app.security import hash_token
 
-from .conftest import FACTORY
+from .conftest import FACTORY, ROOT
 
 CUT_METER = "20000000-0000-4000-8000-000000000001"
 
@@ -186,3 +186,23 @@ def test_csv_endpoint(client, headers, conn):
     assert run == {"kind": "csv", "rows_accepted": 2}
     r = client.post("/ingest/csv", data={"factory_id": FACTORY, "mapping": "{}"}, files={"file": ("m.csv", csv)}, headers=headers)
     assert r.status_code == 422 and r.json()["error"]["code"] == "invalid_mapping"
+
+
+def test_regex_fallback_reads_the_example_bills():
+    """The fallback (no AI provider configured) on the three masked example bills: the
+    quantity in each phrasing, readings x multiplying factor when only readings are
+    printed (arithmetic in Python, never in the model), and no payment due date taken
+    as the end of the billing period."""
+    import json
+
+    ex = ROOT / "services/core/prompts/examples"
+    for name in ("desco", "titas"):
+        want = json.loads((ex / f"{name}.json").read_text(encoding="utf-8"))
+        got = bills.regex_extract((ex / f"{name}.txt").read_text(encoding="utf-8"))
+        assert (got.quantity, got.unit, got.cost_bdt) == (want["units"], want["unit"], want["amount_bdt"]), name
+        assert (got.period_start, got.period_end) == (want["period_start"], want["period_end"]), name
+    reb = bills.regex_extract((ex / "reb.txt").read_text(encoding="utf-8"))
+    assert reb.quantity == (603410 - 584210) * 1 and reb.unit == "kWh" and reb.cost_bdt == 241560
+    gas = bills.regex_extract("TITAS GAS\nBilling period: 01/12/2024 - 31/12/2024\nGas consumed: 3,100 m3\n"
+                              "Gas bill amount: Tk 93,000.00\nLast date of payment: 20-01-2025")
+    assert (gas.quantity, gas.cost_bdt, gas.period_end) == (3100, 93000, "2024-12-31")
