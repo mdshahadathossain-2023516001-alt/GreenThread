@@ -76,8 +76,12 @@ export function BillsPanel() {
           empty={<p className="text-sm text-muted">{t("bills.empty")}</p>}
           columns={[
             { key: "period", header: t("bills.period"), render: (r) => r.period_start ? `${f.date(r.period_start)} – ${f.date(r.period_end)}` : "–" },
-            { key: "provider", header: t("bills.provider"), render: (r) => r.provider ?? "–" },
-            { key: "source", header: t("bills.source"), render: (r) => (r.energy_source ? t(`common:sources.${r.energy_source}`) : "–") },
+            // the source sits under the company name, and a long name wraps: status and Review stay on screen
+            { key: "provider", header: t("bills.provider"), render: (r) => (
+              <span className="block sm:max-w-32 sm:whitespace-normal">
+                {r.provider ?? "–"}
+                {r.energy_source && <span className="block text-xs text-muted">{t(`common:sources.${r.energy_source}`)}</span>}
+              </span>) },
             { key: "qty", header: t("bills.quantity"), numeric: true, render: (r) => r.quantity == null ? "–" : `${f.num(r.quantity)} ${r.unit ? t(`common:units.${r.unit}`) : ""}` },
             { key: "cost", header: t("bills.cost"), numeric: true, render: (r) => f.num(r.cost_bdt) },
             { key: "conf", header: t("bills.confidence"), render: (r) => r.extraction_confidence == null ? "–" : <ProvenanceBadge source="estimated" confidence={r.extraction_confidence} /> },
