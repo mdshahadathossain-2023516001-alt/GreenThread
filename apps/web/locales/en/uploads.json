@@ -60,7 +60,7 @@
   },
   "bills": {
     "upload_title": "Upload a bill",
-    "upload_help": "A PDF or photo of an electricity, gas or diesel bill, up to 20 MB. GreenThread reads the fields; a person checks them before they count.",
+    "upload_help": "A PDF or photo of an electricity, gas or diesel bill, up to 20 MB. GreenThread reads the fields. Bills it reads clearly, with nothing unusual, are approved automatically; the rest wait for a person to check.",
     "file": "Bill file",
     "defer": "Read it in the monthly batch (half the AI cost; results within a day of the run)",
     "upload": "Upload bill",

@@ -31,7 +31,9 @@ export function Tabs({ items, value, onChange, label, className = "" }: {
   }
   return (
     <div className={className}>
-      <div role="tablist" aria-label={label} className="-mx-4 flex gap-1 overflow-x-auto border-b border-line px-4 sm:mx-0 sm:px-0">
+      {/* scrolls sideways on phones; y is hidden because the tabs overlap the border by 1 px,
+          which would otherwise show a vertical scrollbar where scrollbars take up space */}
+      <div role="tablist" aria-label={label} className="-mx-4 flex gap-1 overflow-x-auto overflow-y-hidden border-b border-line px-4 sm:mx-0 sm:px-0">
         {items.map((it, i) => {
           const on = it.id === current;
           return (
