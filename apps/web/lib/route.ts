@@ -2,6 +2,7 @@
 // {"error": {code, message}} format for every /api/v1 handler.
 import type { z } from "zod";
 import { Id } from "@greenthread/schema";
+import { isBlocked } from "./account-status";
 import { ApiError, errorResponse, fromPostgrest, fromZod, json } from "./http";
 import { userFromRequest, type DB, type UserContext } from "./supabase";
 
@@ -11,18 +12,34 @@ export type Ctx<P> = UserContext & { req: Request; params: P };
 type Handler<P> = (ctx: Ctx<P>) => Promise<Response | unknown>;
 type Segment<P> = { params: Promise<P> };
 
-export function route<P = Record<string, never>>(opts: { write?: boolean }, handler: Handler<P>) {
+/** `whileRestricted`: a restricted account may still use this route. */
+export function route<P = Record<string, never>>(opts: { write?: boolean; whileRestricted?: boolean }, handler: Handler<P>) {
   return async (req: Request, segment: Segment<P>): Promise<Response> => {
     try {
       const params = await segment.params;
       const user = await userFromRequest(req);
-      if (opts.write) await rateLimit(user.supabase);
+      await Promise.all([
+        opts.write && rateLimit(user.supabase),
+        req.method !== "GET" && requireActive(user.supabase, opts.whileRestricted),
+      ]);
       const out = await handler({ ...user, req, params });
       return out instanceof Response ? out : json(out);
     } catch (e) {
       return errorResponse(e);
     }
   };
+}
+
+/**
+ * Only active accounts change anything. The database refuses the write as well (also
+ * when Supabase is called directly); this answers before any work is done, and covers
+ * requests that write nothing themselves, such as a question to the assistant.
+ */
+async function requireActive(supabase: DB, whileRestricted = false) {
+  const { data, error } = await supabase.rpc("my_account_status");
+  if (error) return console.error("account status check failed", error.code);   // the database still decides
+  if (isBlocked(data)) throw new ApiError(403, "account_blocked", "Your account is blocked.");
+  if (data === "restricted" && !whileRestricted) throw new ApiError(403, "account_restricted", "Your account is restricted.");
 }
 
 /** 60 writes per minute per user, counted in Postgres (works across serverless instances). */
@@ -80,6 +97,13 @@ export async function requireRole(supabase: DB, factoryId: string, roles: Role[]
     if (any) throw new ApiError(403, "forbidden", `needs one of these roles: ${roles.join(", ")}`);
   }
   throw new ApiError(404, "not_found", "factory not found");
+}
+
+/** GreenThread's own staff; everyone else gets 404 (no hint that the page exists). */
+export async function requirePlatformAdmin(supabase: DB) {
+  const { data, error } = await supabase.rpc("is_platform_admin");
+  if (error) throw fromPostgrest(error);
+  if (data !== true) throw new ApiError(404, "not_found", "not found");
 }
 
 /** Load an order the caller can see (RLS) or 404. */

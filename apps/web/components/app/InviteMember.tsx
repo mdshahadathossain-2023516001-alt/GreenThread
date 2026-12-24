@@ -7,6 +7,7 @@ import { Button, Input, Select, useToast } from "@/components/ui";
 import { send, useErrorText } from "@/lib/api-client";
 import { nextDay, zonedMidnight } from "@/lib/zoned";
 import { useFactory } from "./FactoryContext";
+import { PendingInvites } from "./PendingInvites";
 
 /** Factory admins invite a member through the existing POST /factories/{id}/members.
  *  Auditor access must end (the API requires valid_until): the end date is sent as
@@ -20,6 +21,7 @@ export function InviteMember() {
   const [role, setRole] = useState<(typeof MEMBER_ROLES)[number]>("energy_manager");
   const [until, setUntil] = useState("");
   const [busy, setBusy] = useState(false);
+  const [sent, setSent] = useState(0);
   const needsEnd = role === "auditor" && !until;
 
   async function invite(e: React.FormEvent) {
@@ -27,10 +29,11 @@ export function InviteMember() {
     if (needsEnd) return;
     setBusy(true);
     try {
-      await send(`/api/v1/factories/${factory.id}/members`, "POST", {
+      const { data } = await send<{ data: { status: "added" | "invited" } }>(`/api/v1/factories/${factory.id}/members`, "POST", {
         email: email.trim(), role, ...(until ? { valid_until: zonedMidnight(nextDay(until), factory.timezone) } : {}),
       });
-      toast(t("members.invited", { email: email.trim(), role: t(`common:roles.${role}`) }), "saved");
+      toast(t(data.status === "added" ? "members.added" : "members.invited", { email: email.trim(), role: t(`common:roles.${role}`) }), "saved");
+      setSent((n) => n + 1);
       setEmail("");
       setUntil("");
     } catch (err) {
@@ -41,6 +44,7 @@ export function InviteMember() {
   }
 
   return (
+    <>
     <form onSubmit={invite} className="grid max-w-2xl gap-4 sm:grid-cols-2">
       <p className="text-sm text-muted sm:col-span-2">{t("members.help")}</p>
       <Input className="sm:col-span-2" label={t("members.email")} type="email" required autoComplete="off" value={email} onChange={(e) => setEmail(e.target.value)} />
@@ -51,5 +55,7 @@ export function InviteMember() {
         hint={t("members.until_hint")} error={needsEnd && email ? t("members.until_required") : undefined} />
       <div className="sm:col-span-2"><Button type="submit" loading={busy} disabled={busy || needsEnd || !email.trim()}>{t("members.invite")}</Button></div>
     </form>
+    <PendingInvites key={sent} />
+    </>
   );
 }

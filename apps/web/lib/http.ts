@@ -50,6 +50,8 @@ export function fromPostgrest(err: PgError, notFound = "not found"): ApiError {
   const msg = err.message ?? "database error";
   switch (code) {
     case "42501": // insufficient_privilege (RLS or our own checks)
+      // guard_account_write() says which account status refused the change
+      if (err.hint === "account_restricted" || err.hint === "account_blocked") return new ApiError(403, err.hint, msg);
       return new ApiError(403, "forbidden", /row-level security/i.test(msg) ? "you do not have access to this" : msg);
     case "PGRST116": // .single() found no row
     case "P0002": // no_data_found

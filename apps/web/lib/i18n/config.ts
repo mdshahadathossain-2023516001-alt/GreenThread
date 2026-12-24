@@ -3,7 +3,7 @@ export type Locale = (typeof LOCALES)[number];
 export const DEFAULT_LOCALE: Locale = "en";
 export const LOCALE_COOKIE = "gt_lang";
 // one namespace per page, plus shared UI text
-export const NAMESPACES = ["common", "auth", "dashboard", "orders", "scheduler", "assistant", "knowledge", "settings", "passport", "uploads", "audit"] as const;
+export const NAMESPACES = ["common", "auth", "dashboard", "orders", "scheduler", "assistant", "knowledge", "settings", "passport", "uploads", "audit", "admin"] as const;
 export type Namespace = (typeof NAMESPACES)[number];
 // translated on the server only (getT), never shipped in the client bundle
 export const SERVER_ONLY_NAMESPACES = ["landing"] as const;

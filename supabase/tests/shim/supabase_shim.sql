@@ -24,7 +24,14 @@ create table if not exists auth.users (
   created_at timestamptz not null default now(),
   -- confirmed by default, like a stack with email confirmation off; tests of
   -- unconfirmed accounts insert null
-  email_confirmed_at timestamptz default now()
+  email_confirmed_at timestamptz default now(),
+  last_sign_in_at    timestamptz,
+  raw_user_meta_data jsonb
+);
+
+create table if not exists auth.sessions (
+  id      uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users (id) on delete cascade
 );
 
 create or replace function auth.uid() returns uuid

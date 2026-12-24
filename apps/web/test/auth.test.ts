@@ -2,6 +2,8 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
+import { isBlocked } from "../lib/account-status.ts";
+import { fromPostgrest } from "../lib/http.ts";
 import { authMessage, callbackError, googleFailurePath, nameError, passwordError, safeNext } from "../lib/auth-rules.ts";
 
 test("next only ever leads into /app", () => {
@@ -57,4 +59,16 @@ test("Google sign-in problems lead to the sign-in page with the right message", 
   assert.equal(callbackError("google"), "google_failed");
   assert.equal(callbackError("link"), "link_invalid");
   assert.equal(callbackError("<script>"), null);
+});
+
+test("only suspended and banned accounts are blocked", () => {
+  for (const s of ["suspended", "banned"]) assert.equal(isBlocked(s), true);
+  for (const s of ["active", "restricted", "", null, undefined, true]) assert.equal(isBlocked(s), false, String(s));
+});
+
+test("a change refused because of the account's status says so", () => {
+  const restricted = fromPostgrest({ code: "42501", message: "Your account is restricted.", hint: "account_restricted" });
+  assert.deepEqual([restricted.status, restricted.code, restricted.message], [403, "account_restricted", "Your account is restricted."]);
+  assert.equal(fromPostgrest({ code: "42501", message: "Your account is blocked.", hint: "account_blocked" }).code, "account_blocked");
+  assert.equal(fromPostgrest({ code: "42501", message: "new row violates row-level security policy" }).code, "forbidden");
 });

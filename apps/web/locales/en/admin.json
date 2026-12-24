@@ -1,0 +1,41 @@
+{
+  "title": "Users",
+  "subtitle": "Find an account and change its status. Every change is recorded with its reason.",
+  "search": "Email or name",
+  "status": "Status",
+  "any": "Any",
+  "find": "Search",
+  "found_one": "{{total}} account",
+  "found_other": "{{total}} accounts",
+  "none": "No account matches.",
+  "person": "Person",
+  "access": "Access",
+  "last_sign_in": "Last sign-in",
+  "never": "Never",
+  "unconfirmed": "Email not confirmed",
+  "no_access": "No factory",
+  "platform_admin": "Platform admin",
+  "buyer": "Buyer",
+  "change": "Change status",
+  "reason": "Reason",
+  "reason_hint": "Only platform admins see this.",
+  "save": "Save status",
+  "saved": "{{email}} is now {{status}}.",
+  "statuses": {
+    "active": "Active",
+    "restricted": "Restricted",
+    "suspended": "Suspended",
+    "banned": "Banned"
+  },
+  "effects": {
+    "active": "Normal use.",
+    "restricted": "Can sign in and read, but change nothing.",
+    "suspended": "Signed out on every device and cannot use GreenThread until you make the account active again.",
+    "banned": "The same as suspended, but the person is told the account is closed for good."
+  },
+  "pages": "Pages",
+  "previous": "Previous",
+  "next": "Next",
+  "page": "Page {{page}} of {{pages}}",
+  "no_email": "No email"
+}

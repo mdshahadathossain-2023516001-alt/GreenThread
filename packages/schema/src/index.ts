@@ -265,3 +265,14 @@ export const KbDocumentInput = z.object({
 // Add-on phase E: interface language
 // ---------------------------------------------------------------------------
 export const UpdateProfile = z.object({ preferred_language: z.enum(["en", "bn"]) });
+
+// Accounts (platform admins)
+export const ACCOUNT_STATUSES = ["active", "restricted", "suspended", "banned"] as const;
+export type AccountStatus = (typeof ACCOUNT_STATUSES)[number];
+export const AdminUsersQuery = z.object({
+  search: z.string().trim().max(100).optional(),
+  status: z.enum(ACCOUNT_STATUSES).optional(),
+  page: z.coerce.number().int().min(1).max(10_000).default(1),
+  limit: z.coerce.number().int().min(1).max(100).default(25),
+});
+export const SetAccountStatus = z.object({ status: z.enum(ACCOUNT_STATUSES), reason: z.string().trim().min(3).max(500) });

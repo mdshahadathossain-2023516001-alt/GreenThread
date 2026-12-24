@@ -91,7 +91,9 @@
     "not_configured": "This feature is not set up on the server yet.",
     "ai_busy": "The AI service is busy. Please try again.",
     "assistant_failed": "The assistant could not answer. Please try again.",
-    "cannot_load": "The document could not be read."
+    "cannot_load": "The document could not be read.",
+    "account_restricted": "Your account is restricted.",
+    "account_blocked": "Your account is blocked."
   },
   "provenance": {
     "label": "Data source",
@@ -119,7 +121,8 @@
   "shell": {
     "factory": "Factory",
     "account": "Account",
-    "signed_in_as": "Signed in as"
+    "signed_in_as": "Signed in as",
+    "users": "Users"
   },
   "picker": {
     "tariff": "Tariff",
@@ -134,5 +137,9 @@
     "light": "Light",
     "dark": "Dark",
     "system_hint": "Follows your phone or computer"
+  },
+  "restricted": {
+    "title": "Your account is restricted.",
+    "body": "You can read everything as before, but you cannot make changes."
   }
 }

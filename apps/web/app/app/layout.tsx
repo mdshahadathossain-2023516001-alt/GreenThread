@@ -15,6 +15,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const supabase = await serverClient();
   const { data } = await supabase.auth.getUser();
   if (!data.user) redirect("/login");
+  const [{ data: status }, { data: platformAdmin }] = await Promise.all([supabase.rpc("my_account_status"), supabase.rpc("is_platform_admin")]);
   const { t } = await getT("common");
   return (
     <I18nProvider locale={await getLocale()}>
@@ -28,10 +29,17 @@ export default async function AppLayout({ children }: { children: React.ReactNod
               </Link>
               <div className="flex items-center gap-3">
                 <LanguageSwitcher />
-                <UserMenu email={data.user.email ?? ""} />
+                <UserMenu email={data.user.email ?? ""} platformAdmin={platformAdmin === true} />
               </div>
             </div>
           </header>
+          {status === "restricted" && (
+            <div role="status" className="border-b border-dashed border-line-heavy bg-surface">
+              <p className="mx-auto max-w-7xl px-4 py-2.5 text-sm text-fg-2 sm:px-6">
+                <span aria-hidden="true">! </span><strong className="font-semibold">{t("restricted.title")}</strong> {t("restricted.body")}
+              </p>
+            </div>
+          )}
           <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6 sm:py-8">{children}</main>
         </div>
       </ToastProvider>

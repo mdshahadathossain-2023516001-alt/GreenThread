@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { FOCUS } from "@/components/ui/styles";
@@ -9,7 +10,7 @@ import { SignOut } from "./SignOut";
 
 /** The signed-in user's menu in the top bar: who is signed in, light or dark, and sign out.
  *  Escape or a click outside closes it, and focus goes back to the button. */
-export function UserMenu({ email }: { email: string }) {
+export function UserMenu({ email, platformAdmin = false }: { email: string; platformAdmin?: boolean }) {
   const { t } = useTranslation("common");
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
@@ -48,6 +49,9 @@ export function UserMenu({ email }: { email: string }) {
             </div>
           </fieldset>
           <div className="mt-3 border-t border-line-soft pt-2">
+            {platformAdmin && (
+              <Link href="/app/admin/users" onClick={() => setOpen(false)} className={`block rounded-card px-2 py-2 text-sm text-fg-2 hover:bg-canvas ${FOCUS}`}>{t("shell.users")}</Link>
+            )}
             <SignOut className={`w-full rounded-card px-2 py-2 text-left text-sm text-fg-2 hover:bg-canvas ${FOCUS}`} />
           </div>
         </div>

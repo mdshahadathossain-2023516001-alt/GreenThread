@@ -358,6 +358,39 @@ export type Database = {
         };
         Relationships: [];
       };
+      auth_events: {
+        Row: {
+          id: number;
+          user_id: string | null;
+          event: string;
+          actor_id: string | null;
+          detail: Json;
+          ip_prefix: string | null;
+          user_agent: string | null;
+          created_at: string;
+        };
+        Insert: {
+          id?: number;
+          user_id?: string | null;
+          event: string;
+          actor_id?: string | null;
+          detail?: Json;
+          ip_prefix?: string | null;
+          user_agent?: string | null;
+          created_at?: string;
+        };
+        Update: {
+          id?: number;
+          user_id?: string | null;
+          event?: string;
+          actor_id?: string | null;
+          detail?: Json;
+          ip_prefix?: string | null;
+          user_agent?: string | null;
+          created_at?: string;
+        };
+        Relationships: [];
+      };
       benchmarks: {
         Row: {
           id: string;
@@ -698,6 +731,7 @@ export type Database = {
           invited_by: string | null;
           created_at: string;
           accepted_at: string | null;
+          expires_at: string;
         };
         Insert: {
           id?: string;
@@ -708,6 +742,7 @@ export type Database = {
           invited_by?: string | null;
           created_at?: string;
           accepted_at?: string | null;
+          expires_at?: string;
         };
         Update: {
           id?: string;
@@ -718,6 +753,7 @@ export type Database = {
           invited_by?: string | null;
           created_at?: string;
           accepted_at?: string | null;
+          expires_at?: string;
         };
         Relationships: [];
       };
@@ -1522,6 +1558,21 @@ export type Database = {
         };
         Relationships: [];
       };
+      platform_admins: {
+        Row: {
+          user_id: string;
+          created_at: string;
+        };
+        Insert: {
+          user_id: string;
+          created_at?: string;
+        };
+        Update: {
+          user_id?: string;
+          created_at?: string;
+        };
+        Relationships: [];
+      };
       plausibility_rules: {
         Row: {
           rule: string;
@@ -1595,6 +1646,7 @@ export type Database = {
           created_at: string;
           updated_at: string;
           full_name: string | null;
+          status: string;
         };
         Insert: {
           user_id: string;
@@ -1602,6 +1654,7 @@ export type Database = {
           created_at?: string;
           updated_at?: string;
           full_name?: string | null;
+          status?: string;
         };
         Update: {
           user_id?: string;
@@ -1609,6 +1662,7 @@ export type Database = {
           created_at?: string;
           updated_at?: string;
           full_name?: string | null;
+          status?: string;
         };
         Relationships: [];
       };
@@ -2051,6 +2105,8 @@ export type Database = {
       };
     };
     Functions: {
+      account_open: { Args: Record<PropertyKey, never>; Returns: boolean };
+      admin_list_users: { Args: { p_search?: string | null; p_status?: string | null; p_limit?: number | null; p_offset?: number | null }; Returns: { user_id: string | null; email: string | null; name: string | null; status: string | null; email_confirmed: boolean | null; platform_admin: boolean | null; memberships: Json | null; created_at: string | null; last_sign_in_at: string | null; status_reason: string | null; status_changed_at: string | null; total: number | null }[] };
       ai_spend: { Args: { p_factory: string; p_at?: string | null }; Returns: number };
       allocate_order: { Args: { p_order: string }; Returns: Database["public"]["Tables"]["passports"]["Row"] };
       allocation_check: { Args: { p_factory: string; p_from: string; p_to: string }; Returns: { bucket: string | null; line_id: string | null; factory_kg: number | null; allocated_kg: number | null; unallocated_kg: number | null; allocated_pct: number | null; ok: boolean | null }[] };
@@ -2072,7 +2128,9 @@ export type Database = {
       invite_member: { Args: { p_factory: string; p_email: string; p_role: Database["public"]["Enums"]["member_role"]; p_valid_until?: string | null }; Returns: Json };
       is_buyer_of: { Args: { oid: string }; Returns: boolean };
       is_member: { Args: { fid: string; roles?: string[] | null }; Returns: boolean };
+      is_platform_admin: { Args: Record<PropertyKey, never>; Returns: boolean };
       match_chunks: { Args: { query_embedding: unknown; p_factory_id: string; k?: number | null; p_topics?: string[] | null; p_model?: string | null }; Returns: { id: number | null; document_id: string | null; chunk_index: number | null; content: string | null; metadata: Json | null; title: string | null; source_url: string | null; doc_type: string | null; factory_id: string | null; similarity: number | null; section_title: string | null; section_path: string | null; source: string | null; year: number | null; topic: string[] | null }[] };
+      my_account_status: { Args: Record<PropertyKey, never>; Returns: string };
       order_emission_parts: { Args: { p_order: string; p_from?: string | null; p_to?: string | null }; Returns: { bucket: string | null; line_id: string | null; energy_source: Database["public"]["Enums"]["energy_source"] | null; unit: string | null; share: number | null; energy: number | null; energy_raw: number | null; energy_filled: number | null; energy_estimated: number | null; energy_simulated: number | null; kg_co2e: number | null; kg_missing_factor: number | null; factor_ids: string[] | null }[] };
       payload_digest: { Args: { p: Json }; Returns: string };
       publish_passport: { Args: { p_passport: string; p_payload: Json; p_sha256: string; p_signature: string; p_key_id: string; p_slug: string; p_published_at: string; p_actor: string; p_reason?: string | null }; Returns: Database["public"]["Tables"]["passports"]["Row"] };
@@ -2084,6 +2142,7 @@ export type Database = {
       rollup_bill: { Args: { p_bill: string }; Returns: number };
       rollup_hourly: { Args: { p_from: string; p_to: string; p_factory?: string | null }; Returns: number };
       rotate_gateway_token: { Args: { p_meter: string; p_token_hash?: string | null }; Returns: number };
+      set_account_status: { Args: { p_user: string; p_status: string; p_reason: string }; Returns: Json };
       set_order_allocations: { Args: { p_order: string; p_allocations: Json }; Returns: Database["public"]["Tables"]["passports"]["Row"] };
       source_confidence: { Args: { p_type: string }; Returns: number };
       submit_passport_for_review: { Args: { p_passport: string }; Returns: Database["public"]["Tables"]["passports"]["Row"] };

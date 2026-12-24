@@ -307,11 +307,26 @@ user's Supabase access token, which the core service verifies. Gateways post rea
 ## Accounts and sign-in
 
 Supabase Auth is the only identity system; the plan is `docs/greenthread-auth-plan.md`
-(phases 1 and 2 are built). Screens: `/login`, `/signup`, `/check-email`, `/forgot-password`,
+(phases 1 to 3 are built). Screens: `/login`, `/signup`, `/check-email`, `/forgot-password`,
 `/reset-password`; `/auth/callback` finishes the emailed links and Google sign-in.
+`/account-blocked` explains a suspended or banned account.
 
 - **Roles** come only from a factory admin's invite. An invite is claimed when the
   person's email is confirmed, never before (`20261224000001_confirmed_invites.sql`).
+  It works for 7 days; under Settings > Members the admin copies its sign-up link, renews
+  it or cancels it. GreenThread does not email invites.
+- **Status** (`profiles.status`): `restricted` reads but changes nothing; `suspended` and
+  `banned` are signed out everywhere and read nothing. The database enforces it, also for
+  direct calls to Supabase (`20261224000002_account_status.sql`). A new table that signed-in
+  people can use needs its "blocked accounts are shut out" policy and its
+  `account_must_be_active` trigger; `22_account_status.sql` fails without them.
+- **Platform admins** change a status at `/app/admin/users`, always with a reason, recorded
+  in `auth_events`. This is not a factory role, and the app cannot grant it. Add one with SQL:
+
+  ```sql
+  insert into public.platform_admins (user_id) select id from auth.users where email = '<their email>';
+  ```
+
 - **Passwords** are 8 characters to 72 bytes (Supabase's limit; a Bangla letter is 3
   bytes). A reset signs out every device.
 - **Google.** "Continue with Google" shows only while the Google provider is enabled in
@@ -334,6 +349,9 @@ The hosted project is set in the Supabase dashboard, not by `config.toml`:
    with the redirect URI `https://<project>.supabase.co/auth/v1/callback`, then enter its
    client ID and secret under Authentication > Providers > Google. Neither goes in this
    repo or in Vercel.
+
+`SUPPORT_EMAIL` (optional, in the web app's environment) is the address shown on
+`/account-blocked`. Without it the page says to contact the GreenThread team or the factory admin.
 
 ## Running it locally
 
