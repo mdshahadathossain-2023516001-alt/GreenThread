@@ -100,6 +100,71 @@ def test_last_week_emissions_match_emissions_hourly(client, user_headers, conn, 
     assert d["citations"][0]["source"] == "emissions_hourly"
 
 
+def test_energy_per_piece_compares_with_the_week_before(client, user_headers, conn, monkeypatch):
+    tz = ZoneInfo("Asia/Dhaka")
+    today = datetime.now(tz).date()
+    start, end = today - timedelta(days=7), today - timedelta(days=1)
+    seen = {}
+
+    def script(messages):
+        if not any(isinstance(m, ToolMessage) for m in messages):
+            return AIMessage("", tool_calls=[{"name": "get_energy_per_piece", "id": "c1",
+                                              "args": {"start": start.isoformat(), "end": end.isoformat()}}])
+        seen.update(tool_result(messages))
+        w = next(r for r in seen["lines"] if r["line"] == "Washing 1")
+        return AIMessage(f"Washing 1 used {w['period']['kwh_per_piece']} kWh per piece, "
+                         f"a change of {w['change_percent']}% [T1].")
+
+    use_model(monkeypatch, script)
+    _, events = ask(client, user_headers, "Why did kWh per piece rise last week?")
+    d = done(events)
+    assert d["outcome"] == "ok" and d["citations"][0]["tool"] == "get_energy_per_piece"
+
+    def expected(first, last):
+        return conn.execute(
+            """select (select sum(e.energy) from public.emissions_hourly e where e.line_id = l.id and e.unit = 'kWh'
+                         and e.hour >= %s and e.hour < %s)
+                    / (select sum(p.pieces) from public.production_logs p where p.line_id = l.id and p.date between %s and %s) as v
+                 from public.lines l where l.factory_id = %s and l.name = 'Washing 1'""",
+            (datetime.combine(first, time(0), tz), datetime.combine(last + timedelta(days=1), time(0), tz), first, last, FACTORY),
+        ).fetchone()["v"]
+
+    now, before = expected(start, end), expected(start - timedelta(days=7), start - timedelta(days=1))
+    w = next(r for r in seen["lines"] if r["line"] == "Washing 1")
+    assert w["period"]["kwh_per_piece"] == round(now, 4) and w["previous_period"]["kwh_per_piece"] == round(before, 4)
+    assert w["change_percent"] == round((now / before - 1) * 100, 1)
+    assert seen["compared_with"] == {"from": (start - timedelta(days=7)).isoformat(), "to": (start - timedelta(days=1)).isoformat()}
+    # largest rise first; loads that make no pieces are listed as energy only
+    changes = [r["change_percent"] for r in seen["lines"]]
+    assert changes == sorted(changes, reverse=True)
+    assert "Utilities" in [s["name"] for s in seen["without_pieces"]] and "Utilities" not in [r["line"] for r in seen["lines"]]
+
+
+def test_energy_per_piece_without_data_and_across_factories(conn, client):
+    from app.assistant.tools import build_tools
+
+    def call(user, factory, **args):
+        uid = USERS[user][0]
+        tools = {t.name: t for t in build_tools(conn, {"sub": uid, "role": "authenticated"}, factory, "Asia/Dhaka")}
+        return json.loads(tools["get_energy_per_piece"].invoke(args))
+
+    empty = call("energy", FACTORY, start="2019-01-01", end="2019-01-07")
+    assert empty["lines"] == [] and empty["without_pieces"] == []
+    assert "error" in call("energy", FACTORY, start="2026-01-07", end="2026-01-01")
+    # a compliance officer may read energy but not production: say so, never show lines as if they made nothing
+    week = {"start": (datetime.now(ZoneInfo("Asia/Dhaka")).date() - timedelta(days=7)).isoformat(),
+            "end": (datetime.now(ZoneInfo("Asia/Dhaka")).date() - timedelta(days=1)).isoformat()}
+    uid = USERS["merch"][0]
+    conn.execute("update public.factory_members set role = 'compliance_officer' where user_id = %s and factory_id = %s", (uid, FACTORY))
+    limited = call("merch", FACTORY, **week)
+    assert limited["lines"] == [] and limited["without_pieces"] and "not visible" not in limited["note"]
+    assert limited["note"].startswith("No production records")
+    conn.rollback()
+    # factory B's admin gets nothing of factory A, even when naming its id
+    other = call("admin_b", FACTORY, start="2020-01-01", end="2030-01-01")
+    assert other["lines"] == [] and other["without_pieces"] == []
+
+
 def test_question_without_support_returns_not_found(client, user_headers, monkeypatch):
     use_model(monkeypatch, lambda m: AIMessage("Buyers usually require a 42% cut by 2030."))   # uncited guess
     _, events = ask(client, user_headers, "What does the Higg Index require for chemical inventories?")

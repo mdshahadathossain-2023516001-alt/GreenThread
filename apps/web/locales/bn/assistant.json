@@ -20,6 +20,7 @@
   "tool_source": "আপনার কারখানার তথ্য থেকে ({{source}}), এই শর্তে খোঁজা হয়েছে:",
   "tools": {
     "get_emissions": "নিঃসরণ",
+    "get_energy_per_piece": "প্রতি পিসে জ্বালানি",
     "get_recommendations": "সুপারিশ",
     "get_order_footprint": "অর্ডারের ফুটপ্রিন্ট",
     "get_schedule": "শিডিউল"

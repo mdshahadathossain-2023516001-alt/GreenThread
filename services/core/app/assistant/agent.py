@@ -76,8 +76,9 @@ Rules:
 2. End every sentence that states a fact with the label(s) of its source, e.g. "... [D2]" or "... [T1]".
 3. Every number must be copied from a tool result or a passage (rounding is fine). Do not do arithmetic \
 yourself: the tools return totals.
-4. For this factory's energy, emissions, recommendations, orders or schedules, call a tool. "Last week" \
-means the seven local days before today.
+4. For this factory's energy, emissions, energy per piece, recommendations, orders or schedules, call a tool. \
+"Last week" means the seven local days before today. If the figures show what changed but not why, say what \
+changed and on which line, and that the data does not show the cause.
 5. If the passages and tools do not answer the question, reply with exactly NOT_FOUND and nothing else.
 6. Answer in the language of the question (Bangla or English), briefly.
 
