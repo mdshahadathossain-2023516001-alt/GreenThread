@@ -19,8 +19,8 @@ export function SplitHeadline({ text, className = "" }: { text: string; classNam
         return;
       }
       SplitText.create(ref.current, {
-        type: "lines", mask: "lines", autoSplit: true, aria: "auto",
-        onSplit: (self) => gsap.from(self.lines, { yPercent: 100, opacity: 0, duration: DURATION.enter, ease: EASE.enter, stagger: 0.08 }),
+        type: "lines", mask: "lines", linesClass: "headline-line", autoSplit: true, aria: "auto",
+        onSplit: (self) => gsap.from(self.lines, { yPercent: 160, opacity: 0, duration: DURATION.enter, ease: EASE.enter, stagger: 0.08 }),
       });
     });
   }, { scope: ref });
