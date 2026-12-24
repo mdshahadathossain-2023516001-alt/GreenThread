@@ -20,6 +20,7 @@
   "tool_source": "From your factory data ({{source}}), queried with:",
   "tools": {
     "get_emissions": "emissions",
+    "get_energy_per_piece": "energy per piece",
     "get_recommendations": "recommendations",
     "get_order_footprint": "order footprint",
     "get_schedule": "schedule"

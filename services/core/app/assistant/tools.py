@@ -24,6 +24,11 @@ class EmissionsArgs(BaseModel):
                                                                        description="Optional breakdown")
 
 
+class EnergyPerPieceArgs(BaseModel):
+    start: date = Field(description="First local day, YYYY-MM-DD (inclusive)")
+    end: date = Field(description="Last local day, YYYY-MM-DD (inclusive)")
+
+
 class RecommendationsArgs(BaseModel):
     status: Literal["open", "done", "rejected", "all"] = "open"
 
@@ -39,7 +44,7 @@ class ScheduleArgs(BaseModel):
 def build_tools(conn, user: dict, factory_id: str, tz: str) -> list[StructuredTool]:
     z = ZoneInfo(tz)
 
-    def run(sql: str, args: tuple) -> list[dict]:
+    def run(sql: str, args: tuple | dict) -> list[dict]:
         with as_user(conn, user):
             return list(conn.execute(sql, args).fetchall())
 
@@ -63,6 +68,57 @@ def build_tools(conn, user: dict, factory_id: str, tz: str) -> list[StructuredTo
                            "energy_source": r["energy_source"], "energy": _r(r["energy"]), "unit": r["unit"],
                            "kg_co2e": _r(r["kg_co2e"]), "metered_share": _r(r["metered_share"], 3)} for r in rows],
         }, default=str)
+
+    def get_energy_per_piece(start: date, end: date) -> str:
+        """Electricity (kWh) per piece for each production line between two local days, compared with the
+        same number of days just before. Use it for questions about kWh per piece, and why it rose or fell."""
+        if end < start:
+            return json.dumps({"source": "emissions_hourly and production_logs", "error": "end is before start"})
+        days = (end - start).days + 1
+        prev_start, prev_end = start - timedelta(days=days), start - timedelta(days=1)
+
+        def period(first: date, last: date) -> dict[str | None, dict]:
+            t0 = datetime.combine(first, time(0), z)
+            t1 = datetime.combine(last + timedelta(days=1), time(0), z)
+            rows = run("""with e as (select line_id, sum(energy) as kwh from public.emissions_hourly
+                                      where factory_id = %(f)s and unit = 'kWh' and hour >= %(t0)s and hour < %(t1)s
+                                      group by line_id),
+                               p as (select line_id, sum(pieces) as pieces from public.production_logs
+                                      where factory_id = %(f)s and date between %(first)s and %(last)s group by line_id)
+                          select l.name as line, e.kwh, p.pieces
+                            from e full join p on p.line_id = e.line_id
+                            left join public.lines l on l.id = coalesce(e.line_id, p.line_id)""",
+                       {"f": factory_id, "t0": t0, "t1": t1, "first": first, "last": last})
+            return {r["line"]: r for r in rows}
+
+        now, before = period(start, end), period(prev_start, prev_end)
+
+        def per_piece(r: dict | None) -> float | None:
+            return float(r["kwh"]) / float(r["pieces"]) if r and r["kwh"] is not None and r["pieces"] else None
+
+        def side(r: dict | None) -> dict:
+            return {"electricity_kwh": _r(r and r["kwh"]), "pieces": int(r["pieces"]) if r and r["pieces"] is not None else None,
+                    "kwh_per_piece": _r(per_piece(r), 4)}
+
+        lines, without_pieces = [], []
+        for name in sorted({*now, *before}, key=lambda n: (n is None, n or "")):
+            a, b = now.get(name), before.get(name)
+            if not any(r and r["pieces"] for r in (a, b)):      # e.g. utilities: energy only
+                without_pieces.append({"name": name or "Shared / whole factory", "electricity_kwh": _r(a and a["kwh"]),
+                                       "electricity_kwh_before": _r(b and b["kwh"])})
+                continue
+            x, y = per_piece(a), per_piece(b)
+            lines.append({"line": name, "period": side(a), "previous_period": side(b),
+                          "change_percent": _r((x / y - 1) * 100, 1) if x is not None and y else None})
+        lines.sort(key=lambda r: -(r["change_percent"] if r["change_percent"] is not None else float("-inf")))
+        note = ("Lines are sorted by change, largest rise first. A garment is counted once on every line it passes, "
+                "so pieces must not be added across lines and there is no factory-wide kWh per piece.")
+        if not lines:       # nothing logged, or a role that may read energy but not production (compliance officer)
+            note = "No production records for these days are visible to this user, so kWh per piece cannot be given."
+        return json.dumps({
+            "source": "emissions_hourly and production_logs", "from": start.isoformat(), "to": end.isoformat(),
+            "compared_with": {"from": prev_start.isoformat(), "to": prev_end.isoformat()}, "timezone": tz,
+            "lines": lines, "without_pieces": without_pieces, "note": note})
 
     def get_recommendations(status: str = "open") -> str:
         """Ranked energy-saving recommendations for this factory."""
@@ -106,6 +162,7 @@ def build_tools(conn, user: dict, factory_id: str, tz: str) -> list[StructuredTo
 
     return [
         StructuredTool.from_function(get_emissions, name="get_emissions", args_schema=EmissionsArgs),
+        StructuredTool.from_function(get_energy_per_piece, name="get_energy_per_piece", args_schema=EnergyPerPieceArgs),
         StructuredTool.from_function(get_recommendations, name="get_recommendations", args_schema=RecommendationsArgs),
         StructuredTool.from_function(get_order_footprint, name="get_order_footprint", args_schema=OrderArgs),
         StructuredTool.from_function(get_schedule, name="get_schedule", args_schema=ScheduleArgs),

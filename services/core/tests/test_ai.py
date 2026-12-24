@@ -5,6 +5,7 @@ payload, and standards answers. All offline: the Anthropic client is
 tests/fake_anthropic.py."""
 from __future__ import annotations
 
+import copy
 import json
 import re
 from pathlib import Path
@@ -300,13 +301,15 @@ def test_passport_text_rejected_after_three_attempts(conn, fake_ai, passport):
 
 
 def test_passport_text_check_allows_rounding_and_percent(passport):
-    payload = passport["payload"]
+    payload = copy.deepcopy(passport["payload"])
     kg = payload["emissions"]["kg_co2e_total"]["value"]
     share = payload["emissions"]["shared_output_share"]
     t = schemas.PassportText.model_validate(good_text(payload) | {
         "summary_en": f"About {round(kg)} kg CO2e; shared loads were {round(share * 100)}% of output."})
     assert passport_text.check(t, payload) == []
-    t = schemas.PassportText.model_validate(good_text(payload) | {"summary_en": f"About {kg / 1000:.2f} t CO2e in total."})
+    # a fixed total: the seeded one follows the clock, and near 12 t it matched the "12" of a date in the payload
+    payload["emissions"]["kg_co2e_total"]["value"] = 987654.321
+    t = schemas.PassportText.model_validate(good_text(payload) | {"summary_en": "About 987.65 t CO2e in total."})
     assert passport_text.check(t, payload), "unit conversion is not allowed: only numbers from the payload"
 
 

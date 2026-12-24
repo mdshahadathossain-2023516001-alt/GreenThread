@@ -111,7 +111,7 @@ def test_calculate_emissions_matches_the_dashboard_function(mcp_client, conn):
     assert set(got) == set(expect)
     for s, r in expect.items():
         assert got[s]["kg_co2e"] == pytest.approx(r["kg_co2e"]) and got[s]["energy"] == pytest.approx(r["energy"])
-        assert got[s]["t_co2e"] == pytest.approx(r["kg_co2e"] / 1000)
+        assert got[s]["t_co2e"] == pytest.approx(r["kg_co2e"] / 1000, abs=5.1e-7)      # the tool rounds to 6 decimals
         assert got[s]["factors"] and all(f["factor_id"] and f["source_name"] for f in got[s]["factors"])
     assert out["total_kg_co2e"] == pytest.approx(sum(r["kg_co2e"] for r in rows))
     assert out["period_start"].startswith(month_start.date().isoformat())
