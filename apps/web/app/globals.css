@@ -148,7 +148,9 @@ html:root:has(.light-only) { color-scheme: light; --gt-body: theme(colors.ink.50
 /* Reduced motion: no smooth scrolling and no CSS movement (GSAP has its own fades) */
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto !important; }
-  *, ::before, ::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; }
+  /* 0s, not a tiny value: any transition at all makes GSAP read a fade's end value too
+     early, which left dialogs invisible for people who reduce motion */
+  *, ::before, ::after { transition-duration: 0s !important; animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; }
 }
 
 /* Page base. */

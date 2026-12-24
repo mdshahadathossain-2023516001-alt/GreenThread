@@ -1,11 +1,7 @@
-import { CreateBuyerOrg } from "@greenthread/schema";
-import { fromPostgrest, json } from "@/lib/http";
-import { body, route } from "@/lib/route";
+import { ApiError } from "@/lib/http";
+import { route } from "@/lib/route";
 
-// POST /api/v1/buyer-orgs: a buyer creates their organisation and joins it.
-export const POST = route({ write: true }, async ({ supabase, req }) => {
-  const b = await body(req, CreateBuyerOrg);
-  const { data, error } = await supabase.rpc("create_buyer_org", { p_name: b.name, p_country: b.country ?? null });
-  if (error) throw fromPostgrest(error);
-  return json({ data }, { status: 201 });
+// Everyone is a buyer: orders are shared with a person's email, so nobody creates organisations here.
+export const POST = route({}, async () => {
+  throw new ApiError(403, "managed_by_team", "Managed by the GreenThread team.");
 });

@@ -192,7 +192,7 @@ select set_config('request.jwt.claims', '{"sub":"c0000000-0000-4000-8000-0000000
 set local role authenticated;
 do $$ declare r jsonb; ok boolean := false; begin
   r := public.invite_member('f0000000-0000-4000-8000-000000000001', 'outsider@test', 'merchandiser');
-  assert r ->> 'status' = 'added', 'existing user is added directly';
+  assert r ->> 'status' = 'invited', 'an existing user is asked first';
   r := public.invite_member('f0000000-0000-4000-8000-000000000001', 'New.Person@test', 'energy_manager');
   assert r ->> 'status' = 'invited', 'unknown email gets an invite';
   begin
@@ -201,13 +201,27 @@ do $$ declare r jsonb; ok boolean := false; begin
   assert ok, 'auditor invites need an end date';
 end $$;
 reset role;
+create function pg_temp.accept_all(e text) returns void language plpgsql as $$
+declare i record; before text := current_setting('request.jwt.claims', true); begin
+  perform set_config('request.jwt.claims', json_build_object('sub', (select id from auth.users where email = e), 'role', 'authenticated')::text, true);
+  for i in select id from public.my_invites() loop perform public.answer_invite(i.id, true); end loop;
+  perform set_config('request.jwt.claims', coalesce(before, ''), true);
+end $$;
 insert into auth.users (email) values ('new.person@test');
+select pg_temp.accept_all('new.person@test');
 do $$ begin
   assert exists (select 1 from public.factory_members m join auth.users u on u.id = m.user_id
-                  where u.email = 'new.person@test' and m.role = 'energy_manager'), 'invite claimed at sign-up';
+                  where u.email = 'new.person@test' and m.role = 'energy_manager'), 'invite accepted';
 end $$;
 
--- last admin cannot be removed
+-- an admin's row is locked for people using the app; the owner still cannot remove the last admin
+do $$ declare ok boolean := false; begin
+  begin
+    delete from public.factory_members where user_id = 'c0000000-0000-4000-8000-000000000006';
+  exception when insufficient_privilege then ok := true; end;
+  assert ok, 'admin rows are locked while a person is signed in';
+end $$;
+select set_config('request.jwt.claims', '', true), set_config('request.jwt.claim.sub', '', true), set_config('request.jwt.claim.role', '', true);
 do $$ declare ok boolean := false; begin
   begin
     delete from public.factory_members where user_id = 'c0000000-0000-4000-8000-000000000006';

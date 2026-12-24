@@ -25,7 +25,7 @@ draft ──publish──▶ sign_passport (Edge Function) ──▶ published p
 
 - **Access.** Every factory row carries `factory_id`; RLS policies use
   `is_member(factory_id, roles)`. Auditor access ends at `valid_until`. Buyers
-  see only published passports of orders shared with their org (`buyer_access`),
+  see only published passports of orders shared with their email (`buyer_access`),
   and lose access the moment it is revoked.
 - **Keys.** The Next.js app only has the public anon key and runs every query as
   the signed-in user. The Supabase service-role key lives only in the core
@@ -265,8 +265,9 @@ or the Supabase session cookies.
 
 | Method and path | Role | Notes |
 |---|---|---|
-| `POST /factories` | signed in | caller becomes `factory_admin` |
-| `POST /factories/{id}/members` | factory_admin | auditors need `valid_until` |
+| `GET, POST /factories/{id}/members` | members / factory_admin | POST invites; auditors need `valid_until`; admin roles are refused |
+| `PATCH, DELETE /factories/{id}/members/{userId}` | factory_admin | role, extra role and end date; not yourself, not an admin |
+| `GET /factories/{id}/invites`, `DELETE .../{inviteId}`, `POST .../{inviteId}/resend` | factory_admin | waiting invites; cancel; start the 7 days again |
 | `GET, POST /factories/{id}/lines` | member / factory_admin | |
 | `GET, POST /factories/{id}/meters` | factory_admin | POST returns the gateway token once |
 | `POST /factories/{id}/uploads/csv` | energy_manager | multipart `file` + `mapping` JSON, forwarded to core |
@@ -278,10 +279,12 @@ or the Supabase session cookies.
 | `GET, POST /factories/{id}/orders` | merchandiser | |
 | `PUT /orders/{id}/allocations` | merchandiser | returns the new draft and the allocation check |
 | `POST /orders/{id}/passports/{version}/publish` | factory_admin | calls `sign_passport` with the user's JWT |
-| `POST /orders/{id}/share` | factory_admin | `{buyer_org_id, action: grant\|revoke}` |
+| `GET /orders/{id}/share` | factory_admin, merchandiser, auditor | who the order is shared with |
+| `POST /orders/{id}/share` | factory_admin | `{buyer_email, action: grant\|revoke}` (or `buyer_org_id`, from before sharing by email) |
 | `GET /orders/{id}/report.pdf`, `report.json` | factory roles, buyer with access | drafts are marked DRAFT and only factory roles can see them |
-| `GET /buyer/orders` | buyer | orders shared with the buyer's org |
-| `POST /buyer-orgs` | signed in | create a buyer org and join it |
+| `GET /buyer/orders` | signed in | orders shared with the caller's confirmed email |
+| `GET /invites`, `POST /invites/{inviteId}` | signed in | your own waiting invites; `{accept: true\|false}` |
+| `POST /factories`, `POST /buyer-orgs` | nobody | always 403: made only in Supabase (see Accounts and sign-in) |
 | `GET /factories` | signed in | your factories and your role in each |
 | `GET /factories/{id}/forecasts?from&to` | energy roles, auditor | hourly forecast (80% band) next to the metered actual |
 | `GET /orders/{id}/footprint` | factory roles, buyer with access | breakdown by line and source from the passport |
@@ -292,6 +295,7 @@ or the Supabase session cookies.
 | `POST /factories/{id}/assistant/ask` | factory roles | streamed answer with citations (server-sent events) |
 | `GET /factories/{id}/assistant/threads`, `GET, DELETE /assistant/threads/{id}` | author only | saved conversations |
 | `GET, POST /factories/{id}/kb/documents`, `DELETE /kb/documents/{id}` | members / factory_admin | knowledge base |
+| `GET /admin/security?event&page` | platform admin | failed and blocked sign-ins, admin grants, status changes, alerts |
 | `GET, PUT /profile` | signed in | interface language (`en` or `bn`) |
 
 Public: `GET /p/{slug}` (page with Verified / Not verified),
@@ -303,6 +307,108 @@ The core service (`services/core`, FastAPI) is internal and checks `X-Core-Key`:
 assistant endpoints `/assistant/ask` and `/assistant/documents` also need the
 user's Supabase access token, which the core service verifies. Gateways post readings to
 `/ingest/readings` with their own token.
+
+## Accounts and sign-in
+
+Supabase Auth is the only identity system; the plan is
+`docs/greenthread-auth-roles-security-plan.md` (built). Screens: `/login`, `/signup`, `/check-email`, `/forgot-password`,
+`/reset-password`; `/auth/callback` finishes the emailed links and Google sign-in.
+`/account-blocked` explains a suspended or banned account, and `/two-step`
+asks for the code of two-step sign-in. `/app/settings` is a person's own security page.
+
+- **Admin roles** (`factory_admin`, `platform_admin`) are granted only in
+  Supabase, in the SQL Editor. The app has no way to do it, and the database refuses every
+  other attempt, also direct calls to Supabase (`20261224000003_admin_lockdown.sql`). Each
+  grant and removal is written to `audit_log` with the database user. The person needs an
+  account with a confirmed email first:
+
+  ```sql
+  -- a new factory with its first admin
+  select public.admin_create_factory('Demo Knit Ltd', 'BD', 'Gazipur', null, 'Asia/Dhaka', 'owner@example.com');
+  -- another admin for a factory, or take it away again (a factory keeps at least one)
+  select public.grant_factory_admin('<factory id>', 'person@example.com');
+  select public.revoke_factory_admin('<factory id>', 'person@example.com');
+  -- GreenThread staff: /app/admin/users and /app/admin/security (they must set up two-step sign-in)
+  insert into public.platform_admins (user_id) select id from auth.users where email = 'you@example.com';
+  ```
+
+- **Other roles** are given by the factory admin under Settings > Members: energy manager,
+  merchandiser, auditor (always with an end date) and compliance officer, which can also be
+  held beside another role. Members and invites change only through audited functions;
+  nobody changes their own role.
+- **Separation of duties:** whoever drafted a passport, or last allocated its order, cannot
+  approve it, even as compliance officer.
+- **Invites.** Nobody gets a role without accepting it: the invited person signs up or signs
+  in with that email, confirms it, and accepts or declines at `/app`. The inviting admin gets
+  the same answer whether or not the email has an account. An invite works for 7 days; the
+  admin copies its link, renews it or cancels it. GreenThread does not email invites.
+- **Everyone is a buyer.** A new account is a buyer and sees nothing until a factory admin
+  shares an order with its email, on the order's page. Only the person with that confirmed
+  email then sees the published passport at `/app`, until the factory stops sharing
+  (`20261224000005_everyone_is_a_buyer.sql`). Factory roles come on top, by invite. There is no
+  buyer admin and no buyer verification. GreenThread does not email buyers.
+- **Status** (`profiles.status`): `restricted` reads but changes nothing; `suspended` and
+  `banned` are signed out everywhere and read nothing. The database enforces it, also for
+  direct calls to Supabase (`20261224000002_account_status.sql`). A new table that signed-in
+  people can use needs its "blocked accounts are shut out" policy and its
+  `account_must_be_active` trigger; `22_account_status.sql` fails without them.
+- **Platform admins** change a status at `/app/admin/users`, always with a reason, recorded
+  in `auth_events`. This is not a factory role. Without two-step sign-in they are only
+  asked to set it up.
+- **Two-step sign-in** (a code from an authenticator app) is set up at `/app/settings`:
+  required for platform admins, optional for everyone else. Once it is on, the database
+  itself refuses a session without the code, also for direct calls to Supabase
+  (`20261224000006_sign_in_security.sql`). For a lost phone, check who is asking, then:
+
+  ```sql
+  delete from auth.mfa_factors where user_id = (select id from auth.users where email = 'person@example.com');
+  ```
+
+- **Sign-in records** (`auth_events`): database triggers on Supabase Auth's tables record
+  sign-ins, password and Google changes, two-step sign-in and accepted invites. Networks are
+  shortened (`/24`, IPv6 `/48`); passwords, tokens and links are never stored. People see
+  their own at `/app/settings`; platform admins see failed and blocked sign-ins, admin grants
+  and status changes at `/app/admin/security`, with an alert when one network fails more
+  than 20 times in 15 minutes.
+- **Wrong passwords:** after 10 for one email, or 50 in all, from one network in 15 minutes,
+  the sign-in page makes that network wait. The page asks and reports to the database, so a
+  program that calls Supabase directly meets only Supabase's own rate limits (dashboard,
+  Authentication > Rate Limits), and its failures are not recorded.
+- **Sessions** not used for 7 days end at the nightly `end_stale_sessions` job. "Sign out of
+  all devices" ends them at once; a copied token still works on Supabase directly for up to an hour, unless
+  the account is suspended or banned.
+- **Web requests:** every page has a Content-Security-Policy with its own nonce (`proxy.ts`,
+  `lib/csp.ts`), so a new outside script, image or connection must be added there. Writes with
+  another site's `Origin` get 403 `bad_origin`. Uploads are checked by their first bytes. The
+  core service refuses bodies over 60 MB.
+- **Passwords** are 8 characters to 72 bytes (Supabase's limit; a Bangla letter is 3
+  bytes). A reset signs out every device.
+- **Google.** "Continue with Google" shows only while the Google provider is enabled in
+  Supabase Auth (read from its public settings, kept for a minute). Supabase links by
+  Google ID, then by verified email, else creates an account without a role. Linking to
+  an account whose email was never confirmed removes its password and old links first.
+- **Local emails** arrive in Mailpit at http://127.0.0.1:54324. Email confirmation is
+  off locally; set `enable_confirmations = true` in `supabase/config.toml` to try it.
+- `supabase/config.toml` needs a current Supabase CLI (the inbox is `[local_smtp]`).
+
+The hosted project is set in the Supabase dashboard, not by `config.toml`:
+
+1. **URL Configuration:** the site address, and `<site>/auth/callback` as a redirect URL.
+   The web app's `PUBLIC_SITE_URL` must be the same address.
+2. **Email:** confirmation on (keep it on), links valid for 1 hour, minimum password
+   length 8, and custom SMTP (Supabase's own sender is very limited).
+3. **Email templates:** paste `supabase/templates/confirmation.html` and `recovery.html`.
+   Supabase's default links work too, but only in the browser that asked for them.
+4. **Google (optional):** create an OAuth client (Web application) in Google Cloud Console
+   with the redirect URI `https://<project>.supabase.co/auth/v1/callback`, then enter its
+   client ID and secret under Authentication > Providers > Google. Neither goes in this
+   repo or in Vercel.
+5. **Two-step sign-in:** Authentication > Multi-Factor: TOTP (app authenticator) enabled.
+6. **Leaked passwords:** Authentication > Passwords: turn on leaked-password protection, if
+   the plan has it.
+
+`SUPPORT_EMAIL` (optional, in the web app's environment) is the address shown on
+`/account-blocked`. Without it the page says to contact the GreenThread team or the factory admin.
 
 ## Running it locally
 
@@ -415,6 +521,13 @@ cd services/core && TEST_DATABASE_ADMIN_URL=postgresql://postgres@127.0.0.1:5432
 
 ```bash
 services/core/.venv/bin/python -m pytest -q scripts/tests
+```
+
+Accounts, members and the admin lockdown in a real browser, on a local stack only (the file's
+header says what it needs):
+
+```bash
+WEB_URL=http://localhost:3000 SUPABASE_ANON_KEY=... node scripts/e2e_accounts.mjs
 ```
 
 ```bash

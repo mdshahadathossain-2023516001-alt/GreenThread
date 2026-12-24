@@ -61,3 +61,10 @@ test("GSAP and the motion hooks are only imported by client components", () => {
   }
   assert.deepEqual(offenders, [], `GSAP imported outside a "use client" file: ${offenders.join(", ")}`);
 });
+
+test("reduced motion switches CSS transitions off completely", () => {
+  // even 0.01ms makes GSAP's fades end invisible (dialogs were unusable)
+  const css = readFileSync(new URL("../app/globals.css", import.meta.url), "utf8");
+  const block = css.slice(css.indexOf("@media (prefers-reduced-motion: reduce)"));
+  assert.match(block, /transition-duration: 0s !important/);
+});

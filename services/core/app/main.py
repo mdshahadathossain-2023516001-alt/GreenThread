@@ -32,7 +32,7 @@ from .ml import anomalies, forecast, recommendations, registry
 from .optimize import scheduler
 from .ai import batch as ai_batch, client as ai_client, passport_text
 from .assistant import agent as assistant_agent, auth as assistant_auth, store as kb_store, topics as kb_topics
-from .security import require_core_key
+from .security import MaxBody, require_core_key
 
 log = logging.getLogger("greenthread.core")
 logging.basicConfig(level=logging.INFO)
@@ -58,7 +58,9 @@ async def lifespan(app: FastAPI):
     close_pool()
 
 
-app = FastAPI(title="GreenThread core", version="0.1.0", lifespan=lifespan)
+# no public API pages, and no CORS: only the web server calls this service
+app = FastAPI(title="GreenThread core", version="0.1.0", lifespan=lifespan, openapi_url=None)
+app.add_middleware(MaxBody)
 internal = [Depends(require_core_key)]
 
 

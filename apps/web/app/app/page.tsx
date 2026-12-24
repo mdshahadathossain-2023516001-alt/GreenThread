@@ -1,11 +1,13 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { MyInvites, type MyInvite } from "@/components/app/MyInvites";
+import { SharedOrders } from "@/components/app/SharedOrders";
 import { intlLocale } from "@/lib/i18n/config";
 import { getT } from "@/lib/i18n/server";
 import { SOURCE_TYPES, sourceShares, type SourceType } from "@/lib/figure";
 import { serverClient } from "@/lib/supabase-server";
 
-// /app: choose a factory. Each card shows the factory's tariff class and this
+// /app: everyone is a buyer, so the orders shared with them; for factory staff, choose a factory. Each card shows the factory's tariff class and this
 // month's emissions with their data sources. All reads go through the user's own
 // session (RLS): tariffs, tariff_templates, and the same emissions_summary
 // function the dashboard's /api/v1 route uses.
@@ -13,12 +15,18 @@ export default async function FactoryPicker() {
   const supabase = await serverClient();
   const { data: auth } = await supabase.auth.getUser();
   const { t, locale } = await getT("common");
-  const { data: members } = await supabase.from("factory_members").select("factory_id, role, valid_until").eq("user_id", auth.user!.id);
+  const [{ data: members }, { data: myInvites }, { data: shared }] = await Promise.all([
+    supabase.from("factory_members").select("factory_id, role, valid_until").eq("user_id", auth.user!.id),
+    supabase.rpc("my_invites"),
+    supabase.rpc("my_buyer_access").select("id").limit(1),
+  ]);
+  const invites = (myInvites ?? []) as MyInvite[];
+  const hasShared = !!shared?.length;
   const active = (members ?? []).filter((m) => !m.valid_until || new Date(m.valid_until) > new Date());
   const { data: factories } = active.length
     ? await supabase.from("factories").select("id, name, city, country").in("id", active.map((m) => m.factory_id))
     : { data: [] };
-  if (factories?.length === 1) redirect(`/app/f/${factories[0].id}`);
+  if (factories?.length === 1 && !invites.length && !hasShared) redirect(`/app/f/${factories[0].id}`);
   const role = new Map(active.map((m) => [m.factory_id, m.role]));
 
   // this month, from the 1st (UTC)
@@ -53,10 +61,10 @@ export default async function FactoryPicker() {
 
   return (
     <div className="space-y-6">
-      <h1 className="font-display text-h2 font-medium text-heading">{t("choose_factory")}</h1>
-      {!factories?.length ? (
-        <p className="rounded-card border border-dashed border-line-strong bg-surface p-6 text-muted">{t("no_factories")}</p>
-      ) : (
+      {!!factories?.length && <h1 className="font-display text-h2 font-medium text-heading">{t("choose_factory")}</h1>}
+      {invites.length > 0 && <MyInvites invites={invites} />}
+      {(hasShared || !factories?.length) && <SharedOrders email={auth.user!.email ?? ""} />}
+      {!!factories?.length && (
         <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {factories.map((f) => {
             const m = monthOf.get(f.id);

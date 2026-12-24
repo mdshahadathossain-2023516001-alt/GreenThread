@@ -2,6 +2,7 @@ import { CsvMapping } from "@greenthread/schema";
 import { callCore } from "@/lib/core";
 import { ApiError, fromZod, json } from "@/lib/http";
 import { id, requireRole, route } from "@/lib/route";
+import { fileKind } from "@/lib/file-type";
 
 const MAX_BYTES = 50 * 1024 * 1024;
 
@@ -18,6 +19,7 @@ export const POST = route<{ id: string }>({ write: true }, async ({ supabase, re
   if (!(file instanceof File)) throw new ApiError(422, "validation_failed", "file: a CSV file is required");
   if (file.size === 0) throw new ApiError(422, "validation_failed", "file: the CSV is empty");
   if (file.size > MAX_BYTES) throw new ApiError(413, "too_large", "CSV files are limited to 50 MB");
+  if (!["text", "zip"].includes(await fileKind(file))) throw new ApiError(415, "unsupported_type", "upload a CSV or Excel (.xlsx) file");
 
   let mappingRaw: unknown;
   try {

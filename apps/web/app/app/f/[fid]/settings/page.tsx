@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useFactory } from "@/components/app/FactoryContext";
 import { AiUsage } from "@/components/app/AiUsage";
-import { InviteMember } from "@/components/app/InviteMember";
+import { Members } from "@/components/app/MemberList";
 import { LoadError, Loading } from "@/components/app/Status";
 import { Badge, Button, ConfirmDialog, DataTable, EmptyState, Tabs, useToast } from "@/components/ui";
 import { FIELD, FIELD_BORDER } from "@/components/ui/styles";
@@ -233,12 +233,7 @@ export default function Settings() {
   const tabs = [
     { id: "tariff", label: t("tabs.tariff"), content: tariffTab },
     { id: "loads", label: t("tabs.loads"), content: loadsTab },
-    ...(factory.isAdmin ? [{ id: "members", label: t("tabs.members"), content: (
-      <section aria-label={t("members.title")} className="rounded-card border border-line bg-surface p-4 sm:p-5">
-        <h3 className="mb-1 text-base font-semibold text-fg">{t("members.title")}</h3>
-        <InviteMember />
-      </section>
-    ) }] : []),
+    { id: "members", label: t("tabs.members"), content: <Members /> },
     ...(factory.isAdmin || factory.isCompliance ? [{ id: "ai", label: t("tabs.ai"), content: <AiUsage factoryId={factory.id} /> }] : []),
   ];
 

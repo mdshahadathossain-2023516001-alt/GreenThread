@@ -7,6 +7,7 @@ import { OrderFootprint, type FootprintRow } from "@/components/charts/OrderFoot
 import { AllocationEditor } from "@/components/app/AllocationEditor";
 import { useFactory } from "@/components/app/FactoryContext";
 import { PassportReview } from "@/components/app/PassportReview";
+import { ShareOrder } from "@/components/app/ShareOrder";
 import { LoadError } from "@/components/app/Status";
 import { AnimatedNumber } from "@/components/motion/AnimatedNumber";
 import { Card, EmptyState, ProvenanceBadge, Skeleton, SkeletonGroup, StatTile } from "@/components/ui";
@@ -123,6 +124,7 @@ export default function OrderDetail() {
         {/* Passport: review, approval, the publish moment and the reports */}
         <div className="space-y-6">
           <PassportReview key={rev} orderId={oid} onChange={fp.reload} />
+          {factory.has("factory_admin") || factory.has("merchandiser") || factory.has("auditor") ? <ShareOrder orderId={oid} published={!!d.passport.public_slug} /> : null}
           <Card title={t("sources_title")}>
             <div className="flex flex-wrap gap-2">
               {SOURCE_TYPES.filter((s) => (d.source_shares?.[s] ?? 0) > 0).map((s) => (

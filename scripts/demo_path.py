@@ -195,11 +195,11 @@ def main() -> int:
     if page.status_code != 200:
         raise StepFailed(f"public page: HTTP {page.status_code}")
     html = page.text
-    verified = re.search(r"badge ok[^>]*>\s*([^<]+)<", html)
-    if not verified:
-        bad = re.search(r"badge bad[^>]*>\s*([^<]+)<", html)
-        raise StepFailed(f"public page does not show a verified badge ({bad.group(1) if bad else 'no badge found'})")
-    step("public page verifies the signature", f"{WEB}/p/{slug} shows '{verified.group(1).strip()}'")
+    # the drawn check mark is there only when the signature verified (components/passport/VerifiedSeal.tsx)
+    label = re.search(r'seal-text[^>]*>\s*<p[^>]*>([^<]+)<', html)
+    if 'class="seal-check"' not in html or not label:
+        raise StepFailed(f"public page does not show the verified seal ({label.group(1).strip() if label else 'no seal found'})")
+    step("public page verifies the signature", f"{WEB}/p/{slug} shows '{label.group(1).strip()}'")
     key = httpx.get(f"{WEB}/.well-known/greenthread-key", timeout=30)
     check(key, "public key endpoint")
     step("public signing key published", key.text[:120].replace("\n", " "))

@@ -30,11 +30,42 @@ site_url = "http://localhost:3000"
 additional_redirect_urls = ["http://localhost:3000/auth/callback"]
 jwt_expiry = 3600
 enable_signup = true
+minimum_password_length = 8
 
+# Confirmation is off locally so new accounts work at once; it is ON in the hosted
+# project and must stay on (docs/greenthread-auth-plan.md). Links last 1 hour.
 [auth.email]
 enable_signup = true
 enable_confirmations = false
 otp_expiry = 3600
+
+# Both emails are in English and Bangla. Their links carry a token hash, so they also
+# work when the email is opened on another device than the one that asked for it.
+# two-step sign-in with an authenticator app
+[auth.mfa.totp]
+enroll_enabled = true
+verify_enabled = true
+
+[auth.email.template.confirmation]
+subject = "Confirm your GreenThread email / আপনার ইমেইল নিশ্চিত করুন"
+content_path = "./supabase/templates/confirmation.html"
+
+[auth.email.template.recovery]
+subject = "Reset your GreenThread password / পাসওয়ার্ড রিসেট করুন"
+content_path = "./supabase/templates/recovery.html"
+
+# "Continue with Google". The button appears by itself when this is enabled. To try it
+# locally, set enabled = true and put both values in the environment, never in this file.
+# Google Cloud redirect URI for local use: http://127.0.0.1:54321/auth/v1/callback
+[auth.external.google]
+enabled = false
+client_id = "env(SUPABASE_AUTH_EXTERNAL_GOOGLE_CLIENT_ID)"
+secret = "env(SUPABASE_AUTH_EXTERNAL_GOOGLE_SECRET)"
+
+# Local inbox (Mailpit): http://127.0.0.1:54324
+[local_smtp]
+enabled = true
+port = 54324
 
 [edge_runtime]
 enabled = true

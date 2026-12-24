@@ -1,9 +1,9 @@
 import { Pagination } from "@greenthread/schema";
 import { callCore } from "@/lib/core";
+import { MIME, fileKind } from "@/lib/file-type";
 import { afterCursorFilter, ApiError, decodeCursor, fromPostgrest, json, page } from "@/lib/http";
 import { id, query, requireRole, route } from "@/lib/route";
 
-const TYPES: Record<string, string> = { "application/pdf": "pdf", "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp" };
 const MAX_BYTES = 20 * 1024 * 1024;
 
 // GET /api/v1/factories/{id}/bills
@@ -33,8 +33,8 @@ export const POST = route<{ id: string }>({ write: true }, async ({ supabase, re
   const file = form.get("file");
   if (!(file instanceof File) || file.size === 0) throw new ApiError(422, "validation_failed", "file: a bill file is required");
   if (file.size > MAX_BYTES) throw new ApiError(413, "too_large", "bills are limited to 20 MB");
-  const ext = TYPES[file.type];
-  if (!ext) throw new ApiError(415, "unsupported_type", "upload a PDF, PNG, JPEG or WebP");
+  const ext = await fileKind(file);
+  if (!(ext in MIME)) throw new ApiError(415, "unsupported_type", "upload a PDF, PNG, JPEG or WebP");
 
   const { data: bill, error } = await supabase
     .from("bills")
@@ -44,7 +44,7 @@ export const POST = route<{ id: string }>({ write: true }, async ({ supabase, re
   if (error) throw fromPostgrest(error);
 
   const path = `${fid}/${bill.id}.${ext}`;
-  const up = await supabase.storage.from("bills").upload(path, file, { contentType: file.type, upsert: false });
+  const up = await supabase.storage.from("bills").upload(path, file, { contentType: MIME[ext as keyof typeof MIME], upsert: false });
   if (up.error) {
     await supabase.from("bills").update({ status: "rejected" }).eq("id", bill.id);
     throw new ApiError(502, "storage_failed", "could not store the bill file");

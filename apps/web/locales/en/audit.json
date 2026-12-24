@@ -22,7 +22,9 @@
   "actions": {
     "insert": "Added",
     "update": "Changed",
-    "delete": "Deleted"
+    "delete": "Deleted",
+    "grant_admin": "Admin role given",
+    "revoke_admin": "Admin role removed"
   },
   "ms": "{{ms}} ms",
   "anonymous": "Anyone (no sign-in)",

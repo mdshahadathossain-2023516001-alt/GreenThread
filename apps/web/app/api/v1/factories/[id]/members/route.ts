@@ -2,8 +2,17 @@ import { InviteMember } from "@greenthread/schema";
 import { fromPostgrest, json } from "@/lib/http";
 import { body, id, requireRole, route } from "@/lib/route";
 
+// GET /api/v1/factories/{id}/members: names, emails and roles, for any member.
+export const GET = route<{ id: string }>({}, async ({ supabase, params }) => {
+  const fid = id(params.id, "factory");
+  await requireRole(supabase, fid, null);
+  const { data, error } = await supabase.rpc("list_members", { p_factory: fid });
+  if (error) throw fromPostgrest(error);
+  return { data };
+});
+
 // POST /api/v1/factories/{id}/members: factory_admin invites a member with a role.
-// Existing users are added at once; others get an invite claimed at sign-up.
+// The person accepts it in the app; the answer is the same whether or not they have an account.
 export const POST = route<{ id: string }>({ write: true }, async ({ supabase, req, params }) => {
   const fid = id(params.id, "factory");
   await requireRole(supabase, fid, ["factory_admin"]);

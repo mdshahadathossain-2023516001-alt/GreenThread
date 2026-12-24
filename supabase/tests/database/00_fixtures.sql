@@ -48,12 +48,12 @@ insert into public.recommendations (id, factory_id, type, title, saving_kwh, con
 insert into public.signing_keys (key_id, public_key) values ('test-key-1', 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA');   -- 43 base64url chars, like a real Ed25519 public key
 
 -- Test helper (plan 3): move a draft through review to approved, as the compliance flow
--- would, so tests about publishing can publish. The flow itself is tested in 12_compliance.
+-- would, so tests about publishing can publish. The approver never drafts in those tests. The flow itself is tested in 12_compliance.
 create function pg_temp.approve(p_passport uuid) returns void language plpgsql as $$
 begin
   perform set_config('app.reviewing', 'on', true);
   update public.passports set status = 'in_review', submitted_at = now() where id = p_passport and status = 'draft';
-  update public.passports set status = 'approved', approved_by = 'c0000000-0000-4000-8000-000000000001', approved_at = now()
+  update public.passports set status = 'approved', approved_by = 'c0000000-0000-4000-8000-000000000002', approved_at = now()
    where id = p_passport and status = 'in_review';
   perform set_config('app.reviewing', 'off', true);
 end $$;

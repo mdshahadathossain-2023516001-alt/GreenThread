@@ -41,6 +41,9 @@ export function fromZod(e: ZodError): ApiError {
   return new ApiError(422, "validation_failed", first ? `${first.path || "body"}: ${first.message}` : "invalid input", issues);
 }
 
+// Hints our database functions attach to a refusal, sent on as the error code so the screen can translate it.
+const HINTS = new Set(["account_restricted", "account_blocked", "admin_role_locked", "own_role", "own_passport", "already_member", "mfa_required"]);
+
 type PgError = { code?: string; message?: string; details?: string | null; hint?: string | null };
 
 // Map a PostgREST / Postgres error to an HTTP error. Messages raised by our
@@ -50,6 +53,7 @@ export function fromPostgrest(err: PgError, notFound = "not found"): ApiError {
   const msg = err.message ?? "database error";
   switch (code) {
     case "42501": // insufficient_privilege (RLS or our own checks)
+      if (err.hint && HINTS.has(err.hint)) return new ApiError(403, err.hint, msg);
       return new ApiError(403, "forbidden", /row-level security/i.test(msg) ? "you do not have access to this" : msg);
     case "PGRST116": // .single() found no row
     case "P0002": // no_data_found
@@ -59,6 +63,7 @@ export function fromPostgrest(err: PgError, notFound = "not found"): ApiError {
     case "23503":
       return new ApiError(422, "invalid_reference", "a referenced record does not exist");
     case "23514": // check_violation (constraints and our raise ... errcode = 'check_violation')
+      if (err.hint && HINTS.has(err.hint)) return new ApiError(422, err.hint, msg);
       return new ApiError(422, "check_failed", /violates check constraint/.test(msg) ? "a value is out of range" : msg);
     case "23502":
       return new ApiError(422, "missing_value", "a required value is missing");

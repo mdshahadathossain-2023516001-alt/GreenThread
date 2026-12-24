@@ -2,6 +2,7 @@ import { ProductionMapping } from "@greenthread/schema";
 import { callCore } from "@/lib/core";
 import { ApiError, fromZod, json } from "@/lib/http";
 import { id, requireRole, route } from "@/lib/route";
+import { fileKind } from "@/lib/file-type";
 
 // POST /api/v1/factories/{id}/uploads/production (multipart: file, mapping JSON):
 // production logs (date, line, shift, pieces, line-hours, order) from CSV or Excel.
@@ -14,6 +15,7 @@ export const POST = route<{ id: string }>({ write: true }, async ({ supabase, re
   const file = form.get("file");
   if (!(file instanceof File) || file.size === 0) throw new ApiError(422, "validation_failed", "file: a CSV or Excel file is required");
   if (file.size > 50 * 1024 * 1024) throw new ApiError(413, "too_large", "files are limited to 50 MB");
+  if (!["text", "zip"].includes(await fileKind(file))) throw new ApiError(415, "unsupported_type", "upload a CSV or Excel (.xlsx) file");
   let raw: unknown;
   try {
     raw = JSON.parse(String(form.get("mapping") ?? ""));
