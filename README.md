@@ -122,8 +122,12 @@ pages are skipped. A section over 1,500 characters is split again with a
 source, year and topic tags (`app/assistant/topics.py`). A question's topic comes
 from a keyword map (English and Bangla), or from the small model
 (`TOPIC_MODEL`: Gemini Flash-Lite or Claude Haiku) when no keyword matches. Search returns at most 4 passages
-within that topic. If the best one is below 0.75 similarity, a knowledge question
-gets "not found in the knowledge base" without calling the model; questions about
+within that topic. If the best one is below 0.75 similarity (0.65 when the question's
+keywords name a standard such as Scope 3, PEF or ESPR, because the search then stays
+within that standard's documents; `RETRIEVAL_MIN_SIMILARITY` and
+`RETRIEVAL_MIN_SIMILARITY_TOPIC`), a knowledge question gets "not found in the
+knowledge base" without calling the model. "Our", "we" or "my" alone do not make a
+question that names a standard a data question; questions about
 the factory's own data still go to the tools. Citations show source, year and
 section path.
 

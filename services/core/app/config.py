@@ -32,6 +32,11 @@ class Settings:
     # cosine similarity the answer is "not found in the knowledge base"
     retrieval_k: int = 4
     retrieval_min_similarity: float = field(default_factory=lambda: _float("RETRIEVAL_MIN_SIMILARITY", 0.75))
+    # a question that names a standard (keyword topics such as scope3, pef, dpp) is
+    # searched only within that standard's documents, so a lower cut-off is safe there:
+    # "What does our buyer need for Scope 3 reporting?" is on topic but vague
+    retrieval_min_similarity_topic: float = field(
+        default_factory=lambda: _float("RETRIEVAL_MIN_SIMILARITY_TOPIC", 0.65))
     # AI models per task: app/ai/models.py (BILL_MODEL, TOPIC_MODEL, PASSPORT_MODEL,
     # STANDARDS_MODEL, ASSISTANT_MODEL). A factory's monthly AI budget when it has no
     # ai_budgets row:

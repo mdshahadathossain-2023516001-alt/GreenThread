@@ -4,7 +4,8 @@ langchain-anthropic with LLM_PROVIDER=anthropic).
 
 Retrieval (plan 3): the question's topic comes from a keyword map (small model as
 fallback); the top 4 passages within that topic are searched; if the best one is
-below 0.75 similarity, a knowledge question is answered "not found in the
+below 0.75 similarity (0.65 when the question names a standard, RETRIEVAL_MIN_SIMILARITY
+and RETRIEVAL_MIN_SIMILARITY_TOPIC), a knowledge question is answered "not found in the
 knowledge base" without calling the model. Each cited passage carries its source,
 year and section path.
 
@@ -164,11 +165,12 @@ class Sources:
     passages: list[dict] = field(default_factory=list)      # D1..Dn
     tool_results: list[dict] = field(default_factory=list)  # T1..Tn
 
-    def add_passages(self, scored) -> list[dict]:
+    def add_passages(self, scored, min_similarity: float | None = None) -> list[dict]:
         """Keep the top 4 when the best passage reaches the similarity threshold; none otherwise."""
         s = get_settings()
+        cut = s.retrieval_min_similarity if min_similarity is None else min_similarity
         scored = sorted(scored, key=lambda x: -x[1])[:MAX_K]
-        if not scored or scored[0][1] < s.retrieval_min_similarity:
+        if not scored or scored[0][1] < cut:
             return []
         new = []
         seen = {p["chunk_id"] for p in self.passages}
@@ -262,6 +264,16 @@ def standards_answer(conn, user: dict, factory: dict, question: str, src: "Sourc
 log = logging.getLogger("greenthread.assistant")
 
 
+def min_similarity_for(topics: list[str], how: str) -> float:
+    """The similarity cut-off for a question: RETRIEVAL_MIN_SIMILARITY_TOPIC (never above
+    RETRIEVAL_MIN_SIMILARITY) when its keywords name a standard, since the search then stays
+    within that standard's documents; RETRIEVAL_MIN_SIMILARITY otherwise."""
+    s = get_settings()
+    if how == "keywords" and any(t in topic_tags.STANDARD_TOPICS for t in topics):
+        return min(s.retrieval_min_similarity_topic, s.retrieval_min_similarity)
+    return s.retrieval_min_similarity
+
+
 def run(conn, user: dict, factory: dict, question: str, history: list[dict] | None = None,
         model=None, embeddings=None, topic_classifier=_DEFAULT) -> Iterator[tuple[str, dict]]:
     """Answer one question. Yields (event, data): status, sources, tool, answer.
@@ -279,7 +291,7 @@ def run(conn, user: dict, factory: dict, question: str, history: list[dict] | No
         topic_classifier = topic_tags.model_classifier(conn, factory["id"], user.get("sub"))
     t = time.monotonic()
     topics, how = topic_tags.classify_question(question, topic_classifier)
-    data_question = topic_tags.is_data_question(question)
+    data_question = topic_tags.is_data_question(question, topics if how == "keywords" else ())
     log.info("ask: topics %s (%s), data question %s, %s", topics or "none", how, data_question, took(t))
 
     yield "status", {"step": "searching_documents", "topics": topics}
@@ -287,7 +299,8 @@ def run(conn, user: dict, factory: dict, question: str, history: list[dict] | No
     t = time.monotonic()
     try:
         store = PgVectorStore(conn, embeddings or get_embeddings(), factory_id=factory["id"], user=user)
-        found = src.add_passages(store.similarity_search_with_score(question, k=get_settings().retrieval_k, topics=topics))
+        found = src.add_passages(store.similarity_search_with_score(question, k=get_settings().retrieval_k, topics=topics),
+                                 min_similarity_for(topics, how))
         searched = True
     except NotConfigured:
         store, found = None, []

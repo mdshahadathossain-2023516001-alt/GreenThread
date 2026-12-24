@@ -72,9 +72,23 @@ def keyword_topics(text: str) -> list[str]:
     return [t for t in TOPICS if t in found]
 
 
-def is_data_question(question: str) -> bool:
+# Topics that name a standard or regulation. "Our", "we" or "my" alone do not make a
+# question about one of these a data question ("What does our buyer need for Scope 3?").
+STANDARD_TOPICS = ("scope1", "scope2", "scope3", "product_footprint", "pef", "dpp", "regulation", "iso14064",
+                   "buyer_requirements")
+PRONOUN_WORDS = ("our ", "we ", "my ", "us ", "আমাদের", "আমার")
+
+
+def is_data_question(question: str, topics: list[str] | tuple[str, ...] = ()) -> bool:
+    """True when the question is about this factory's own data (answered by tools).
+    Pass the question's keyword topics: a question that names a standard and only
+    says "our"/"we"/"my" stays a standards question."""
     low = " " + question.lower() + " "
-    return any(w in low for w in DATA_WORDS)
+    if any(w in low for w in DATA_WORDS if w not in PRONOUN_WORDS):
+        return True
+    if any(w in low for w in PRONOUN_WORDS):
+        return not any(t in STANDARD_TOPICS for t in topics)
+    return False
 
 
 def chunk_topics(text: str, doc_topics: list[str] | None, doc_type: str | None = None) -> list[str]:

@@ -19,8 +19,9 @@ from .conftest import FACTORY, ROOT
 from .test_assistant import ask, done, use_model
 
 
-def threshold(monkeypatch, value: float):
-    s = dataclasses.replace(get_settings(), retrieval_min_similarity=value)
+def threshold(monkeypatch, value: float, topic: float | None = None):
+    s = dataclasses.replace(get_settings(), retrieval_min_similarity=value,
+                            retrieval_min_similarity_topic=value if topic is None else topic)
     monkeypatch.setattr(agent, "get_settings", lambda: s)
 
 
@@ -228,6 +229,59 @@ def test_data_questions_still_reach_the_tools(client, user_headers, monkeypatch)
     _, events = ask(client, user_headers, "What was our grid electricity use last week?")
     d = done(events)
     assert d["outcome"] == "not_found" and d["text"].startswith("Not found in your documents")
+
+
+@pytest.mark.parametrize("question, tags, expected", [
+    ("What does our buyer need for Scope 3 reporting?", ["scope3"], False),      # names a standard: documents
+    ("What must our digital product passport contain?", ["dpp"], False),
+    ("স্কোপ ৩ রিপোর্টিংয়ের জন্য আমাদের ক্রেতার কী লাগবে?", ["scope3"], False),
+    ("What was our grid electricity use last week?", ["electricity_factor"], True),  # a period: our data
+    ("How much natural gas did our boiler use?", ["fuel_factor"], True),            # not a standard topic
+    ("What is our Scope 2 total for this order?", ["scope2"], True),               # "order": our data
+    ("How much CO2e did we emit?", [], True),
+    ("What is the market-based method?", ["scope2"], False),
+])
+def test_pronouns_alone_do_not_make_a_standards_question_a_data_question(question, tags, expected):
+    assert topics_ok(question, tags)
+    assert topics.is_data_question(question, tags) is expected
+
+
+def topics_ok(question, expected_topics):
+    found = topics.keyword_topics(question)
+    return all(t in found for t in expected_topics)
+
+
+def test_standards_question_with_our_is_answered_from_documents(client, user_headers, monkeypatch, fake_ai):
+    # "our" no longer sends a Scope 3 question to the data tools: with no Scope 3 passage
+    # loaded it is "not found in the knowledge base", without calling the chat model
+    use_model(monkeypatch, never_called)
+    fake_ai.script = no_ai_call
+    _, events = ask(client, user_headers, "What does our buyer need for Scope 3 reporting?")
+    d = done(events)
+    assert d["outcome"] == "not_found_kb" and d["tool_calls"] == []
+
+
+def test_cut_off_is_lower_only_for_questions_that_name_a_standard(monkeypatch):
+    threshold(monkeypatch, 0.75, topic=0.65)
+    assert agent.min_similarity_for(["scope3"], "keywords") == 0.65
+    assert agent.min_similarity_for(["pef", "allocation"], "keywords") == 0.65
+    assert agent.min_similarity_for(["tariff"], "keywords") == 0.75          # not a standard
+    assert agent.min_similarity_for(["scope3"], "model") == 0.75             # guessed by the model, not named
+    assert agent.min_similarity_for([], "none") == 0.75
+    threshold(monkeypatch, 0.5, topic=0.65)                                    # never stricter than the general one
+    assert agent.min_similarity_for(["scope3"], "keywords") == 0.5
+
+
+def test_vague_standards_question_with_our_gets_a_cited_answer(client, user_headers, scope2_doc, monkeypatch, fake_ai):
+    # below the general cut-off but above the topic cut-off: answered from the documents,
+    # not sent to the data tools because of "our"
+    threshold(monkeypatch, 0.99, topic=0.0)
+    use_model(monkeypatch, never_called)
+    fake_ai.script = lambda p: {"answer": "Contractual instruments such as renewable energy certificates [D1].",
+                                "citations": ["D1"], "found": True}
+    _, events = ask(client, user_headers, "What does our buyer need for Scope 2 market-based reporting?")
+    d = done(events)
+    assert d["outcome"] == "ok" and d["citations"] and d["tool_calls"] == []
 
 
 def test_upload_takes_topics(client, headers, conn):
