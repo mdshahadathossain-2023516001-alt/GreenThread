@@ -322,6 +322,16 @@ ok("the page policy blocked nothing of ours", cspErrors.length === 0, cspErrors)
 await outsider.goto(`${WEB}/app`);
 ok("and stops an injected script", await outsider.evaluate(() => { document.body.insertAdjacentHTML("beforeend", '<img src=x onerror="window.hacked=1">'); return new Promise((r) => setTimeout(() => r(window.hacked === undefined), 500)); }));
 
+// ---- the compliance officer finds an order in the list, reads it, and creates none
+const officer = await signedIn("compliance@demo.greenthread.test");
+await officer.goto(`${WEB}/app/f/${FACTORY}/orders`);
+await officer.getByRole("link", { name: new RegExp(order.po_number) }).first().click();
+await officer.waitForURL(new RegExp(`/orders/${order.id}`));
+await officer.getByText("Review and approval").waitFor();
+ok("the compliance officer opens an order from the list", (await main(officer)).toUpperCase().includes(order.po_number.toUpperCase()));
+const orderList = `/factories/${FACTORY}/orders`;
+ok("but creates none, and the energy manager still sees none", (await call(officer, orderList, "POST", { po_number: `PO-NO-${run}`, product: "x", pieces: 1 })).status === 403 && (await call(energy, orderList)).status === 403);
+
 await browser.close();
 console.log(failed ? `\n${failed} FAILED` : "\nAll passed");
 process.exit(failed ? 1 : 0);

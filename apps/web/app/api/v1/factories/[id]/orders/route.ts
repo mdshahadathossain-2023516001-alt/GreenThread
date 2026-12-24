@@ -5,7 +5,7 @@ import { body, id, query, requireRole, route } from "@/lib/route";
 // GET /api/v1/factories/{id}/orders
 export const GET = route<{ id: string }>({}, async ({ supabase, req, params }) => {
   const fid = id(params.id, "factory");
-  await requireRole(supabase, fid, ["factory_admin", "merchandiser", "auditor"]);
+  await requireRole(supabase, fid, ["factory_admin", "merchandiser", "auditor", "compliance_officer"]);
   const q = query(req, Pagination);
   let sel = supabase.from("orders").select("*").eq("factory_id", fid);
   const c = decodeCursor(q.cursor);

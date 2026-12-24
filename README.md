@@ -276,7 +276,7 @@ or the Supabase session cookies.
 | `GET /factories/{id}/emissions?from&to&group=line,source,day` | factory roles | `group` also takes `hour`, `month` |
 | `GET /factories/{id}/recommendations?status=open` | factory roles | ranked by score |
 | `PATCH /recommendations/{id}` | energy_manager | `done`, or `rejected` with a reason |
-| `GET, POST /factories/{id}/orders` | merchandiser | |
+| `GET, POST /factories/{id}/orders` | order roles, auditor, compliance officer / merchandiser | GET lists, POST creates |
 | `PUT /orders/{id}/allocations` | merchandiser | returns the new draft and the allocation check |
 | `POST /orders/{id}/passports/{version}/publish` | factory_admin | calls `sign_passport` with the user's JWT |
 | `GET /orders/{id}/share` | factory_admin, merchandiser, auditor | who the order is shared with |
