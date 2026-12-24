@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { MyInvites, type MyInvite } from "@/components/app/MyInvites";
 import { intlLocale } from "@/lib/i18n/config";
 import { getT } from "@/lib/i18n/server";
 import { SOURCE_TYPES, sourceShares, type SourceType } from "@/lib/figure";
@@ -13,12 +14,19 @@ export default async function FactoryPicker() {
   const supabase = await serverClient();
   const { data: auth } = await supabase.auth.getUser();
   const { t, locale } = await getT("common");
-  const { data: members } = await supabase.from("factory_members").select("factory_id, role, valid_until").eq("user_id", auth.user!.id);
+  const [{ data: members }, { data: myInvites }, { data: buyerOf }] = await Promise.all([
+    supabase.from("factory_members").select("factory_id, role, valid_until").eq("user_id", auth.user!.id),
+    supabase.rpc("my_invites"),
+    supabase.from("buyer_org_members").select("role, buyer_org_id").eq("user_id", auth.user!.id),
+  ]);
+  const invites = (myInvites ?? []) as MyInvite[];
+  const { data: orgNames } = buyerOf?.length ? await supabase.from("buyer_orgs").select("id, name").in("id", buyerOf.map((m) => m.buyer_org_id)) : { data: [] };
+  const orgs = (orgNames ?? []).map((o) => ({ ...o, admin: buyerOf!.some((m) => m.buyer_org_id === o.id && m.role === "buyer_admin") }));
   const active = (members ?? []).filter((m) => !m.valid_until || new Date(m.valid_until) > new Date());
   const { data: factories } = active.length
     ? await supabase.from("factories").select("id, name, city, country").in("id", active.map((m) => m.factory_id))
     : { data: [] };
-  if (factories?.length === 1) redirect(`/app/f/${factories[0].id}`);
+  if (factories?.length === 1 && !invites.length && !orgs.length) redirect(`/app/f/${factories[0].id}`);
   const role = new Map(active.map((m) => [m.factory_id, m.role]));
 
   // this month, from the 1st (UTC)
@@ -53,10 +61,25 @@ export default async function FactoryPicker() {
 
   return (
     <div className="space-y-6">
-      <h1 className="font-display text-h2 font-medium text-heading">{t("choose_factory")}</h1>
-      {!factories?.length ? (
+      {(!!factories?.length || (!invites.length && !orgs.length)) && <h1 className="font-display text-h2 font-medium text-heading">{t("choose_factory")}</h1>}
+      {invites.length > 0 && <MyInvites invites={invites} />}
+      {orgs.length > 0 && (
+        <section aria-label={t("buyer_orgs.title")} className="space-y-3">
+          <h2 className="font-display text-h3 font-medium text-heading">{t("buyer_orgs.title")}</h2>
+          <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {orgs.map((o) => (
+              <li key={o.id} className="rounded-card border border-line bg-surface p-5">
+                <p className="font-semibold text-heading">{o.name}</p>
+                <p className="text-sm text-muted">{t(`roles.${o.admin ? "buyer_admin" : "buyer"}`)}</p>
+                {o.admin && <Link href={`/app/buyer/${o.id}`} className="mt-3 inline-block text-sm font-medium text-link underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">{t("buyer_orgs.manage")}</Link>}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      {!factories?.length ? (!invites.length && !orgs.length && (
         <p className="rounded-card border border-dashed border-line-strong bg-surface p-6 text-muted">{t("no_factories")}</p>
-      ) : (
+      )) : (
         <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {factories.map((f) => {
             const m = monthOf.get(f.id);

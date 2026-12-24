@@ -1,26 +1,22 @@
 "use client";
 
-import type { MEMBER_ROLES } from "@greenthread/schema";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Badge, Button, ConfirmDialog, DataTable, Dialog, Input, useToast } from "@/components/ui";
 import { send, useApi, useErrorText } from "@/lib/api-client";
 import { useFormat } from "@/lib/format";
-import { useFactory } from "./FactoryContext";
 import { LoadError } from "./Status";
 
-type Invite = { id: string; email: string; role: (typeof MEMBER_ROLES)[number]; valid_until: string | null; created_at: string; expires_at: string };
+type Invite = { id: string; email: string; role?: string; org_name?: string; expires_at: string };
 
-/** Invites nobody has used yet. GreenThread sends no invite emails, so the admin copies
+/** Invites nobody has answered yet, from `url`; each one is cancelled and renewed under `itemUrl`. GreenThread sends no invite emails, so the admin copies
  *  the sign-up link and sends it. An invite lasts 7 days; renewing starts them again. */
-export function PendingInvites() {
+export function PendingInvites({ url, itemUrl = url, second }: { url: string; itemUrl?: string; second?: "role" | "org_name" }) {
   const { t } = useTranslation("settings");
   const f = useFormat();
-  const factory = useFactory();
   const toast = useToast();
   const errorText = useErrorText();
-  const base = `/api/v1/factories/${factory.id}`;
-  const invites = useApi<{ data: Invite[] }>(`${base}/invites`);
+  const invites = useApi<{ data: Invite[] }>(url);
   const [cancelling, setCancelling] = useState<Invite | null>(null);
   const [link, setLink] = useState("");
   const [busy, setBusy] = useState(false);
@@ -61,14 +57,14 @@ export function PendingInvites() {
         caption={t("invites.title")} loading={invites.loading && !rows.length} loadingRows={2} rows={rows} rowKey={(i) => i.id}
         columns={[
           { key: "email", header: t("members.email"), render: (i) => <span className="break-all">{i.email}</span> },
-          { key: "role", header: t("members.role"), render: (i) => t(`common:roles.${i.role}`) },
+          ...(second ? [{ key: second, header: t(second === "role" ? "members.role" : "buyers.org"), render: (i: Invite) => (second === "role" ? t(`common:roles.${i.role}`) : i.org_name) }] : []),
           { key: "expires", header: t("invites.expires"), render: (i) => (expired(i)
             ? <Badge tone="alert">{t("invites.expired")}</Badge> : f.dateTime(i.expires_at)) },
           { key: "actions", header: "", render: (i) => (
             <div className="flex flex-wrap justify-end gap-2">
               {expired(i)
                 ? <Button className="min-h-9 px-3" variant="secondary" disabled={busy} aria-label={`${t("invites.renew")}: ${i.email}`}
-                    onClick={() => run(() => send(`${base}/invites/${i.id}/resend`, "POST"), t("invites.renewed"))}>{t("invites.renew")}</Button>
+                    onClick={() => run(() => send(`${itemUrl}/${i.id}/resend`, "POST"), t("invites.renewed"))}>{t("invites.renew")}</Button>
                 : <Button className="min-h-9 px-3" variant="secondary" aria-label={`${t("invites.copy")}: ${i.email}`} onClick={() => copy(i)}>{t("invites.copy")}</Button>}
               <Button className="min-h-9 px-3" variant="ghost" disabled={busy} aria-label={`${t("invites.cancel")}: ${i.email}`} onClick={() => setCancelling(i)}>{t("invites.cancel")}</Button>
             </div>
@@ -80,7 +76,7 @@ export function PendingInvites() {
       </Dialog>
       <ConfirmDialog open={!!cancelling} onClose={() => setCancelling(null)} destructive busy={busy}
         title={t("invites.cancel_title")} description={t("invites.cancel_body", { email: cancelling?.email ?? "" })} confirmLabel={t("invites.cancel_confirm")}
-        onConfirm={() => cancelling && run(() => send(`${base}/invites/${cancelling.id}`, "DELETE"), t("invites.cancelled"))} />
+        onConfirm={() => cancelling && run(() => send(`${itemUrl}/${cancelling.id}`, "DELETE"), t("invites.cancelled"))} />
     </section>
   );
 }

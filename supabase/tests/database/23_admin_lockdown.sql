@@ -148,7 +148,14 @@ end $$;
 reset role;
 select set_config('request.jwt.claims', '', true);
 do $$ begin assert pg_temp.try($q$insert into public.factory_invites (factory_id, email, role) values ('f0000000-0000-4000-8000-000000000001', 'x@test', 'factory_admin')$q$) like '%factory_invites_no_admin%', 'no invite carries an admin role'; end $$;
+create function pg_temp.accept_all(e text) returns void language plpgsql as $$
+declare i record; before text := current_setting('request.jwt.claims', true); begin
+  perform set_config('request.jwt.claims', json_build_object('sub', (select id from auth.users where email = e), 'role', 'authenticated')::text, true);
+  for i in select id from public.my_invites() loop perform public.answer_invite(i.id, true); end loop;
+  perform set_config('request.jwt.claims', coalesce(before, ''), true);
+end $$;
 insert into auth.users (email) values ('later@test');
+select pg_temp.accept_all('later@test');
 do $$ begin
   assert not exists (select 1 from public.factory_members m join auth.users u on u.id = m.user_id where u.email = 'later@test'), 'a cancelled invite gives no role';
   assert (select accepted_at is null from public.factory_invites where email = 'later@test');

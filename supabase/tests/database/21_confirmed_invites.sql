@@ -1,52 +1,60 @@
--- Auth phase 1: invites are claimed only by confirmed email addresses.
+-- An invite gives a role only when its owner, with a confirmed email, accepts it.
 \set ON_ERROR_STOP on
-\echo '21_confirmed_invites: a role only after the email is confirmed'
-select set_config('request.jwt.claims', '{"sub":"c0000000-0000-4000-8000-000000000001","role":"authenticated"}', true);
+\echo '21_confirmed_invites: a role only after the confirmed owner accepts'
+create function pg_temp.be(e text) returns text language sql security definer as $$
+  select set_config('request.jwt.claims', json_build_object('sub', (select id from auth.users where email = e), 'role', 'authenticated')::text, true);
+$$;
+create function pg_temp.role_of(e text) returns text language sql security definer as $$
+  select string_agg(m.role::text, ',') from public.factory_members m join auth.users u on u.id = m.user_id where u.email = e;
+$$;
+create function pg_temp.answer(yes boolean) returns text language plpgsql as $$
+begin
+  perform public.answer_invite((select id from public.my_invites() limit 1), yes);
+  return 'ok';
+exception when others then return sqlerrm; end $$;
+grant execute on all functions in schema pg_temp to authenticated;
+insert into auth.users (email, email_confirmed_at) values ('early@test', null), ('has.account@test', now());
 
--- an account that has not confirmed its email yet
-insert into auth.users (email, email_confirmed_at) values ('early@test', null);
-
+select pg_temp.be('admin.a@test');
 set local role authenticated;
-do $$ declare r jsonb; begin
-  r := public.invite_member('f0000000-0000-4000-8000-000000000001', 'Late@test', 'merchandiser');
-  assert r ->> 'status' = 'invited', 'unknown email gets an invite';
-  r := public.invite_member('f0000000-0000-4000-8000-000000000001', 'early@test', 'energy_manager');
-  assert r ->> 'status' = 'invited', 'an unconfirmed account is not added directly';
+do $$ declare e text; f constant uuid := 'f0000000-0000-4000-8000-000000000001'; begin
+  foreach e in array array['late@test', 'early@test', 'has.account@test'] loop
+    assert public.invite_member(f, e, 'merchandiser') = jsonb_build_object('status', 'invited', 'email', e, 'role', 'merchandiser'),
+      'the same answer with, without and before confirming an account: ' || e;
+  end loop;
+  assert pg_temp.role_of('has.account@test') is null, 'nobody is added without agreeing';
+  assert (select count(*) from public.my_invites()) = 0, 'the admin does not see them as their own';
+  assert pg_temp.answer(true) = 'invite not found';
 end $$;
 reset role;
-
 insert into auth.users (email, email_confirmed_at) values ('late@test', null);
-do $$ begin
-  assert not exists (select 1 from public.factory_members m join auth.users u on u.id = m.user_id
-                      where u.email in ('early@test', 'late@test')), 'no role before the email is confirmed';
-  assert (select count(*) from public.factory_invites where email in ('early@test', 'late@test') and accepted_at is null) = 2,
-    'the invites still wait';
-end $$;
 
--- another change to the account does not claim it either
-update auth.users set created_at = now() where email = 'late@test';
+select pg_temp.be('early@test');
+set local role authenticated;
 do $$ begin
-  assert not exists (select 1 from public.factory_members m join auth.users u on u.id = m.user_id where u.email = 'late@test'),
-    'only the confirmation claims an invite';
+  assert (select count(*) from public.my_invites()) = 0, 'an unconfirmed email sees no invite';
 end $$;
-
+reset role;
 update auth.users set email_confirmed_at = now() where email in ('early@test', 'late@test');
-do $$ begin
-  assert (select m.role from public.factory_members m join auth.users u on u.id = m.user_id where u.email = 'early@test') = 'energy_manager'
-     and (select m.role from public.factory_members m join auth.users u on u.id = m.user_id where u.email = 'late@test') = 'merchandiser',
-    'confirming the email claims the invite with its role';
-  assert not exists (select 1 from public.factory_invites where email in ('early@test', 'late@test') and accepted_at is null), 'invites are used';
-end $$;
+do $$ begin assert pg_temp.role_of('early@test') is null and pg_temp.role_of('late@test') is null, 'confirming alone gives no role'; end $$;
 
--- a confirmed account without an invite gets nothing
-insert into auth.users (email, email_confirmed_at) values ('nobody@test', now());
-do $$ begin
-  assert not exists (select 1 from public.factory_members m join auth.users u on u.id = m.user_id where u.email = 'nobody@test'), 'no invite, no role';
+set local role authenticated;
+do $$ declare i uuid; begin
+  assert (select kind = 'factory' and role = 'merchandiser' and org_name is not null from public.my_invites());
+  select id into i from public.my_invites();
+  perform pg_temp.be('late@test');
+  begin
+    perform public.answer_invite(i, true);
+    assert false, 'someone else''s invite';
+  exception when no_data_found then null; end;
+  assert pg_temp.answer(false) = 'ok' and pg_temp.role_of('late@test') is null, 'declining gives nothing';
+  assert pg_temp.answer(true) = 'invite not found', 'a declined invite is gone';
+  perform pg_temp.be('early@test');
+  assert pg_temp.answer(true) = 'ok' and pg_temp.role_of('early@test') = 'merchandiser', 'accepting gives the role';
+  assert pg_temp.answer(true) = 'invite not found', 'used once';
+  perform pg_temp.be('has.account@test');
+  assert pg_temp.answer(true) = 'ok' and pg_temp.role_of('has.account@test') = 'merchandiser';
 end $$;
-
--- the trigger function cannot be called by users
-do $$ begin
-  assert not has_function_privilege('authenticated', 'public.claim_invites()', 'execute'), 'claim_invites is not callable';
-end $$;
+reset role;
 \echo '21_confirmed_invites: ok'
 rollback;

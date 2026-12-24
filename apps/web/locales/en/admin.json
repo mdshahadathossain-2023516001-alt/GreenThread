@@ -37,5 +37,29 @@
   "previous": "Previous",
   "next": "Next",
   "page": "Page {{page}} of {{pages}}",
-  "no_email": "No email"
+  "no_email": "No email",
+  "orgs": {
+    "title": "Buyer organisations",
+    "subtitle": "Check that an organisation is real before you verify it. Factories can invite buyers only to verified ones. New organisations are created in Supabase.",
+    "none": "No buyer organisation yet.",
+    "org": "Organisation",
+    "no_domain": "No email domain",
+    "admins": "Admins",
+    "no_admin": "None",
+    "members": "People",
+    "waiting": "Waiting",
+    "verified": "Verified",
+    "rejected": "Rejected",
+    "verify": "Verify",
+    "reject": "Reject",
+    "verify_title": "Verify {{name}}?",
+    "verify_body": "Factories can then invite people with this email domain.",
+    "reject_title": "Reject {{name}}?",
+    "reject_body": "Nobody can be invited to it or join it. Orders already shared stay shared.",
+    "domain": "Email domain",
+    "domain_hint": "For example brand.com. Never a public one such as gmail.com.",
+    "note": "Note (optional)",
+    "saved_verified": "{{name}} is verified.",
+    "saved_rejected": "{{name}} is rejected."
+  }
 }

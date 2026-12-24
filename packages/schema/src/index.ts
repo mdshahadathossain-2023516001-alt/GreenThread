@@ -272,3 +272,13 @@ export const AdminUsersQuery = z.object({
   limit: z.coerce.number().int().min(1).max(100).default(25),
 });
 export const SetAccountStatus = z.object({ status: z.enum(ACCOUNT_STATUSES), reason: z.string().trim().min(3).max(500) });
+export const ReviewBuyerOrg = z.object({
+  verified: z.boolean(),
+  note: z.string().trim().max(500).optional(),
+  email_domain: z.string().trim().toLowerCase().max(253).regex(/^[a-z0-9-]+(\.[a-z0-9-]+)+$/, "use a domain such as brand.com").optional(),
+}).refine((v) => v.verified || (v.note && v.note.length >= 3), { message: "say why it is rejected", path: ["note"] });
+
+// Invites to a buyer organisation, and answering an invite of one's own
+export const InviteBuyer = z.object({ email: z.email() });
+export const FactoryInviteBuyer = InviteBuyer.extend({ buyer_org_id: Id });
+export const AnswerInvite = z.object({ accept: z.boolean() });

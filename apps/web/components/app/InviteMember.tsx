@@ -12,7 +12,7 @@ import { PendingInvites } from "./PendingInvites";
 /** Factory admins invite a member through the existing POST /factories/{id}/members.
  *  Auditor access must end (the API requires valid_until): the end date is sent as
  *  the end of that day in the factory's time zone. */
-export function InviteMember({ onAdded }: { onAdded: () => void }) {
+export function InviteMember() {
   const { t } = useTranslation("settings");
   const factory = useFactory();
   const toast = useToast();
@@ -29,12 +29,11 @@ export function InviteMember({ onAdded }: { onAdded: () => void }) {
     if (needsEnd) return;
     setBusy(true);
     try {
-      const { data } = await send<{ data: { status: "added" | "invited" } }>(`/api/v1/factories/${factory.id}/members`, "POST", {
+      await send(`/api/v1/factories/${factory.id}/members`, "POST", {
         email: email.trim(), role, ...(until ? { valid_until: zonedMidnight(nextDay(until), factory.timezone) } : {}),
       });
-      toast(t(data.status === "added" ? "members.added" : "members.invited", { email: email.trim(), role: t(`common:roles.${role}`) }), "saved");
+      toast(t("members.invited", { email: email.trim(), role: t(`common:roles.${role}`) }), "saved");
       setSent((n) => n + 1);
-      if (data.status === "added") onAdded();
       setEmail("");
       setUntil("");
     } catch (err) {
@@ -56,7 +55,7 @@ export function InviteMember({ onAdded }: { onAdded: () => void }) {
         hint={t("members.until_hint")} error={needsEnd && email ? t("members.until_required") : undefined} />
       <div className="sm:col-span-2"><Button type="submit" loading={busy} disabled={busy || needsEnd || !email.trim()}>{t("members.invite")}</Button></div>
     </form>
-    <PendingInvites key={sent} />
+    <PendingInvites key={sent} url={`/api/v1/factories/${factory.id}/invites`} second="role" />
     </>
   );
 }

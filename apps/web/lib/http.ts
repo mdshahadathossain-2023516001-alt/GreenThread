@@ -42,7 +42,8 @@ export function fromZod(e: ZodError): ApiError {
 }
 
 // Hints our database functions attach to a refusal, sent on as the error code so the screen can translate it.
-const HINTS = new Set(["account_restricted", "account_blocked", "admin_role_locked", "own_role", "own_passport", "already_member"]);
+const HINTS = new Set(["account_restricted", "account_blocked", "admin_role_locked", "own_role", "own_passport", "already_member",
+  "already_buyer", "buyer_unverified", "buyer_domain", "buyer_domain_missing"]);
 
 type PgError = { code?: string; message?: string; details?: string | null; hint?: string | null };
 

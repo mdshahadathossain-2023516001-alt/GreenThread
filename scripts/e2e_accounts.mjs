@@ -3,7 +3,7 @@
 //   SUPABASE_ANON_KEY=... node scripts/e2e_accounts.mjs
 // Needs Playwright with Chromium (npm i -g playwright), the web app, `supabase start` with
 // enable_confirmations = true, the seed's demo users and Mailpit. WEB_URL, SUPABASE_URL and
-// MAILPIT_URL override the local defaults. It makes two throwaway accounts per run.
+// MAILPIT_URL override the local defaults. It makes three throwaway accounts per run.
 import { createRequire } from "node:module";
 
 const { chromium } = createRequire(import.meta.url)("playwright");
@@ -136,6 +136,15 @@ ok("the list fits a 1280 px screen, buttons included", await admin.locator("tabl
 ok("the role list offers no admin role", !/admin/i.test(await admin.locator("form select").first().innerText()));
 await admin.fill("input[type=email]", person);
 await admin.getByRole("button", { name: "Invite", exact: true }).click();
+await admin.getByRole("button", { name: `Cancel invite: ${person}` }).waitFor();
+const asked = await Promise.all([person, `nobody-${run}@example.test`].map((email) => call(admin, members, "POST", { email, role: "energy_manager" })));
+ok("the admin gets the same answer with or without an account", asked.every((r) => r.status === 201 && r.data.status === "invited" && Object.keys(r.data).length === 3), asked);
+ok("nobody is added without agreeing", !(await call(admin, members)).data.some((m) => m.email === person));
+await p.goto(`${WEB}/app`);
+await p.getByRole("button", { name: /^Accept/ }).click();
+await p.waitForURL(/\/app\/f\//);
+await admin.reload();
+await admin.getByRole("tab", { name: "Members" }).click();
 await row(person).waitFor();
 await admin.getByRole("button", { name: `Change role: ${person}` }).click();
 const dialog = admin.getByRole("dialog");
@@ -156,6 +165,37 @@ await admin.getByRole("dialog").getByRole("button", { name: "Remove", exact: tru
 await row(person).waitFor({ state: "detached" });
 await p.goto(`${WEB}/app/f/${FACTORY}`);
 ok("a removed member loses access at once", !(await p.locator("body").innerText()).includes("Demo Knit Composite Ltd"));
+
+// ---- buyers: the organisation's admin and the factory invite; the person accepts
+const buyer = await signedIn("buyer@demo.greenthread.test");
+const ORG = "b0000000-0000-4000-8000-000000000001", DOMAIN = "demo.greenthread.test";
+const orgPath = `/buyer-orgs/${ORG}`, buyerInvites = `/factories/${FACTORY}/buyer-invites`;
+const strangers = await Promise.all([[`${orgPath}/members`, "GET"], [`${orgPath}/members`, "POST", { email: `x@${DOMAIN}` }], [`${orgPath}/members/${self}`, "DELETE"], [`${orgPath}/invites`, "GET"],
+  [buyerInvites, "GET"], [`/factories/${FACTORY}/buyers`, "GET"], [`/buyer-invites/${self}`, "DELETE"], [`/buyer-invites/${self}/resend`, "POST"],
+  ["/admin/buyer-orgs", "GET"], [`/admin/buyer-orgs/${ORG}/verify`, "POST", { verified: true }]].map((g) => call(outsider, ...g)));
+ok("outsiders get 404 on every buyer route", strangers.every((r) => r.status === 404), strangers);
+ok("an energy manager cannot invite buyers", (await call(energy, buyerInvites, "POST", { buyer_org_id: ORG, email: `x@${DOMAIN}` })).status === 403);
+const wrong = await call(admin, buyerInvites, "POST", { buyer_org_id: ORG, email: `x@${DOMAIN}.example.test` });
+ok("only the organisation's own email domain", wrong.status === 422 && wrong.code === "buyer_domain", wrong);
+
+const colleague = `colleague-${run}@${DOMAIN}`, c = await signUp(colleague, "first-password-1");
+await admin.goto(`${WEB}/app/f/${FACTORY}/settings`);
+await admin.getByRole("tab", { name: "Buyers" }).click();
+const buyersTab = admin.getByRole("tabpanel");
+await buyersTab.getByLabel("Email").fill(colleague);
+await buyersTab.getByRole("button", { name: "Invite", exact: true }).click();
+await admin.getByRole("button", { name: `Cancel invite: ${colleague}` }).waitFor();
+await c.goto(`${WEB}/app`);
+await c.getByRole("button", { name: /^Accept/ }).click();
+await c.getByText("Your buyer organisations").waitFor();
+ok("a buyer joins by accepting", (await main(c)).includes("Demo Apparel Buyer GmbH"));
+ok("a plain buyer cannot manage the others", (await call(c, `${orgPath}/members`)).status === 403);
+await buyer.goto(`${WEB}/app`);
+await buyer.getByRole("link", { name: "Manage buyers" }).click();
+await buyer.getByRole("button", { name: `Remove: ${colleague}` }).click();
+await buyer.getByRole("dialog").getByRole("button", { name: "Remove", exact: true }).click();
+await buyer.getByRole("button", { name: `Remove: ${colleague}` }).waitFor({ state: "detached" });
+ok("the organisation's admin removes a buyer", !(await call(buyer, `${orgPath}/members`)).data.some((m) => m.email === colleague));
 
 await browser.close();
 console.log(failed ? `\n${failed} FAILED` : "\nAll passed");

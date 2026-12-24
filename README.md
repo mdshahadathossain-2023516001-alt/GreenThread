@@ -282,6 +282,12 @@ or the Supabase session cookies.
 | `POST /orders/{id}/share` | factory_admin | `{buyer_org_id, action: grant\|revoke}` |
 | `GET /orders/{id}/report.pdf`, `report.json` | factory roles, buyer with access | drafts are marked DRAFT and only factory roles can see them |
 | `GET /buyer/orders` | buyer | orders shared with the buyer's org |
+| `GET /invites`, `POST /invites/{inviteId}` | signed in | your own waiting invites; `{accept: true\|false}` |
+| `GET /factories/{id}/buyers` | factory_admin, merchandiser | organisations it shares with, and the verified ones |
+| `GET, POST /factories/{id}/buyer-invites` | factory_admin, merchandiser | `{buyer_org_id, email}`; the same answer for every email |
+| `DELETE /buyer-invites/{inviteId}`, `POST .../resend` | whoever may invite there | cancel; start the 7 days again |
+| `GET, POST /buyer-orgs/{id}/members`, `DELETE .../{userId}`, `GET /buyer-orgs/{id}/invites` | buyer_admin | the organisation's own buyers |
+| `GET /admin/buyer-orgs`, `POST /admin/buyer-orgs/{id}/verify` | platform admin | verify, or reject with a reason |
 | `POST /factories`, `POST /buyer-orgs` | nobody | always 403: made only in Supabase (see Accounts and sign-in) |
 | `GET /factories` | signed in | your factories and your role in each |
 | `GET /factories/{id}/forecasts?from&to` | energy roles, auditor | hourly forecast (80% band) next to the metered actual |
@@ -308,8 +314,7 @@ user's Supabase access token, which the core service verifies. Gateways post rea
 ## Accounts and sign-in
 
 Supabase Auth is the only identity system; the plan is
-`docs/greenthread-auth-roles-security-plan.md` (Phase A is built, and account status, Google
-sign-in and expiring invites from Phase B). Screens: `/login`, `/signup`, `/check-email`, `/forgot-password`,
+`docs/greenthread-auth-roles-security-plan.md` (Phases A and B are built). Screens: `/login`, `/signup`, `/check-email`, `/forgot-password`,
 `/reset-password`; `/auth/callback` finishes the emailed links and Google sign-in.
 `/account-blocked` explains a suspended or banned account.
 
@@ -338,10 +343,15 @@ sign-in and expiring invites from Phase B). Screens: `/login`, `/signup`, `/chec
   nobody changes their own role.
 - **Separation of duties:** whoever drafted a passport, or last allocated its order, cannot
   approve it, even as compliance officer.
-- **Invites.** An invite is claimed when the
-  person's email is confirmed, never before (`20261224000001_confirmed_invites.sql`).
-  It works for 7 days; under Settings > Members the admin copies its sign-up link, renews
-  it or cancels it. GreenThread does not email invites.
+- **Invites.** Nobody gets a role without accepting it: the invited person signs up or signs
+  in with that email, confirms it, and accepts or declines at `/app`. The inviting admin gets
+  the same answer whether or not the email has an account. An invite works for 7 days; the
+  admin copies its link, renews it or cancels it. GreenThread does not email invites.
+- **Buyer organisations** are created in Supabase and verified by a platform admin at
+  `/app/admin/buyer-orgs` (`20261224000004_invites_and_buyers.sql`). Factory admins and
+  merchandisers invite buyers under Settings > Buyers, and the organisation's own admin at
+  `/app/buyer/<id>`: only to a verified organisation, and only emails at its own domain.
+  Sharing an order does not need a verified organisation; the screen shows the mark.
 - **Status** (`profiles.status`): `restricted` reads but changes nothing; `suspended` and
   `banned` are signed out everywhere and read nothing. The database enforces it, also for
   direct calls to Supabase (`20261224000002_account_status.sql`). A new table that signed-in

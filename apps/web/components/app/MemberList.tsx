@@ -86,7 +86,7 @@ export function Members() {
       {factory.isAdmin && (
         <section aria-label={t("members.title")} className="rounded-card border border-line bg-surface p-4 sm:p-5">
           <h3 className="mb-1 text-base font-semibold text-fg">{t("members.title")}</h3>
-          <InviteMember onAdded={res.reload} />
+          <InviteMember />
         </section>
       )}
       {editing && <RoleDialog key={editing.user_id} member={editing} url={url} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); res.reload(); }} />}

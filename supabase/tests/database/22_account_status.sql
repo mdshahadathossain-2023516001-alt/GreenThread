@@ -189,7 +189,14 @@ set local role authenticated;
 select public.invite_member('f0000000-0000-4000-8000-000000000001', 'renewed@test', 'energy_manager');
 select public.revoke_invite(factory_id, id) from public.factory_invites where email = 'fresh@test';
 reset role;
+create function pg_temp.accept_all(e text) returns void language plpgsql as $$
+declare i record; before text := current_setting('request.jwt.claims', true); begin
+  perform set_config('request.jwt.claims', json_build_object('sub', (select id from auth.users where email = e), 'role', 'authenticated')::text, true);
+  for i in select id from public.my_invites() loop perform public.answer_invite(i.id, true); end loop;
+  perform set_config('request.jwt.claims', coalesce(before, ''), true);
+end $$;
 insert into auth.users (email) values ('old@test'), ('renewed@test'), ('fresh@test');
+select pg_temp.accept_all(e || '@test') from unnest(array['old', 'renewed', 'fresh']) e;
 do $$ begin
   assert (select string_agg(u.email || ':' || m.role, ',') from public.factory_members m join auth.users u on u.id = m.user_id
            where u.email in ('old@test', 'renewed@test', 'fresh@test')) = 'renewed@test:energy_manager', 'only the renewed invite gives a role';

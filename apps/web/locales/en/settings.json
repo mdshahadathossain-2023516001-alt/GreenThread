@@ -71,25 +71,25 @@
     "tariff": "Tariff",
     "loads": "Flexible loads",
     "members": "Members",
-    "ai": "AI use"
+    "ai": "AI use",
+    "buyers": "Buyers"
   },
   "members": {
     "title": "Invite a member",
-    "help": "Someone who already has a GreenThread account is added at once. Anyone else gets an invite: copy its link below and send it to them.",
+    "help": "Create an invite, then copy its link below and send it. The person signs up or signs in with this email and accepts the invite.",
     "email": "Email",
     "role": "Role",
     "until": "Access ends",
     "until_hint": "Required for auditors; access stops at the end of that day.",
     "until_required": "Auditors need an end date.",
     "invite": "Invite",
-    "invited": "Invite created for {{email}} as {{role}}. Copy its link below and send it to them.",
-    "added": "Done: {{email}} is added as {{role}}."
+    "invited": "Invite created for {{email}} as {{role}}. Copy its link below and send it to them."
   },
   "delete_load_title": "Delete this flexible load?",
   "delete_load_body": "The scheduler will stop moving it. This can't be undone.",
   "invites": {
     "title": "Waiting invites",
-    "help": "GreenThread does not email invites yet. Copy the link and send it yourself. An invite works for 7 days, and only for this email.",
+    "help": "GreenThread does not email invites yet: copy the link and send it yourself. Someone who already has an account can just sign in. An invite works for 7 days, and only for this email.",
     "expires": "Works until",
     "expired": "Expired",
     "copy": "Copy link",
@@ -99,7 +99,7 @@
     "renewed": "Invite renewed for 7 days.",
     "cancel": "Cancel invite",
     "cancel_title": "Cancel this invite?",
-    "cancel_body": "{{email}} will get no access when they sign up. You can invite them again.",
+    "cancel_body": "{{email}} can no longer accept it. You can invite them again.",
     "cancel_confirm": "Cancel invite",
     "cancelled": "Invite cancelled."
   },
@@ -122,5 +122,30 @@
     "summary": "{{name}} will be: {{roles}}.",
     "confirm": "Confirm change",
     "changed": "Role of {{name}} changed."
+  },
+  "buyers": {
+    "title": "Buyers you share with",
+    "help": "Buyer organisations that can see at least one of your passports. “Verified” means GreenThread checked that the organisation is real.",
+    "none": "You do not share any order with a buyer yet.",
+    "org": "Organisation",
+    "country": "Country",
+    "status": "Status",
+    "orders": "Shared orders",
+    "verified": "Verified",
+    "unverified": "Not verified",
+    "invite_title": "Invite a buyer",
+    "invite_help": "Choose a verified organisation. The person signs up or signs in with this email and accepts the invite.",
+    "no_verified": "No verified buyer organisation yet. Contact the GreenThread team to register your buyer.",
+    "domain_hint": "Must end in @{{domain}}",
+    "domain_error": "Use an email that ends in @{{domain}}.",
+    "invite": "Invite",
+    "invited": "Invite created for {{email}}. Copy its link below and send it to them."
+  },
+  "org": {
+    "label": "Buyer organisation",
+    "buyers": "Buyers",
+    "invite_help": "Invite a colleague. They sign up or sign in with this email and accept the invite.",
+    "unverified_help": "You can invite colleagues once the GreenThread team has verified the organisation.",
+    "remove_body": "{{email}} can no longer see the passports shared with {{org}}."
   }
 }
