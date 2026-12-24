@@ -68,7 +68,7 @@ export function PendingInvites() {
             <div className="flex flex-wrap justify-end gap-2">
               {expired(i)
                 ? <Button className="min-h-9 px-3" variant="secondary" disabled={busy} aria-label={`${t("invites.renew")}: ${i.email}`}
-                    onClick={() => run(() => send(`${base}/members`, "POST", { email: i.email, role: i.role, ...(i.valid_until ? { valid_until: i.valid_until } : {}) }), t("invites.renewed"))}>{t("invites.renew")}</Button>
+                    onClick={() => run(() => send(`${base}/invites/${i.id}/resend`, "POST"), t("invites.renewed"))}>{t("invites.renew")}</Button>
                 : <Button className="min-h-9 px-3" variant="secondary" aria-label={`${t("invites.copy")}: ${i.email}`} onClick={() => copy(i)}>{t("invites.copy")}</Button>}
               <Button className="min-h-9 px-3" variant="ghost" disabled={busy} aria-label={`${t("invites.cancel")}: ${i.email}`} onClick={() => setCancelling(i)}>{t("invites.cancel")}</Button>
             </div>

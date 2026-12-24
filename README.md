@@ -265,8 +265,9 @@ or the Supabase session cookies.
 
 | Method and path | Role | Notes |
 |---|---|---|
-| `POST /factories` | signed in | caller becomes `factory_admin` |
-| `POST /factories/{id}/members` | factory_admin | auditors need `valid_until` |
+| `GET, POST /factories/{id}/members` | members / factory_admin | POST invites; auditors need `valid_until`; admin roles are refused |
+| `PATCH, DELETE /factories/{id}/members/{userId}` | factory_admin | role, extra role and end date; not yourself, not an admin |
+| `GET /factories/{id}/invites`, `DELETE .../{inviteId}`, `POST .../{inviteId}/resend` | factory_admin | waiting invites; cancel; start the 7 days again |
 | `GET, POST /factories/{id}/lines` | member / factory_admin | |
 | `GET, POST /factories/{id}/meters` | factory_admin | POST returns the gateway token once |
 | `POST /factories/{id}/uploads/csv` | energy_manager | multipart `file` + `mapping` JSON, forwarded to core |
@@ -281,7 +282,7 @@ or the Supabase session cookies.
 | `POST /orders/{id}/share` | factory_admin | `{buyer_org_id, action: grant\|revoke}` |
 | `GET /orders/{id}/report.pdf`, `report.json` | factory roles, buyer with access | drafts are marked DRAFT and only factory roles can see them |
 | `GET /buyer/orders` | buyer | orders shared with the buyer's org |
-| `POST /buyer-orgs` | signed in | create a buyer org and join it |
+| `POST /factories`, `POST /buyer-orgs` | nobody | always 403: made only in Supabase (see Accounts and sign-in) |
 | `GET /factories` | signed in | your factories and your role in each |
 | `GET /factories/{id}/forecasts?from&to` | energy roles, auditor | hourly forecast (80% band) next to the metered actual |
 | `GET /orders/{id}/footprint` | factory roles, buyer with access | breakdown by line and source from the passport |
@@ -306,12 +307,38 @@ user's Supabase access token, which the core service verifies. Gateways post rea
 
 ## Accounts and sign-in
 
-Supabase Auth is the only identity system; the plan is `docs/greenthread-auth-plan.md`
-(phases 1 to 3 are built). Screens: `/login`, `/signup`, `/check-email`, `/forgot-password`,
+Supabase Auth is the only identity system; the plan is
+`docs/greenthread-auth-roles-security-plan.md` (Phase A is built, and account status, Google
+sign-in and expiring invites from Phase B). Screens: `/login`, `/signup`, `/check-email`, `/forgot-password`,
 `/reset-password`; `/auth/callback` finishes the emailed links and Google sign-in.
 `/account-blocked` explains a suspended or banned account.
 
-- **Roles** come only from a factory admin's invite. An invite is claimed when the
+- **Admin roles** (`factory_admin`, `buyer_admin`, `platform_admin`) are granted only in
+  Supabase, in the SQL Editor. The app has no way to do it, and the database refuses every
+  other attempt, also direct calls to Supabase (`20261224000003_admin_lockdown.sql`). Each
+  grant and removal is written to `audit_log` with the database user. The person needs an
+  account with a confirmed email first:
+
+  ```sql
+  -- a new factory with its first admin
+  select public.admin_create_factory('Demo Knit Ltd', 'BD', 'Gazipur', null, 'Asia/Dhaka', 'owner@example.com');
+  -- another admin for a factory, or take it away again (a factory keeps at least one)
+  select public.grant_factory_admin('<factory id>', 'person@example.com');
+  select public.revoke_factory_admin('<factory id>', 'person@example.com');
+  -- a buyer organisation with its first admin, or another admin for one
+  select public.create_buyer_org_admin('Brand GmbH', 'DE', 'brand.example', 'person@brand.example');
+  select public.grant_buyer_admin('<buyer org id>', 'person@brand.example');
+  -- GreenThread staff who may change account statuses at /app/admin/users
+  insert into public.platform_admins (user_id) select id from auth.users where email = 'you@example.com';
+  ```
+
+- **Other roles** are given by the factory admin under Settings > Members: energy manager,
+  merchandiser, auditor (always with an end date) and compliance officer, which can also be
+  held beside another role. Members and invites change only through audited functions;
+  nobody changes their own role.
+- **Separation of duties:** whoever drafted a passport, or last allocated its order, cannot
+  approve it, even as compliance officer.
+- **Invites.** An invite is claimed when the
   person's email is confirmed, never before (`20261224000001_confirmed_invites.sql`).
   It works for 7 days; under Settings > Members the admin copies its sign-up link, renews
   it or cancels it. GreenThread does not email invites.
@@ -321,12 +348,7 @@ Supabase Auth is the only identity system; the plan is `docs/greenthread-auth-pl
   people can use needs its "blocked accounts are shut out" policy and its
   `account_must_be_active` trigger; `22_account_status.sql` fails without them.
 - **Platform admins** change a status at `/app/admin/users`, always with a reason, recorded
-  in `auth_events`. This is not a factory role, and the app cannot grant it. Add one with SQL:
-
-  ```sql
-  insert into public.platform_admins (user_id) select id from auth.users where email = '<their email>';
-  ```
-
+  in `auth_events`. This is not a factory role.
 - **Passwords** are 8 characters to 72 bytes (Supabase's limit; a Bangla letter is 3
   bytes). A reset signs out every device.
 - **Google.** "Continue with Google" shows only while the Google provider is enabled in
@@ -464,6 +486,13 @@ cd services/core && TEST_DATABASE_ADMIN_URL=postgresql://postgres@127.0.0.1:5432
 
 ```bash
 services/core/.venv/bin/python -m pytest -q scripts/tests
+```
+
+Accounts, members and the admin lockdown in a real browser, on a local stack only (the file's
+header says what it needs):
+
+```bash
+WEB_URL=http://localhost:3000 SUPABASE_ANON_KEY=... node scripts/e2e_accounts.mjs
 ```
 
 ```bash

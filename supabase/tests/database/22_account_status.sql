@@ -88,7 +88,6 @@ do $$ begin
   assert pg_temp.try($q$delete from public.orders$q$) = 'account_restricted', 'no direct delete';
   assert pg_temp.try($q$delete from public.assistant_threads$q$) = 'account_restricted', 'own rows too';
   assert pg_temp.try($q$select public.invite_member('f0000000-0000-4000-8000-000000000001', 'x@test', 'merchandiser')$q$) = 'account_restricted', 'nor through a function';
-  assert pg_temp.try($q$select public.create_factory('New')$q$) = 'account_restricted', 'nor a new factory';
   assert pg_temp.try($q$select public.allocate_order('00000000-0000-4000-8000-0000000000a1')$q$) = 'account_restricted', 'nor a passport draft';
   assert pg_temp.try($q$select public.register_meter('f0000000-0000-4000-8000-000000000001', 'M', 'grid_electricity', 'kWh', repeat('a', 64))$q$) = 'account_restricted', 'nor a meter';
   assert pg_temp.try($q$update public.profiles set preferred_language = 'en' where user_id = auth.uid()$q$) = 'ok', 'own language still works';
@@ -111,7 +110,6 @@ do $$ declare s text; t record; n bigint; r text; begin
       execute format('select count(*) from public.%I', t.relname) into n;
       assert n = 0, format('%s account reads %s', s, t.relname);
     end loop;
-    assert pg_temp.try($q$select public.create_factory('New')$q$) = 'account_blocked', 'cannot start again with a new factory';
     assert pg_temp.try($q$select public.invite_member('f0000000-0000-4000-8000-000000000001', 'x@test', 'merchandiser')$q$) like 'only a factory_admin%';
     reset role;
     assert not exists (select 1 from auth.sessions where user_id = 'c0000000-0000-4000-8000-000000000001'), 'signed out everywhere';
@@ -189,7 +187,7 @@ reset role;
 update public.factory_invites set expires_at = now() - interval '1 minute' where email in ('old@test', 'renewed@test');
 set local role authenticated;
 select public.invite_member('f0000000-0000-4000-8000-000000000001', 'renewed@test', 'energy_manager');
-delete from public.factory_invites where email = 'fresh@test';   -- cancelled by the admin
+select public.revoke_invite(factory_id, id) from public.factory_invites where email = 'fresh@test';
 reset role;
 insert into auth.users (email) values ('old@test'), ('renewed@test'), ('fresh@test');
 do $$ begin

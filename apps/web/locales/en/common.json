@@ -8,7 +8,7 @@
   "day": "Day",
   "time": "Time",
   "choose_factory": "Choose a factory",
-  "no_factories": "You are not a member of any factory yet. Ask your factory admin to invite you.",
+  "no_factories": "You don’t have access to a factory yet. Ask your factory admin to invite you, or contact the GreenThread team to register your factory.",
   "language": "Language",
   "languages": {
     "en": "English",
@@ -93,7 +93,12 @@
     "assistant_failed": "The assistant could not answer. Please try again.",
     "cannot_load": "The document could not be read.",
     "account_restricted": "Your account is restricted.",
-    "account_blocked": "Your account is blocked."
+    "account_blocked": "Your account is blocked.",
+    "admin_role_locked": "Admin roles are managed by the GreenThread team.",
+    "own_role": "You cannot change your own role.",
+    "own_passport": "The person who drafted a passport cannot approve it.",
+    "already_member": "This person is already a member. Change their role in the member list.",
+    "managed_by_team": "Managed by the GreenThread team."
   },
   "provenance": {
     "label": "Data source",

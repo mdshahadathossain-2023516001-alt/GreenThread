@@ -187,3 +187,12 @@ test("allocation days become midnight in the factory's own time zone", async () 
   assert.equal(new Date(zonedMidnight("2026-11-12", "Asia/Dhaka")).toISOString(), "2026-11-11T18:00:00.000Z");
   assert.equal(new Date(zonedMidnight(nextDay("2026-11-26"), "Asia/Dhaka")).toISOString(), "2026-11-26T18:00:00.000Z");
 });
+
+test("the last day of access and refusal hints", async () => {
+  const { lastDay, nextDay, zonedMidnight } = await import("../lib/zoned.ts");
+  // access ends at the midnight after the last day, in the factory's time zone
+  assert.equal(lastDay(zonedMidnight(nextDay("2026-12-31"), "Asia/Dhaka"), "Asia/Dhaka"), "2026-12-31");
+  assert.equal(fromPostgrest({ code: "42501", message: "x", hint: "own_role" }).code, "own_role");
+  assert.equal(fromPostgrest({ code: "23514", message: "x", hint: "already_member" }).status, 422);
+  assert.equal(fromPostgrest({ code: "42501", message: "x", hint: "Grant the required privileges" }).code, "forbidden");
+});

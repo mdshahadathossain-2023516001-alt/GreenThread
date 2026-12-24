@@ -1,19 +1,9 @@
-import { CreateFactory } from "@greenthread/schema";
-import { fromPostgrest, json } from "@/lib/http";
-import { body, route } from "@/lib/route";
+import { ApiError, fromPostgrest } from "@/lib/http";
+import { route } from "@/lib/route";
 
-// POST /api/v1/factories: create a factory; the caller becomes factory_admin.
-export const POST = route({ write: true }, async ({ supabase, req }) => {
-  const b = await body(req, CreateFactory);
-  const { data, error } = await supabase.rpc("create_factory", {
-    p_name: b.name,
-    p_country: b.country,
-    p_city: b.city ?? null,
-    p_mib_id: b.mib_id ?? null,
-    p_timezone: b.timezone,
-  });
-  if (error) throw fromPostgrest(error);
-  return json({ data }, { status: 201 });
+// Factories and their first admin are created only in Supabase: admin_create_factory().
+export const POST = route({}, async () => {
+  throw new ApiError(403, "managed_by_team", "Managed by the GreenThread team.");
 });
 
 // GET /api/v1/factories: the caller's factories with their role (for the factory picker).

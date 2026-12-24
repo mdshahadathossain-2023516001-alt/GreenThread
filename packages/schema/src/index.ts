@@ -7,7 +7,7 @@ export type { Database, Json, Tables, Enums } from "./database.types.ts";
 // z.guid(): any 8-4-4-4-12 hex id (seed and test ids are not all RFC 4122 v4).
 export const Id = z.guid();
 
-export const MEMBER_ROLES = ["factory_admin", "energy_manager", "merchandiser", "auditor"] as const;
+export const MEMBER_ROLES = ["factory_admin", "energy_manager", "merchandiser", "auditor", "compliance_officer"] as const;
 export const LINE_TYPES = ["cutting", "sewing", "washing", "finishing", "utility"] as const;
 export const ENERGY_SOURCES = ["grid_electricity", "diesel", "natural_gas", "lpg", "solar", "steam"] as const;
 export const METER_UNITS = ["kWh", "m3", "L", "kg"] as const;
@@ -18,13 +18,8 @@ export const Pagination = z.object({
   cursor: z.string().max(200).optional(),
 });
 
-export const CreateFactory = z.object({
-  name: z.string().trim().min(2).max(200),
-  country: z.string().length(2).default("BD"),
-  city: z.string().trim().max(100).optional(),
-  mib_id: z.string().trim().max(50).optional(),
-  timezone: z.string().max(64).default("Asia/Dhaka"),
-});
+/** Roles a factory admin may give; admin roles are granted only in Supabase. */
+export const ASSIGNABLE_ROLES = ["energy_manager", "merchandiser", "auditor", "compliance_officer"] as const;
 
 export const InviteMember = z
   .object({
@@ -36,6 +31,13 @@ export const InviteMember = z
     message: "auditor access needs an end date (valid_until)",
     path: ["valid_until"],
   });
+
+// A member's whole role in one step; factory_admin is refused by the database.
+export const UpdateMember = z.object({
+  role: z.enum(MEMBER_ROLES),
+  extra_roles: z.array(z.enum(MEMBER_ROLES)).max(1).default([]),
+  valid_until: z.iso.datetime({ offset: true }).nullish(),
+});
 
 export const CreateLine = z.object({
   name: z.string().trim().min(1).max(100),
@@ -152,12 +154,6 @@ export const ReviewPassport = z
   })
   .refine((v) => v.decision !== "reject" || (v.comment && v.comment.length >= 3), { message: "say why the passport is rejected", path: ["comment"] });
 
-export const CreateBuyerOrg = z.object({
-  name: z.string().trim().min(2).max(200),
-  country: z.string().length(2).optional(),
-});
-
-export type CreateFactory = z.infer<typeof CreateFactory>;
 export type RegisterMeter = z.infer<typeof RegisterMeter>;
 export type CreateOrder = z.infer<typeof CreateOrder>;
 export type Allocation = z.infer<typeof Allocation>;

@@ -76,12 +76,58 @@ insert into public.material_factors (material, stage, kg_co2e_per_kg, source_nam
 on conflict do nothing;
 
 -- ---------------------------------------------------------------------------
--- Demo factory
+-- Demo users (only on a real Supabase stack, where auth.users has GoTrue's
+-- columns). Password for all: greenthread-demo
 -- ---------------------------------------------------------------------------
-insert into public.factories (id, name, country, city, mib_id, timezone, settings) values
-  ('f0000000-0000-4000-8000-000000000001', 'Demo Knit Composite Ltd', 'BD', 'Gazipur', 'BD-DEMO-0001', 'Asia/Dhaka',
-   '{"tariff_bdt_per_kwh": 12.5, "gas_bdt_per_m3": 30, "diesel_bdt_per_l": 110, "working_hours": [8, 22]}')
+do $$
+declare
+  u record;
+begin
+  if not exists (select 1 from information_schema.columns
+                  where table_schema = 'auth' and table_name = 'users' and column_name = 'encrypted_password') then
+    return;
+  end if;
+
+  for u in select * from (values
+      ('a0000000-0000-4000-8000-000000000001'::uuid, 'admin@demo.greenthread.test'),
+      ('a0000000-0000-4000-8000-000000000002'::uuid, 'energy@demo.greenthread.test'),
+      ('a0000000-0000-4000-8000-000000000003'::uuid, 'merch@demo.greenthread.test'),
+      ('a0000000-0000-4000-8000-000000000004'::uuid, 'auditor@demo.greenthread.test'),
+      ('a0000000-0000-4000-8000-000000000005'::uuid, 'buyer@demo.greenthread.test'),
+      ('a0000000-0000-4000-8000-000000000006'::uuid, 'compliance@demo.greenthread.test')) as t(id, email)
+  loop
+    execute $q$
+      insert into auth.users (instance_id, id, aud, role, email, encrypted_password, email_confirmed_at,
+                              raw_app_meta_data, raw_user_meta_data, created_at, updated_at,
+                              confirmation_token, recovery_token, email_change_token_new, email_change)
+      values ('00000000-0000-0000-0000-000000000000', $1, 'authenticated', 'authenticated', $2,
+              extensions.crypt('greenthread-demo', extensions.gen_salt('bf')), now(),
+              '{"provider":"email","providers":["email"]}', '{}', now(), now(), '', '', '', '')
+      on conflict (id) do nothing
+    $q$ using u.id, u.email;
+    execute $q$
+      insert into auth.identities (id, user_id, provider_id, identity_data, provider, last_sign_in_at, created_at, updated_at)
+      values (gen_random_uuid(), $1, $1::text, jsonb_build_object('sub', $1::text, 'email', $2), 'email', now(), now(), now())
+      on conflict do nothing
+    $q$ using u.id, u.email;
+  end loop;
+
+  -- the factory and its admin, the way every factory is made
+  if not exists (select 1 from public.factories where id = 'f0000000-0000-4000-8000-000000000001') then
+    perform public.admin_create_factory('Demo Knit Composite Ltd', 'BD', 'Gazipur', 'BD-DEMO-0001', 'Asia/Dhaka',
+                                        'admin@demo.greenthread.test', 'f0000000-0000-4000-8000-000000000001');
+  end if;
+end $$;
+
+-- ---------------------------------------------------------------------------
+-- Demo factory (without users, as in the SQL tests, it is made here)
+-- ---------------------------------------------------------------------------
+insert into public.factories (id, name, country, city, mib_id, timezone) values
+  ('f0000000-0000-4000-8000-000000000001', 'Demo Knit Composite Ltd', 'BD', 'Gazipur', 'BD-DEMO-0001', 'Asia/Dhaka')
 on conflict do nothing;
+update public.factories
+   set settings = '{"tariff_bdt_per_kwh": 12.5, "gas_bdt_per_m3": 30, "diesel_bdt_per_l": 110, "working_hours": [8, 22]}'
+ where id = 'f0000000-0000-4000-8000-000000000001' and settings = '{}';
 
 insert into public.lines (id, factory_id, name, type) values
   ('10000000-0000-4000-8000-000000000001', 'f0000000-0000-4000-8000-000000000001', 'Cutting 1',   'cutting'),
@@ -120,52 +166,19 @@ insert into public.orders (id, factory_id, buyer_org_id, po_number, product, pie
 on conflict do nothing;
 
 -- ---------------------------------------------------------------------------
--- Demo users (only on a real Supabase stack, where auth.users has GoTrue's
--- columns). Password for all: greenthread-demo
+-- Demo roles (the factory admin was granted above)
 -- ---------------------------------------------------------------------------
-do $$
-declare
-  u record;
-begin
-  if not exists (select 1 from information_schema.columns
-                  where table_schema = 'auth' and table_name = 'users' and column_name = 'encrypted_password') then
-    return;
-  end if;
-
-  for u in select * from (values
-      ('a0000000-0000-4000-8000-000000000001'::uuid, 'admin@demo.greenthread.test',   'factory_admin'),
-      ('a0000000-0000-4000-8000-000000000002'::uuid, 'energy@demo.greenthread.test',  'energy_manager'),
-      ('a0000000-0000-4000-8000-000000000003'::uuid, 'merch@demo.greenthread.test',   'merchandiser'),
-      ('a0000000-0000-4000-8000-000000000004'::uuid, 'auditor@demo.greenthread.test', 'auditor'),
-      ('a0000000-0000-4000-8000-000000000005'::uuid, 'buyer@demo.greenthread.test',   'buyer'),
-      ('a0000000-0000-4000-8000-000000000006'::uuid, 'compliance@demo.greenthread.test', 'compliance_officer')) as t(id, email, role)
-  loop
-    execute $q$
-      insert into auth.users (instance_id, id, aud, role, email, encrypted_password, email_confirmed_at,
-                              raw_app_meta_data, raw_user_meta_data, created_at, updated_at,
-                              confirmation_token, recovery_token, email_change_token_new, email_change)
-      values ('00000000-0000-0000-0000-000000000000', $1, 'authenticated', 'authenticated', $2,
-              extensions.crypt('greenthread-demo', extensions.gen_salt('bf')), now(),
-              '{"provider":"email","providers":["email"]}', '{}', now(), now(), '', '', '', '')
-      on conflict (id) do nothing
-    $q$ using u.id, u.email;
-    execute $q$
-      insert into auth.identities (id, user_id, provider_id, identity_data, provider, last_sign_in_at, created_at, updated_at)
-      values (gen_random_uuid(), $1, $1::text, jsonb_build_object('sub', $1::text, 'email', $2), 'email', now(), now(), now())
-      on conflict do nothing
-    $q$ using u.id, u.email;
-
-    if u.role = 'buyer' then
-      insert into public.buyer_org_members (user_id, buyer_org_id)
-      values (u.id, 'b0000000-0000-4000-8000-000000000001') on conflict do nothing;
-    else
-      insert into public.factory_members (user_id, factory_id, role, valid_until)
-      values (u.id, 'f0000000-0000-4000-8000-000000000001', u.role::public.member_role,
-              case when u.role = 'auditor' then now() + interval '90 days' end)
-      on conflict do nothing;
-    end if;
-  end loop;
-end $$;
+insert into public.factory_members (user_id, factory_id, role, valid_until)
+select u.id, 'f0000000-0000-4000-8000-000000000001', t.role::public.member_role, now() + t.lasts
+  from (values ('energy@demo.greenthread.test', 'energy_manager', null::interval),
+               ('merch@demo.greenthread.test', 'merchandiser', null),
+               ('auditor@demo.greenthread.test', 'auditor', interval '90 days'),
+               ('compliance@demo.greenthread.test', 'compliance_officer', null)) as t(email, role, lasts)
+  join auth.users u on u.email = t.email
+on conflict do nothing;
+insert into public.buyer_org_members (user_id, buyer_org_id)
+select id, 'b0000000-0000-4000-8000-000000000001' from auth.users where email = 'buyer@demo.greenthread.test'
+on conflict do nothing;
 
 -- ---------------------------------------------------------------------------
 -- Scheduler demo (add-on phase B): six flexible loads whose usual start times

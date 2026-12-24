@@ -207,7 +207,14 @@ do $$ begin
                   where u.email = 'new.person@test' and m.role = 'energy_manager'), 'invite claimed at sign-up';
 end $$;
 
--- last admin cannot be removed
+-- an admin's row is locked for people using the app; the owner still cannot remove the last admin
+do $$ declare ok boolean := false; begin
+  begin
+    delete from public.factory_members where user_id = 'c0000000-0000-4000-8000-000000000006';
+  exception when insufficient_privilege then ok := true; end;
+  assert ok, 'admin rows are locked while a person is signed in';
+end $$;
+select set_config('request.jwt.claims', '', true), set_config('request.jwt.claim.sub', '', true), set_config('request.jwt.claim.role', '', true);
 do $$ declare ok boolean := false; begin
   begin
     delete from public.factory_members where user_id = 'c0000000-0000-4000-8000-000000000006';

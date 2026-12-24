@@ -15,3 +15,8 @@ export function zonedMidnight(day: string, timeZone: string): string {
 export function nextDay(day: string): string {
   return new Date(Date.parse(`${day}T00:00:00Z`) + 86400_000).toISOString().slice(0, 10);
 }
+
+/** The last day (YYYY-MM-DD) with access when access ends at the instant `until`. */
+export function lastDay(until: string, timeZone: string): string {
+  return new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(new Date(until).getTime() - 1));
+}

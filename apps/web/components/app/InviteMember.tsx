@@ -1,6 +1,6 @@
 "use client";
 
-import { MEMBER_ROLES } from "@greenthread/schema";
+import { ASSIGNABLE_ROLES } from "@greenthread/schema";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button, Input, Select, useToast } from "@/components/ui";
@@ -12,13 +12,13 @@ import { PendingInvites } from "./PendingInvites";
 /** Factory admins invite a member through the existing POST /factories/{id}/members.
  *  Auditor access must end (the API requires valid_until): the end date is sent as
  *  the end of that day in the factory's time zone. */
-export function InviteMember() {
+export function InviteMember({ onAdded }: { onAdded: () => void }) {
   const { t } = useTranslation("settings");
   const factory = useFactory();
   const toast = useToast();
   const errorText = useErrorText();
   const [email, setEmail] = useState("");
-  const [role, setRole] = useState<(typeof MEMBER_ROLES)[number]>("energy_manager");
+  const [role, setRole] = useState<(typeof ASSIGNABLE_ROLES)[number]>("energy_manager");
   const [until, setUntil] = useState("");
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState(0);
@@ -34,6 +34,7 @@ export function InviteMember() {
       });
       toast(t(data.status === "added" ? "members.added" : "members.invited", { email: email.trim(), role: t(`common:roles.${role}`) }), "saved");
       setSent((n) => n + 1);
+      if (data.status === "added") onAdded();
       setEmail("");
       setUntil("");
     } catch (err) {
@@ -49,7 +50,7 @@ export function InviteMember() {
       <p className="text-sm text-muted sm:col-span-2">{t("members.help")}</p>
       <Input className="sm:col-span-2" label={t("members.email")} type="email" required autoComplete="off" value={email} onChange={(e) => setEmail(e.target.value)} />
       <Select label={t("members.role")} value={role} onChange={(e) => setRole(e.target.value as typeof role)}>
-        {MEMBER_ROLES.map((r) => <option key={r} value={r}>{t(`common:roles.${r}`)}</option>)}
+        {ASSIGNABLE_ROLES.map((r) => <option key={r} value={r}>{t(`common:roles.${r}`)}</option>)}
       </Select>
       <Input label={t("members.until")} type="date" value={until} onChange={(e) => setUntil(e.target.value)} required={role === "auditor"}
         hint={t("members.until_hint")} error={needsEnd && email ? t("members.until_required") : undefined} />
