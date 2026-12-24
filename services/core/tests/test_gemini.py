@@ -7,12 +7,16 @@ from __future__ import annotations
 
 import importlib.util
 import math
+import time
 import uuid
 
 import pytest
 from google.genai import errors
+from langchain_core.language_models.chat_models import BaseChatModel
+from langchain_core.messages import AIMessage, ToolMessage
+from langchain_core.outputs import ChatGeneration, ChatResult
 
-from app.ai import batch, client as ai, models, prompts
+from app.ai import batch, client as ai, models, prompts, schemas
 from app.assistant import agent, store
 from app.ingestion import bills
 
@@ -391,12 +395,19 @@ def test_embedding_rate_limits_wait_per_minute_and_stop_on_daily_quota(monkeypat
     monkeypatch.setenv("EMBEDDINGS_PROVIDER", "gemini")
     emb = store.get_embeddings()
     fake_gemini.embed_errors = [quota_error("per minute", "59.44s")]
-    v = emb.embed_query("market-based method")
+    v = emb.embed_documents(["market-based method"])[0]
     assert len(v) == 1536 and slept == [pytest.approx(59.44)], "waits as long as Google asks, then succeeds"
 
     fake_gemini.embed_errors = [quota_error("per day", "3600s")]
     with pytest.raises(store.QuotaExceeded, match="daily limit .*PerDay"):
+        emb.embed_documents(["market-based method"])
+
+    # a question has a person waiting for it: it does not sit out the minute
+    slept.clear()
+    fake_gemini.embed_errors = [quota_error("per minute", "59.44s")]
+    with pytest.raises(store.QuotaExceeded, match="per-minute limit"):
         emb.embed_query("market-based method")
+    assert slept == []
 
 
 def test_embedding_calls_are_paced(monkeypatch):
@@ -445,3 +456,127 @@ def test_embedding_cache_resumes_after_a_quota_stop(tmp_path, fake_gemini):
     fresh = store.GeminiEmbeddings(fake_gemini, workers=1, rpm=0).embed_documents(texts)
     assert all(math.isclose(a, b, rel_tol=1e-5, abs_tol=1e-6) for u, w in zip(vecs, fresh) for a, b in zip(u, w)), \
         "cached vectors match freshly embedded ones"
+
+
+# ---------------------------------------------------------------------------
+# A slow or overloaded model: the fallback answers, or the person is told quickly
+# ---------------------------------------------------------------------------
+class SlowChat(BaseChatModel):
+    """A chat model whose calls raise `error`, or answer with `script`."""
+
+    error: object = None
+    script: object = None
+    seen: list = []
+
+    @property
+    def _llm_type(self) -> str:
+        return "slow"
+
+    def bind_tools(self, tools, **kwargs):
+        return self
+
+    def _generate(self, messages, stop=None, run_manager=None, **kwargs):
+        self.seen.append((messages, kwargs))
+        if self.error is not None:
+            raise self.error
+        return ChatResult(generations=[ChatGeneration(message=self.script(messages))])
+
+
+def timed_out():
+    import httpx2
+
+    return httpx2.ReadTimeout("The read operation timed out")
+
+
+def overloaded():
+    return errors.ServerError(503, {"error": {"code": 503, "status": "UNAVAILABLE", "message": "The model is overloaded."}})
+
+
+def last_usage(conn, task, n):
+    rows = conn.execute("select model, outcome from public.ai_usage where task = %s order by created_at desc, id limit 50",
+                        (task,)).fetchall()
+    return rows[:n]
+
+
+@pytest.mark.parametrize("error", [timed_out, overloaded])
+def test_assistant_moves_to_the_other_model_when_the_first_is_busy(client, user_headers, conn, monkeypatch, fake_gemini, error):
+    conn.execute("delete from public.ai_usage where task = 'assistant'")
+    conn.commit()
+
+    def tool_then_fail(messages):
+        if not any(isinstance(m, ToolMessage) for m in messages):
+            return AIMessage("", tool_calls=[{"name": "get_recommendations", "id": "c1", "args": {"status": "open"}}],
+                             usage_metadata={"input_tokens": 5, "output_tokens": 5, "total_tokens": 10})
+        raise error()
+
+    def works(messages):
+        if not any(isinstance(m, ToolMessage) for m in messages):
+            return AIMessage("", tool_calls=[{"name": "get_schedule", "id": "c9", "args": {"day": "2020-01-01"}}],
+                             usage_metadata={"input_tokens": 7, "output_tokens": 7, "total_tokens": 14})
+        return AIMessage("There is no plan for that day [T1].",
+                         usage_metadata={"input_tokens": 7, "output_tokens": 7, "total_tokens": 14})
+
+    first, second = SlowChat(script=tool_then_fail, seen=[]), SlowChat(script=works, seen=[])
+    monkeypatch.setattr(agent, "get_chat_model", lambda name=None: second if name == "gemini-3.5-flash-lite" else first)
+    _, events = ask(client, user_headers, "What is our plan for today?")
+    d = done(events)
+    assert d["outcome"] == "ok" and [t["tool"] for t in d["tool_calls"]] == ["get_schedule"], "it starts over: labels fit the answer"
+    assert len(second.seen[0][0]) == 2, "the second model gets the question, not the first model's tool calls"
+    assert all(0 < kw["timeout"] <= agent.CALL_S for _, kw in first.seen + second.seen)
+    used = {(r["model"], r["outcome"]) for r in last_usage(conn, "assistant", 5)}
+    assert used == {("gemini-4-hydrogen", "ok"), ("gemini-4-hydrogen", "error"), ("gemini-3.5-flash-lite", "ok")}
+
+
+def test_assistant_says_it_is_busy_when_no_model_answers(client, user_headers, monkeypatch, fake_gemini):
+    monkeypatch.setattr(agent, "get_chat_model", lambda name=None: SlowChat(error=timed_out(), seen=[]))
+    _, events = ask(client, user_headers, "How much did we emit last week?")
+    assert events[-1] == ("error", {"code": "ai_busy", "message": "The AI service is busy. Please try again."})
+
+
+def test_assistant_never_starts_a_call_it_has_no_time_for(client, user_headers, monkeypatch, fake_gemini):
+    chat = SlowChat(script=lambda m: AIMessage("NOT_FOUND"), seen=[])
+    monkeypatch.setattr(agent, "get_chat_model", lambda name=None: chat)
+    monkeypatch.setattr(agent, "ANSWER_S", 1.0)
+    _, events = ask(client, user_headers, "How much did we emit last week?")
+    assert events[-1][1]["code"] == "ai_busy" and chat.seen == []
+    # 150 s for the answer, plus nothing that can outlast it, stays inside the web app's 180 s
+    assert ai.time_for_call(40, time.monotonic() + 12) <= 12 and ai.time_for_call(40, None) == 40
+
+
+def test_waiting_requests_fall_back_and_bills_do_not(conn, fake_gemini):
+    def script(call):
+        if call["model"] == "gemini-4-hydrogen":
+            raise timed_out()
+        return {"answer": "Yes [D1].", "citations": ["D1"], "found": True}
+
+    fake_gemini.script = script
+    req = ai.Request(task="standards_qa", system=ai.system_blocks("You answer"), content="q", schema=schemas.StandardsAnswer,
+                     timeout=40, deadline=time.monotonic() + 100)
+    assert ai.structured_call(conn, req, factory_id=FACTORY, ref="g-fall").found is True
+    assert [c["model"] for c in fake_gemini.calls] == ["gemini-4-hydrogen", "gemini-3.5-flash-lite"]
+    assert fake_gemini.calls[0]["config"].http_options.timeout == 40_000
+    assert fake_gemini.calls[0]["config"].http_options.retry_options.attempts == 1
+
+    fake_gemini.calls.clear()
+
+    def bill_fails(call):
+        raise timed_out()
+
+    fake_gemini.script = bill_fails
+    with pytest.raises(ai.Busy):
+        ai.structured_call(conn, bill_request(), factory_id=FACTORY, ref="g-slow-bill")
+    assert len(fake_gemini.calls) == 1 and fake_gemini.calls[0]["config"].http_options is None, "bills keep the long limit"
+
+
+def test_document_search_does_not_sit_out_a_quota(client, user_headers, monkeypatch, fake_gemini):
+    monkeypatch.setenv("EMBEDDINGS_PROVIDER", "gemini")
+    slow = errors.ClientError(429, {"error": {"code": 429, "status": "RESOURCE_EXHAUSTED", "message": "Please retry in 45s."}})
+    slept = []
+    monkeypatch.setattr(time, "sleep", slept.append)
+    fake_gemini.embed_errors = [slow]
+    monkeypatch.setattr(agent, "get_chat_model", lambda name=None: SlowChat(script=lambda m: AIMessage("NOT_FOUND"), seen=[]))
+    _, events = ask(client, user_headers, "How much did we emit last week?")
+    assert events[-1][0] == "done", "a question about the factory's data does not need the documents"
+    fake_gemini.embed_errors = [slow]
+    _, events = ask(client, user_headers, "What does the Scope 2 market-based method use?")
+    assert events[-1][1]["code"] == "ai_busy" and sum(slept) < 10

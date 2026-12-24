@@ -326,6 +326,10 @@ def post_ask(body: AskIn, user: dict = Depends(assistant_auth.current_user)):
             except ai_client.BudgetExceeded as e:
                 conn.commit()                     # keep the usage row that records the blocked call
                 yield _sse("error", {"code": "ai_budget_exceeded", "message": str(e)})
+            except ai_client.Busy as e:
+                conn.commit()                     # keep the usage rows of the calls that were tried
+                log.warning("assistant: no model answered in time (%s)", e)
+                yield _sse("error", {"code": "ai_busy", "message": "The AI service is busy. Please try again."})
             except Exception:  # noqa: BLE001 - report, do not leak internals
                 conn.rollback()
                 log.exception("assistant failed")

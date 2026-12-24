@@ -40,11 +40,11 @@ from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, System
 
 from ..ai import client as ai
 from ..ai import prompts
-from ..ai.models import model_for, provider
+from ..ai.models import fallback_for, model_for, provider
 from ..ai.schemas import StandardsAnswer
 from ..config import get_settings
 from . import topics as topic_tags
-from .store import MAX_K, NotConfigured, PgVectorStore, get_embeddings
+from .store import MAX_K, NotConfigured, PgVectorStore, QuotaExceeded, get_embeddings
 from .tools import build_tools
 
 MAX_TOOL_ROUNDS = 5
@@ -133,7 +133,14 @@ def text_of(msg: BaseMessage) -> str:
     return "".join(b.get("text", "") for b in c if isinstance(b, dict) and b.get("type") == "text")
 
 
-def get_chat_model():
+# The web app stops waiting for an answer after 180 s (apps/web/lib/core.ts), so a slow
+# model must be given up on well before that: each call gets CALL_S, then the fallback
+# model takes over; the whole answer gets ANSWER_S.
+CALL_S = 40.0
+ANSWER_S = 150.0
+
+
+def get_chat_model(name: str | None = None):
     """The assistant's chat model for LLM_PROVIDER: Gemini through langchain-google-genai
     (GEMINI_API_KEY) or Claude through langchain-anthropic (ANTHROPIC_API_KEY)."""
     if provider() == "gemini":
@@ -143,13 +150,13 @@ def get_chat_model():
         from langchain_google_genai import ChatGoogleGenerativeAI
 
         # thinking tokens count against max_output_tokens on Gemini: leave room for them
-        return ChatGoogleGenerativeAI(model=model_for("assistant"), google_api_key=key,
-                                      max_output_tokens=4096 + ai.THINKING_ALLOWANCE["medium"], max_retries=2, timeout=120)
+        return ChatGoogleGenerativeAI(model=name or model_for("assistant"), google_api_key=key,
+                                      max_output_tokens=4096 + ai.THINKING_ALLOWANCE["medium"], max_retries=1, timeout=CALL_S)
     if not os.environ.get("ANTHROPIC_API_KEY"):
         raise NotConfigured("ANTHROPIC_API_KEY is not set")
     from langchain_anthropic import ChatAnthropic
 
-    return ChatAnthropic(model=model_for("assistant"), max_tokens=4096, max_retries=2, timeout=120)
+    return ChatAnthropic(model=name or model_for("assistant"), max_tokens=4096, max_retries=1, timeout=CALL_S)
 
 
 @dataclass
@@ -210,7 +217,7 @@ _DEFAULT = object()
 PASSAGE_CHARS = 1600            # context trimming: four passages of about 400 tokens each
 
 
-def log_chat_usage(conn, reply, factory_id: str, user_id: str | None) -> None:
+def log_chat_usage(conn, reply, factory_id: str, user_id: str | None, model: str) -> None:
     """ai_usage row for one LangChain chat call (the data agent)."""
     meta = getattr(reply, "usage_metadata", None)
     if not meta:
@@ -220,11 +227,12 @@ def log_chat_usage(conn, reply, factory_id: str, user_id: str | None) -> None:
     usage = {"input_tokens": max(int(meta.get("input_tokens") or 0) - read - write, 0),
              "output_tokens": int(meta.get("output_tokens") or 0), "cache_read_input_tokens": read,
              "cache_creation_input_tokens": write}
-    ai.log_usage(conn, task="assistant", model=model_for("assistant"), outcome="ok", factory_id=factory_id, user_id=user_id,
+    ai.log_usage(conn, task="assistant", model=model, outcome="ok", factory_id=factory_id, user_id=user_id,
                  usage=usage)
 
 
-def standards_answer(conn, user: dict, factory: dict, question: str, src: "Sources", lang: str, topics: list[str]) -> dict:
+def standards_answer(conn, user: dict, factory: dict, question: str, src: "Sources", lang: str, topics: list[str],
+                     deadline: float | None = None) -> dict:
     """standards_qa: answer only from the (at most 4, trimmed) passages, then check
     the citations and numbers in Python."""
     blocks = []
@@ -234,7 +242,7 @@ def standards_answer(conn, user: dict, factory: dict, question: str, src: "Sourc
         blocks.append(f"[{p['label']}] {where}" + (f" ({origin})" if origin else "") + f":\n{p['text'][:PASSAGE_CHARS]}")
     content = "Question:\n" + question + "\n\nPassages:\n\n" + "\n\n".join(blocks)
     req = ai.Request(task="standards_qa", system=ai.system_blocks(prompts.text("standards_qa")), content=content,
-                     schema=StandardsAnswer, max_tokens=2048)
+                     schema=StandardsAnswer, max_tokens=2048, timeout=CALL_S, deadline=deadline)
     out = ai.structured_call(conn, req, factory_id=factory["id"], user_id=user.get("sub"), ref="assistant")
     base = {"language": lang, "tool_calls": [], "topics": topics, "unverified_numbers": [], "route": "standards_qa"}
     labels = {p["label"] for p in src.passages}
@@ -256,11 +264,13 @@ log = logging.getLogger("greenthread.assistant")
 
 def run(conn, user: dict, factory: dict, question: str, history: list[dict] | None = None,
         model=None, embeddings=None, topic_classifier=_DEFAULT) -> Iterator[tuple[str, dict]]:
-    """Answer one question. Yields (event, data): status, sources, tool, answer."""
+    """Answer one question. Yields (event, data): status, sources, tool, answer.
+    Raises ai.Busy when neither model answers in time."""
     lang = language_of(question)
     tz = factory["timezone"]
     src = Sources()
     t0 = time.monotonic()
+    deadline = t0 + ANSWER_S
 
     def took(since: float) -> str:
         return f"{time.monotonic() - since:.1f}s"
@@ -281,6 +291,13 @@ def run(conn, user: dict, factory: dict, question: str, history: list[dict] | No
         searched = True
     except NotConfigured:
         store, found = None, []
+    except Exception as e:  # noqa: BLE001 - document search is optional for questions about the factory's data
+        if not (ai.is_busy(e) or isinstance(e, QuotaExceeded)):
+            raise
+        log.warning("ask: document search is unavailable (%s)", type(e).__name__)
+        if not data_question:
+            raise ai.Busy("document search is busy") from e
+        store, found = None, []
     log.info("ask: document search found %d passages, %s", len(found), took(t))
     yield "sources", {"passages": [{k: v for k, v in p.items() if k != "text"} for p in found], "topics": topics,
                       "topic_source": how}
@@ -292,9 +309,10 @@ def run(conn, user: dict, factory: dict, question: str, history: list[dict] | No
         return
     if found and topics and not data_question:
         yield "status", {"step": "answering_from_documents"}
-        yield "answer", standards_answer(conn, user, factory, question, src, lang, topics)
+        yield "answer", standards_answer(conn, user, factory, question, src, lang, topics, deadline)
         return
-    ai.check_budget(conn, factory["id"], task="assistant", model=model_for("assistant"), user_id=user.get("sub"))
+    name = model_for("assistant")
+    ai.check_budget(conn, factory["id"], task="assistant", model=name, user_id=user.get("sub"))
 
     tools = {t.name: t for t in build_tools(conn, user, factory["id"], tz)}
     llm = (model or get_chat_model()).bind_tools(list(tools.values()))
@@ -312,12 +330,22 @@ def run(conn, user: dict, factory: dict, question: str, history: list[dict] | No
     def agent_turn() -> Iterator[tuple[str, dict]]:
         """Tool loop; yields tool events and returns the final text (None if it never settles)."""
         for _ in range(MAX_TOOL_ROUNDS):
-            ai.check_budget(conn, factory["id"], task="assistant", model=model_for("assistant"), user_id=user.get("sub"))
+            ai.check_budget(conn, factory["id"], task="assistant", model=name, user_id=user.get("sub"))
             t = time.monotonic()
-            reply = llm.invoke([system(), *convo])
+            # Gemini takes a timeout per call: never longer than what is left for the answer
+            limit = {"timeout": ai.time_for_call(CALL_S, deadline)}
+            try:
+                reply = llm.invoke([system(), *convo], **(limit if provider() == "gemini" else {}))
+            except Exception as e:
+                if not ai.is_busy(e):
+                    raise
+                log.warning("ask: %s is busy after %s (%s)", name, took(t), type(e).__name__)
+                ai.log_usage(conn, task="assistant", model=name, outcome="error", factory_id=factory["id"],
+                             user_id=user.get("sub"))
+                raise ai.Busy(f"{name} did not answer") from e
             log.info("ask: model round %s, %s, tool calls: %s", len(convo), took(t),
                      ", ".join(tc["name"] for tc in reply.tool_calls) or "none")
-            log_chat_usage(conn, reply, factory["id"], user.get("sub"))
+            log_chat_usage(conn, reply, factory["id"], user.get("sub"), name)
             convo.append(reply)
             if not reply.tool_calls:
                 return text_of(reply).strip()
@@ -338,28 +366,46 @@ def run(conn, user: dict, factory: dict, question: str, history: list[dict] | No
                 convo.append(ToolMessage(f"[{label}] {result}", tool_call_id=tc["id"]))
         return None
 
-    answer = yield from agent_turn()
+    def answer_with_model() -> Iterator[tuple[str, dict]]:
+        """The tool loop, then the citation and number checks; returns (answer, outcome, unverified)."""
+        answer = yield from agent_turn()
 
-    outcome, unverified = "ok", []
-    for attempt in range(2):
-        if answer is None or answer.strip().upper().startswith(NOT_FOUND):
-            outcome = "not_found"
-            break
-        cited = [f"{k}{n}" for k, n in LABEL.findall(answer)]
-        valid = [c for c in cited if c in src.labels()]
-        if not valid:
-            outcome = "not_found"
-            break
-        unverified = unverified_numbers(answer, src.context_text() + "\n" + question + "\n" + today)
-        if not unverified:
-            outcome = "ok"
-            break
-        outcome = "unverified"
-        if attempt == 0:
-            convo.append(HumanMessage(
-                f"These figures are not in the tool results or passages: {', '.join(unverified)}. Rewrite the answer "
-                "using only figures from the labelled sources (call a tool if you need a total), or reply NOT_FOUND."))
-            answer = yield from agent_turn()
+        outcome, unverified = "ok", []
+        for attempt in range(2):
+            if answer is None or answer.strip().upper().startswith(NOT_FOUND):
+                outcome = "not_found"
+                break
+            cited = [f"{k}{n}" for k, n in LABEL.findall(answer)]
+            valid = [c for c in cited if c in src.labels()]
+            if not valid:
+                outcome = "not_found"
+                break
+            unverified = unverified_numbers(answer, src.context_text() + "\n" + question + "\n" + today)
+            if not unverified:
+                outcome = "ok"
+                break
+            outcome = "unverified"
+            if attempt == 0:
+                convo.append(HumanMessage(
+                    f"These figures are not in the tool results or passages: {', '.join(unverified)}. Rewrite the answer "
+                    "using only figures from the labelled sources (call a tool if you need a total), or reply NOT_FOUND."))
+                answer = yield from agent_turn()
+        return answer, outcome, unverified
+
+    start = list(convo)
+    try:
+        answer, outcome, unverified = yield from answer_with_model()
+    except ai.Busy:
+        other = fallback_for(name)
+        if other is None or deadline - time.monotonic() < ai.MIN_CALL_S:
+            raise
+        # start over: the first model's tool calls carry signatures only it can read
+        log.warning("ask: answering with %s instead", other)
+        name, convo = other, start
+        src.tool_results.clear()
+        llm = get_chat_model(other).bind_tools(list(tools.values()))
+        yield "status", {"step": "trying_another_model"}
+        answer, outcome, unverified = yield from answer_with_model()
 
     if outcome == "ok":
         # drop labels that point at nothing

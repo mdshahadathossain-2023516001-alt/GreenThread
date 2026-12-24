@@ -89,6 +89,7 @@
     "unsupported_type": "This file type is not supported.",
     "core_unavailable": "The analysis service is not reachable right now.",
     "not_configured": "This feature is not set up on the server yet.",
+    "ai_busy": "The AI service is busy. Please try again.",
     "assistant_failed": "The assistant could not answer. Please try again.",
     "cannot_load": "The document could not be read."
   },

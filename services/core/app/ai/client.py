@@ -25,13 +25,15 @@ from __future__ import annotations
 import json
 import logging
 import os
+import time
 from dataclasses import dataclass, field
 from decimal import Decimal
 
+import httpx
 from pydantic import BaseModel, ValidationError
 
 from ..config import get_settings
-from .models import cost_usd, model_for, provider
+from .models import cost_usd, fallback_for, model_for, provider
 from .schemas import api_schema
 
 log = logging.getLogger("greenthread.ai")
@@ -55,6 +57,55 @@ class InvalidOutput(AIError):
 
 class Refused(AIError):
     code = "ai_refused"
+
+
+class Busy(AIError):
+    """The provider is overloaded, rate-limited, unreachable or too slow to answer."""
+    code = "ai_busy"
+
+
+def _transport_errors() -> tuple[type[BaseException], ...]:
+    """Timeouts and lost connections. google-genai sends through httpx2 when it is
+    installed, whose exceptions are not httpx's."""
+    out: list[type[BaseException]] = [httpx.TransportError, TimeoutError]       # TimeoutException is a TransportError
+    try:
+        import httpx2
+
+        out.append(httpx2.TransportError)
+    except ImportError:
+        pass
+    return tuple(out)
+
+
+TRANSPORT_ERRORS = _transport_errors()
+BUSY_CODES = {408, 429, 500, 502, 503, 504}
+MIN_CALL_S = 10.0       # with less time than this left, a call is not worth starting (Google's shortest deadline)
+
+
+def is_busy(e: BaseException | None) -> bool:
+    """True when an exception (or one it was raised from) means "try later or elsewhere"."""
+    seen: set[int] = set()
+    while e is not None and id(e) not in seen:
+        seen.add(id(e))
+        if isinstance(e, (Busy, *TRANSPORT_ERRORS)):
+            return True
+        if (getattr(e, "code", None) or getattr(e, "status_code", None)) in BUSY_CODES:
+            return True
+        if type(e).__name__ in ("GoogleTimeoutError", "GoogleConnectionError", "GoogleRateLimitError"):
+            return True
+        e = e.__cause__ or e.__context__
+    return False
+
+
+def time_for_call(timeout: float, deadline: float | None) -> float:
+    """Seconds one call may take: `timeout`, or what is left before `deadline`
+    (time.monotonic()). Raises Busy when too little is left."""
+    if deadline is None:
+        return timeout
+    left = deadline - time.monotonic()
+    if left < MIN_CALL_S:
+        raise Busy("the AI service did not answer in time")
+    return min(timeout, left)
 
 
 KEY_ENV = {"gemini": "GEMINI_API_KEY", "anthropic": "ANTHROPIC_API_KEY"}
@@ -178,6 +229,10 @@ class Request:
     schema: type[BaseModel]
     max_tokens: int = 4096
     effort: str = "medium"
+    # for answers a person is waiting for: seconds per call (then the fallback model is
+    # tried) and the time.monotonic() by which everything must be done
+    timeout: float | None = None
+    deadline: float | None = None
 
     def params(self, messages: list[dict] | None = None) -> dict:
         """Messages API parameters (also used as a Message Batches request)."""
@@ -266,6 +321,8 @@ def gemini_config(req: Request):
         response_json_schema=api_schema(req.schema),
         max_output_tokens=req.max_tokens + THINKING_ALLOWANCE.get(req.effort, 8192),
         thinking_config=types.ThinkingConfig(thinking_level=GEMINI_THINKING.get(req.effort, "MEDIUM")),
+        http_options=None if req.timeout is None else types.HttpOptions(
+            timeout=int(time_for_call(req.timeout, req.deadline) * 1000), retry_options=types.HttpRetryOptions(attempts=1)),
     )
 
 
@@ -322,7 +379,10 @@ def _gemini_call(conn, cl, req: Request, model: str, turns: list[dict], **who) -
         if getattr(e, "code", None) in (401, 403) or "API key" in msg or "API_KEY" in msg:
             raise NotConfigured(f"Gemini refused the request: {msg}") from e
         log_usage(conn, task=req.task, model=model, outcome="error", **who)
-        raise AIError(f"the {req.task} call failed: {msg}") from e
+        raise (Busy if is_busy(e) else AIError)(f"the {req.task} call failed: {msg}") from e
+    except TRANSPORT_ERRORS as e:
+        log_usage(conn, task=req.task, model=model, outcome="error", **who)
+        raise Busy(f"the {req.task} call failed: {type(e).__name__}") from e
     return gemini_reply(resp)
 
 
@@ -344,15 +404,25 @@ def _anthropic_call(conn, cl, req: Request, model: str, turns: list[dict], **who
 def structured_call(conn, req: Request, *, factory_id: str | None, user_id: str | None = None, ref: str | None = None,
                     client=None) -> BaseModel:
     """Call the task's model with its JSON schema; validate with Pydantic and retry
-    once with the validation errors. Every call is logged to ai_usage."""
+    once with the validation errors. Every call is logged to ai_usage. A request with a
+    timeout moves to the fallback model when the first one is busy or too slow."""
     prov = provider()
-    model = model_for(req.task, prov)
+    model = first = model_for(req.task, prov)
     call = _gemini_call if prov == "gemini" else _anthropic_call
     who = {"factory_id": factory_id, "user_id": user_id, "ref": ref}
     turns: list[dict] = [{"role": "user", "content": req.content}]
     for attempt in (1, 2):
         check_budget(conn, factory_id, task=req.task, model=model, user_id=user_id, ref=ref)
-        reply = call(conn, client or get_client(prov), req, model, turns, **who)
+        try:
+            reply = call(conn, client or get_client(prov), req, model, turns, **who)
+        except Busy as e:
+            other = fallback_for(model) if req.timeout is not None and model == first else None
+            if other is None:
+                raise
+            log.warning("%s: %s is busy (%s); trying %s", req.task, model, e, other)
+            model = other
+            turns = [{**t, "turn": None} for t in turns]      # thought signatures belong to the first model
+            reply = call(conn, client or get_client(prov), req, model, turns, **who)
         if reply.stop == "refusal":
             log_usage(conn, task=req.task, model=model, outcome="refused", usage=reply.usage, request_id=reply.request_id,
                       **who)

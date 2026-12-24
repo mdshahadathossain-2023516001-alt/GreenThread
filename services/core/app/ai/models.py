@@ -75,6 +75,17 @@ def model_for(task: str, prov: str | None = None) -> str:
     return os.environ.get(env) or default
 
 
+# A second model for answers a person is waiting for: used when the first is overloaded,
+# rate-limited or too slow. Each model has its own capacity and quota at Google.
+FALLBACKS = {"gemini-3.5-flash-lite": "gemini-4-hydrogen"}
+DEFAULT_FALLBACK = {"gemini": "gemini-3.5-flash-lite"}
+
+
+def fallback_for(model: str) -> str | None:
+    """The model to try when this one does not answer in time (None: there is none)."""
+    return FALLBACKS.get(model) or DEFAULT_FALLBACK.get(provider_of(model))
+
+
 @dataclass(frozen=True)
 class Price:
     """USD per million tokens."""
