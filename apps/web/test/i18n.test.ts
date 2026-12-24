@@ -100,7 +100,7 @@ test("Bangla text is translated, not copied from English", () => {
 
 test("screens have no hard-coded English text", () => {
   const found: string[] = [];
-  const dirs = ["app/app", "app/login", "app/p", "components"].map((d) => join(ROOT, d));
+  const dirs = ["app/app", "app/(auth)", "app/p", "components"].map((d) => join(ROOT, d));
   for (const file of sourceFiles().filter((f) => dirs.some((d) => f.startsWith(d)) && f.endsWith(".tsx"))) {
     readFileSync(file, "utf8").split("\n").forEach((line, i) => {
       // JSX text directly inside an element, e.g. <p>Sign in</p>

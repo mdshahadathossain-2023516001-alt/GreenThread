@@ -304,6 +304,29 @@ assistant endpoints `/assistant/ask` and `/assistant/documents` also need the
 user's Supabase access token, which the core service verifies. Gateways post readings to
 `/ingest/readings` with their own token.
 
+## Accounts and sign-in
+
+Supabase Auth is the only identity system; the plan is `docs/greenthread-auth-plan.md`
+(phase 1 is built). Screens: `/login`, `/signup`, `/check-email`, `/forgot-password`,
+`/reset-password`; `/auth/callback` finishes the emailed links.
+
+- **Roles** come only from a factory admin's invite. An invite is claimed when the
+  person's email is confirmed, never before (`20261224000001_confirmed_invites.sql`).
+- **Passwords** are 8 characters to 72 bytes (Supabase's limit; a Bangla letter is 3
+  bytes). A reset signs out every device.
+- **Local emails** arrive in Mailpit at http://127.0.0.1:54324. Email confirmation is
+  off locally; set `enable_confirmations = true` in `supabase/config.toml` to try it.
+- `supabase/config.toml` needs a current Supabase CLI (the inbox is `[local_smtp]`).
+
+The hosted project is set in the Supabase dashboard, not by `config.toml`:
+
+1. **URL Configuration:** the site address, and `<site>/auth/callback` as a redirect URL.
+   The web app's `PUBLIC_SITE_URL` must be the same address.
+2. **Email:** confirmation on (keep it on), links valid for 1 hour, minimum password
+   length 8, and custom SMTP (Supabase's own sender is very limited).
+3. **Email templates:** paste `supabase/templates/confirmation.html` and `recovery.html`.
+   Supabase's default links work too, but only in the browser that asked for them.
+
 ## Running it locally
 
 Requirements: Node 22.18+, Python 3.12+, Postgres 15+ (or the Supabase CLI with Docker).
