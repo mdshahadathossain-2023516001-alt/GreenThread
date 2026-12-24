@@ -183,7 +183,7 @@ def test_same_bill_twice_calls_the_model_once(conn, fake_ai, bill_llm):
     fake_ai.script = lambda p: bill_reply()
     data = b"%PDF-1.4 titas october bill"
     first = bills.apply_to_bill(conn, new_bill(conn, data), data, "application/pdf")
-    assert first["method"] == "llm" and first["status"] == "approved"
+    assert first["method"] == "llm" and first["status"] == "pending_review" and first["issues"] == []
     second_id = new_bill(conn, data)
     second = bills.apply_to_bill(conn, second_id, data, "application/pdf")
     assert len(fake_ai.calls) == 1, "the second upload is answered from the result cache"
@@ -211,6 +211,27 @@ def test_energy_source_comes_from_python_not_the_model():
 # ---------------------------------------------------------------------------
 # Monthly batch
 # ---------------------------------------------------------------------------
+def test_monthly_batch_leaves_decided_bills_alone(conn, fake_ai, bill_llm):
+    conn.execute("update public.bills set extraction_status = 'done' where extraction_status in ('queued', 'batched')")
+    ids = []
+    for i in range(3):
+        data = f"%PDF-1.4 decided bill {i}".encode()
+        ids.append(new_bill(conn, data))
+        bills.apply_to_bill(conn, ids[-1], data, "application/pdf", defer=True)
+
+    def status(bid):
+        return conn.execute("select status::text as s from public.bills where id = %s", (bid,)).fetchone()["s"]
+
+    conn.execute("update public.bills set status = 'rejected' where id = %s", (ids[0],))
+    assert batch.submit_bills(conn)["submitted"] == 2, "a bill rejected while queued is not sent"
+    conn.execute("update public.bills set status = 'rejected' where id = %s", (ids[1],))
+    fake_ai.batch_script = lambda r: ("succeeded", bill_reply(period_start="2024-05-01", period_end="2024-05-31"))
+    for bid in fake_ai.messages.batches.status:
+        fake_ai.messages.batches.status[bid] = "ended"
+    assert batch.collect(conn)["review"] == 1
+    assert [status(b) for b in ids] == ["rejected", "rejected", "pending_review"], "a decision is never undone by the batch"
+
+
 def test_monthly_batch_extracts_queued_bills(conn, fake_ai, bill_llm):
     conn.execute("update public.bills set extraction_status = 'done' where extraction_status in ('queued', 'batched')")
     ids = []
@@ -242,7 +263,7 @@ def test_monthly_batch_extracts_queued_bills(conn, fake_ai, bill_llm):
     for bid in fake_ai.messages.batches.status:
         fake_ai.messages.batches.status[bid] = "ended"
     got = batch.collect(conn)
-    assert got == {"batches": 1, "approved": 2, "review": 0, "requeued": 1, "fallback": 0}
+    assert got == {"batches": 1, "review": 2, "requeued": 1, "fallback": 0}
     rows = {r["id"]: r for r in conn.execute("select id::text as id, extraction_status, status::text as status, quantity::float as q, "
                                              "extracted ->> 'method' as method from public.bills where id = any(%s::uuid[])",
                                              (ids,)).fetchall()}

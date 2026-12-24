@@ -226,7 +226,7 @@ def test_bill_check_ht3_and_flat(conn):
     assert c["ok"] and c["energy_charge_bdt"] == [pytest.approx(42_500 * 12.85)] * 2
 
 
-def test_confident_matching_bill_is_approved_and_mismatch_is_reviewed(conn, fake_ai, monkeypatch):
+def test_matching_bill_has_no_issues_and_mismatch_is_flagged(conn, fake_ai, monkeypatch):
     monkeypatch.setenv("BILL_LLM", "on")
     reply = {"utility": "DESCO", "account_no_last4": "4821", "period_start": "2026-07-01", "period_end": "2026-07-31",
              "units": 42_500, "unit": "kWh", "amount_bdt": 597_371.25, "energy_charge_bdt": 541_925.0,
@@ -240,7 +240,7 @@ def test_confident_matching_bill_is_approved_and_mismatch_is_reviewed(conn, fake
         return bills.apply_to_bill(conn, bid, b"%PDF-1.4 " + tag, "application/pdf")
 
     out = upload(b"july")
-    assert out["status"] == "approved" and out["tariff_check"]["ok"], out["issues"]
+    assert out["issues"] == [] and out["tariff_check"]["ok"], out["issues"]
     reply.update(period_start="2026-08-01", period_end="2026-08-31", energy_charge_bdt=700_000.0)
     out = upload(b"august")
     assert out["status"] == "pending_review" and "amount_does_not_match_tariff" in out["issues"]

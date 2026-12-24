@@ -12,13 +12,12 @@
    electricity, that the energy charge (units x the factory's BERC rate) plus the
    demand charge (by the class's demand basis) is within 15% of the billed amount
    before VAT and other fees, i.e. the printed energy and demand charge lines. No
-   VAT rate is assumed anywhere. Any failed check, or confidence under
-   BILL_AUTO_APPROVE (0.9), sends the bill to human review; otherwise it is
-   approved and spread into emissions.
+   VAT rate is assumed anywhere. Failed checks are listed on the bill.
+5. Every bill then waits for a person: nothing is approved automatically, however
+   confident the reading is. Approving it in the app spreads it into emissions.
 
 Without the LLM provider's key, or once the factory's monthly AI budget is spent, a
-regex extractor runs instead; its confidence is capped at 0.5, so its results
-always go to a human.
+regex extractor runs instead; its confidence is capped at 0.5.
 """
 from __future__ import annotations
 
@@ -300,26 +299,24 @@ def _cached(conn, factory_id: str, digest: str, bill_id: str) -> dict | None:
 
 
 def save(conn, bill_id: str, factory_id: str, fields: BillFields, method: str, *, ocr_chars: int = 0,
-         extra_issues: list[str] | None = None, extra: dict | None = None, review: bool = False) -> dict:
-    """Run the checks, store the result and decide approve or review (review=True:
-    always a draft for a person to check, e.g. bills sent through the MCP server)."""
+         extra_issues: list[str] | None = None, extra: dict | None = None) -> dict:
+    """Run the checks and store the result as a draft: a person approves or rejects it."""
     confidence, issues, tc = checks(conn, factory_id, fields)
     if method == "regex":
         confidence = min(confidence, 0.5)
     issues = issues + list(extra_issues or [])
     out = {"fields": fields.model_dump(), "confidence": round(confidence, 3), "issues": issues, "method": method,
            "ocr_chars": ocr_chars, "tariff_check": tc, **(extra or {})}
-    auto = out["confidence"] >= get_settings().bill_auto_approve and not issues and not review
     f = out["fields"]
     row = conn.execute(
         """update public.bills set provider = coalesce(%s, provider), period_start = %s, period_end = %s,
                   energy_source = %s::public.energy_source, quantity = %s, unit = %s, cost_bdt = %s,
                   extraction_confidence = %s, extracted = %s::jsonb, extraction_status = 'done',
-                  status = case when %s then 'approved'::public.bill_status else 'pending_review'::public.bill_status end
+                  status = 'pending_review'
             where id = %s returning id::text, status::text""",
         (f["provider"], f["period_start"], f["period_end"],
          f["energy_source"] if f["energy_source"] in SOURCE_UNIT else None,
-         f["quantity"], f["unit"], f["cost_bdt"], out["confidence"], json.dumps(out, default=str), auto, bill_id)).fetchone()
+         f["quantity"], f["unit"], f["cost_bdt"], out["confidence"], json.dumps(out, default=str), bill_id)).fetchone()
     if row is None:
         raise LookupError("bill not found")
     out["status"] = row["status"] if isinstance(row, dict) else row[1]
@@ -327,7 +324,7 @@ def save(conn, bill_id: str, factory_id: str, fields: BillFields, method: str, *
     return out
 
 
-def apply_to_bill(conn, bill_id: str, data: bytes, content_type: str, *, defer: bool = False, review: bool = False) -> dict:
+def apply_to_bill(conn, bill_id: str, data: bytes, content_type: str, *, defer: bool = False) -> dict:
     """Extract a stored bill now, from the result cache, or (defer) queue it for the
     monthly batch."""
     b = conn.execute("select factory_id::text as factory_id from public.bills where id = %s", (bill_id,)).fetchone()
@@ -345,7 +342,7 @@ def apply_to_bill(conn, bill_id: str, data: bytes, content_type: str, *, defer: 
                      factory_id=factory_id, cached_result=True, ref=bill_id)
         fields = BillFields(**prev["fields"])
         return save(conn, bill_id, factory_id, fields, "cache", ocr_chars=prev.get("ocr_chars", 0),
-                    extra_issues=[f"duplicate_of_bill_{hit['id']}"], extra={"cached_from": hit["id"]}, review=review)
+                    extra_issues=[f"duplicate_of_bill_{hit['id']}"], extra={"cached_from": hit["id"]})
 
     if defer:
         conn.execute("update public.bills set extraction_status = 'queued' where id = %s", (bill_id,))
@@ -359,7 +356,7 @@ def apply_to_bill(conn, bill_id: str, data: bytes, content_type: str, *, defer: 
         fields = regex_extract(ocr)
         method = "regex"
     return save(conn, bill_id, factory_id, fields, method, ocr_chars=len(ocr),
-                extra={"model": ai.model_for("bill_extraction")} if method == "llm" else None, review=review)
+                extra={"model": ai.model_for("bill_extraction")} if method == "llm" else None)
 
 
 def extract(data: bytes, content_type: str) -> dict:

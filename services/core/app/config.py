@@ -48,7 +48,6 @@ class Settings:
     allow_local_model_storage: bool = field(
         default_factory=lambda: os.environ.get("ALLOW_LOCAL_MODEL_STORAGE", "").lower() in ("1", "true", "yes"))
     bill_tariff_tolerance: float = 0.15      # units x tariff within 15% of the billed amount
-    bill_auto_approve: float = field(default_factory=lambda: _float("BILL_AUTO_APPROVE", 0.9))
     mqtt_url: str = field(default_factory=lambda: os.environ.get("MQTT_URL", ""))
     late_data_days: int = 7
     interpolate_max_minutes: int = 60

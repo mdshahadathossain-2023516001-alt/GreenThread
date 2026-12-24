@@ -202,7 +202,7 @@ def test_monthly_batch_on_gemini(conn, fake_gemini, bill_llm):
     fake_gemini.script = lambda c: bill_reply(units=2900, period_start="2024-02-01", period_end="2024-02-29")
     fake_gemini.batches.state[name] = "JOB_STATE_SUCCEEDED"
     got = batch.collect(conn)
-    assert got == {"batches": 1, "approved": 2, "review": 0, "requeued": 1, "fallback": 0}
+    assert got == {"batches": 1, "review": 2, "requeued": 1, "fallback": 0}
     rows = {r["id"]: r for r in conn.execute("select id::text as id, extraction_status, quantity::float as q, "
                                              "extracted ->> 'method' as method from public.bills where id = any(%s::uuid[])",
                                              (ids,)).fetchall()}
@@ -222,7 +222,7 @@ def test_gemini_batch_results_without_keys_match_by_position_and_expired_jobs_re
                                                                   period_start="2024-03-01", period_end="2024-03-31"))
     fake_gemini.batches.state[name] = "JOB_STATE_SUCCEEDED"
     got = batch.collect(conn)
-    assert got["batches"] == 1 and got["approved"] + got["review"] == 2 and got["requeued"] == 0
+    assert got["batches"] == 1 and got["review"] == 2 and got["requeued"] == 0
     q = {r["id"]: r["q"] for r in conn.execute("select id::text as id, quantity::float as q from public.bills "
                                                "where id = any(%s::uuid[])", (ids,)).fetchall()}
     sizes = {i: 100 + len(f"%PDF-1.4 gemini batch bill {n} ".encode()) + 32 for n, i in enumerate(ids)}
