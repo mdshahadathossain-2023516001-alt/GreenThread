@@ -469,7 +469,7 @@ def extract_bill(factory_id: str, file_base64: Annotated[str, Field(description=
             path = f"{fid}/{bid}.{ext}"
             storage.put("bills", path, data, content_type)
             conn.execute("update public.bills set file_path = %s where id = %s", (path, bid))
-            out = bills.apply_to_bill(conn, bid, data, content_type, review=True)
+            out = bills.apply_to_bill(conn, bid, data, content_type)
             conn.commit()
         fields = out.get("fields") or {}
         return BillResult(bill_id=bid, status=out["status"], utility=fields.get("provider"),

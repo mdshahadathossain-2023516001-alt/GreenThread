@@ -67,7 +67,7 @@ def _one_by_one(conn, items: list[tuple[dict, bytes, str]], reason: str) -> int:
 def submit_bills(conn, client=None) -> dict:
     rows = conn.execute(
         """select id::text as id, factory_id::text as factory_id, file_path from public.bills
-            where extraction_status = 'queued' and file_path is not null order by created_at, id limit %s""",
+            where extraction_status = 'queued' and status = 'pending_review' and file_path is not null order by created_at, id limit %s""",
         (MAX_PER_BATCH,)).fetchall()
     if not rows:
         return {"submitted": 0}
@@ -166,8 +166,8 @@ def _apply(conn, bill: dict, kind: str, text: str | None, usage, request_id: str
             fields = fields or bills.regex_extract(ocr)
         else:
             method = "llm_batch"
-        out = bills.save(conn, bill["id"], bill["factory_id"], fields, method, extra={"model": model})
-        done["approved" if out["status"] == "approved" else "review"] += 1
+        bills.save(conn, bill["id"], bill["factory_id"], fields, method, extra={"model": model})
+        done["review"] += 1
     elif kind in ("errored", "expired", "canceled") and not (bill["extracted"] or {}).get("batch_retry"):
         conn.execute("""update public.bills set extraction_status = 'queued', batch_id = null,
                                extracted = extracted || '{"batch_retry": true}'::jsonb where id = %s""", (bill["id"],))
@@ -202,7 +202,7 @@ def _gemini_results(job, rows: dict):
 
 
 def collect(conn, client=None) -> dict:
-    done = {"batches": 0, "approved": 0, "review": 0, "requeued": 0, "fallback": 0}
+    done = {"batches": 0, "review": 0, "requeued": 0, "fallback": 0}
     for b in conn.execute("""select id::text as id, provider_batch_id, provider, model from public.ai_batches
                               where status = 'submitted' and task = 'bill_extraction' order by submitted_at""").fetchall():
         prov = b["provider"] or "anthropic"
@@ -218,7 +218,7 @@ def collect(conn, client=None) -> dict:
                 continue
         rows = {r["id"]: r for r in conn.execute(
             """select id::text as id, factory_id::text as factory_id, file_path, extracted from public.bills
-                where batch_id = %s and extraction_status = 'batched' order by created_at, id""", (b["id"],)).fetchall()}
+                where batch_id = %s and extraction_status = 'batched' and status = 'pending_review' order by created_at, id""", (b["id"],)).fetchall()}
         if prov == "gemini":
             results = list(_gemini_results(job, rows))
         else:

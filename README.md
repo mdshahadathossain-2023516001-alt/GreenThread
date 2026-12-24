@@ -456,7 +456,7 @@ python scripts/verify_passport.py payload.json --key-url https://<site>/.well-kn
 |---|---|
 | SQL isolation tests | Pass: factory B sees nothing of A; an expired auditor sees nothing; buyers see only shared, published passports and nothing after revoke (`01_rls.sql`) |
 | 90 days of dashboard data | `seed_readings.py`: about 1.16 M minute readings, 91 days of hourly emissions, about 239 t CO₂e |
-| CSV and bill land with quality flags | Pass in core tests: raw, filled and estimated rows; bills below 0.9 confidence wait for review |
+| CSV and bill land with quality flags | Pass in core tests: raw, filled and estimated rows; every bill waits for a person to approve it |
 | 5 ranked recommendations | The seeded data gives 7 ranked fixes, including the injected compressor leak, night load and Friday running |
 | Two orders sum with unallocated output | Pass: `03_allocation.sql` checks hand-calculated values; `allocation_check` returns ok on the seeded data |
 | One changed byte shows Not verified | Pass in `packages/passport`, `apps/web` and Python verifier tests |
@@ -541,7 +541,7 @@ audit log. See `services/mcp/README.md`.
   Storage (no Storage RLS policies) and no pg_cron; run the script once on
   `supabase start` or the hosted project to cover those.
 - **Bill extraction without AI.** Without the `LLM_PROVIDER` key a regex extractor
-  reads the bill (capped at 0.5 confidence, so every bill goes to review). It
+  reads the bill (capped at 0.5 confidence). It
   handles the example layouts, including Bangla digits and readings-only REB
   bills, but not every utility's format.
 - **Forecasting.** On the synthetic data XGBoost beats the baseline by a modest

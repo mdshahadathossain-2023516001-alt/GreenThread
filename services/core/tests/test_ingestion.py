@@ -119,7 +119,7 @@ def test_bill_bangla_digits():
     assert f.quantity == 3000 and f.unit == "m3" and f.energy_source == "natural_gas"
 
 
-def test_bill_low_confidence_goes_to_review_and_high_confidence_is_spread(conn, monkeypatch):
+def test_every_bill_waits_for_a_person_and_is_spread_once_approved(conn, monkeypatch):
     bill = conn.execute("insert into public.bills (factory_id, file_path) values (%s, 'x.pdf') returning id::text as id", (FACTORY,)).fetchone()["id"]
     out = bills.apply_to_bill(conn, bill, b"\x89PNG not really", "image/png")
     assert out["needs_review"] and out["status"] == "pending_review" and out["method"] == "regex"
@@ -129,7 +129,10 @@ def test_bill_low_confidence_goes_to_review_and_high_confidence_is_spread(conn, 
     monkeypatch.setattr(bills, "llm_extract", lambda *a, **k: good)
     bill2 = conn.execute("insert into public.bills (factory_id, file_path) values (%s, 'y.pdf') returning id::text as id", (FACTORY,)).fetchone()["id"]
     out = bills.apply_to_bill(conn, bill2, b"%PDF-1.4", "application/pdf")
-    assert out["status"] == "approved" and not out["needs_review"]
+    assert out["confidence"] >= 0.9 and out["issues"] == []
+    assert out["needs_review"] and out["status"] == "pending_review", "even a confident, clean reading is not approved automatically"
+    assert conn.execute("select count(*) as n from public.emissions_hourly where bill_id = %s", (bill2,)).fetchone()["n"] == 0
+    conn.execute("update public.bills set status = 'approved' where id = %s", (bill2,))
     rows = conn.execute("select count(*) as n, sum(energy) as e, bool_and(energy_estimated = energy) as est "
                         "from public.emissions_hourly where bill_id = %s", (bill2,)).fetchone()
     assert rows["n"] == 31 * 24 and rows["e"] == pytest.approx(3100) and rows["est"]
