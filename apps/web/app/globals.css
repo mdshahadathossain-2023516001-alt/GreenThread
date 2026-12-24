@@ -169,6 +169,11 @@ body { margin: 0; background: var(--gt-body); color: var(--gt-fg); font: 16px/1.
 .fill-estimated { background: repeating-linear-gradient(135deg, var(--gt-prov-estimated) 0 4px, var(--gt-surface) 4px 7px); }
 .fill-simulated { background: radial-gradient(circle, var(--gt-subtle) 1.1px, var(--gt-sunken) 1.4px) 0 0 / 6px 6px; }
 
+/* Hero headline masks (components/landing/SplitHeadline): the lines are set tight, so a mask
+   one line tall cuts letters that hang below it ("g", "p") and Bangla signs. Clip a little
+   outside the line instead; clip-path changes no layout. GSAP sets overflow inline. */
+.headline-line-mask { overflow: visible !important; clip-path: inset(-0.25em -0.1em -0.3em); }
+
 /* Ledger labels (components/ui/LedgerLabel): small monospace annotations. Letter
    spacing would break Bangla conjuncts, so Bangla text keeps normal spacing. */
 .ledger { font-family: var(--font-ledger); font-size: 0.6875rem; line-height: 1.4; letter-spacing: 0.06em; text-transform: uppercase; }
