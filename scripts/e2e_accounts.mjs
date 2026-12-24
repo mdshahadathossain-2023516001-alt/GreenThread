@@ -2,7 +2,7 @@
 // Browser test of accounts, members and admin lockdown on a LOCAL stack (never the hosted one):
 //   SUPABASE_ANON_KEY=... node scripts/e2e_accounts.mjs
 // Needs Playwright with Chromium (npm i -g playwright), the web app, `supabase start` with
-// enable_confirmations = true, the seed's demo users and Mailpit. WEB_URL, SUPABASE_URL and
+// enable_confirmations = true, the seed's demo users, an order with a published passport (scripts/demo_path.py) and Mailpit. WEB_URL, SUPABASE_URL and
 // MAILPIT_URL override the local defaults. It makes three throwaway accounts per run.
 import { createRequire } from "node:module";
 
@@ -75,7 +75,7 @@ async function signUp(email, password) {
 const person = `person-${run}@example.test`, outsiderEmail = `outsider-${run}@example.test`;
 let [p, outsider, admin, energy] = await Promise.all([signUp(person, "first-password-1"), signUp(outsiderEmail, "first-password-1"),
   signedIn("admin@demo.greenthread.test"), signedIn("energy@demo.greenthread.test")]);
-ok("a new account has no factory and is told what to do", /contact the GreenThread team to register your factory/.test(await main(p)), await main(p));
+ok("a new account has no factory and is told what to do", /No order is shared with you yet[^]*ask its admin to invite you/.test(await main(p)), await main(p));
 
 await p.context().close();
 p = await newPage();
@@ -166,36 +166,34 @@ await row(person).waitFor({ state: "detached" });
 await p.goto(`${WEB}/app/f/${FACTORY}`);
 ok("a removed member loses access at once", !(await p.locator("body").innerText()).includes("Demo Knit Composite Ltd"));
 
-// ---- buyers: the organisation's admin and the factory invite; the person accepts
-const buyer = await signedIn("buyer@demo.greenthread.test");
-const ORG = "b0000000-0000-4000-8000-000000000001", DOMAIN = "demo.greenthread.test";
-const orgPath = `/buyer-orgs/${ORG}`, buyerInvites = `/factories/${FACTORY}/buyer-invites`;
-const strangers = await Promise.all([[`${orgPath}/members`, "GET"], [`${orgPath}/members`, "POST", { email: `x@${DOMAIN}` }], [`${orgPath}/members/${self}`, "DELETE"], [`${orgPath}/invites`, "GET"],
-  [buyerInvites, "GET"], [`/factories/${FACTORY}/buyers`, "GET"], [`/buyer-invites/${self}`, "DELETE"], [`/buyer-invites/${self}/resend`, "POST"],
-  ["/admin/buyer-orgs", "GET"], [`/admin/buyer-orgs/${ORG}/verify`, "POST", { verified: true }]].map((g) => call(outsider, ...g)));
-ok("outsiders get 404 on every buyer route", strangers.every((r) => r.status === 404), strangers);
-ok("an energy manager cannot invite buyers", (await call(energy, buyerInvites, "POST", { buyer_org_id: ORG, email: `x@${DOMAIN}` })).status === 403);
-const wrong = await call(admin, buyerInvites, "POST", { buyer_org_id: ORG, email: `x@${DOMAIN}.example.test` });
-ok("only the organisation's own email domain", wrong.status === 422 && wrong.code === "buyer_domain", wrong);
-
-const colleague = `colleague-${run}@${DOMAIN}`, c = await signUp(colleague, "first-password-1");
-await admin.goto(`${WEB}/app/f/${FACTORY}/settings`);
-await admin.getByRole("tab", { name: "Buyers" }).click();
-const buyersTab = admin.getByRole("tabpanel");
-await buyersTab.getByLabel("Email").fill(colleague);
-await buyersTab.getByRole("button", { name: "Invite", exact: true }).click();
-await admin.getByRole("button", { name: `Cancel invite: ${colleague}` }).waitFor();
-await c.goto(`${WEB}/app`);
-await c.getByRole("button", { name: /^Accept/ }).click();
-await c.getByText("Your buyer organisations").waitFor();
-ok("a buyer joins by accepting", (await main(c)).includes("Demo Apparel Buyer GmbH"));
-ok("a plain buyer cannot manage the others", (await call(c, `${orgPath}/members`)).status === 403);
-await buyer.goto(`${WEB}/app`);
-await buyer.getByRole("link", { name: "Manage buyers" }).click();
-await buyer.getByRole("button", { name: `Remove: ${colleague}` }).click();
-await buyer.getByRole("dialog").getByRole("button", { name: "Remove", exact: true }).click();
-await buyer.getByRole("button", { name: `Remove: ${colleague}` }).waitFor({ state: "detached" });
-ok("the organisation's admin removes a buyer", !(await call(buyer, `${orgPath}/members`)).data.some((m) => m.email === colleague));
+// ---- everyone is a buyer: a factory admin shares an order with an email
+const shopper = `buyer-${run}@example.test`, b = await signUp(shopper, "first-password-1");
+await b.goto(`${WEB}/app`);
+await b.getByText("No order is shared with you yet").waitFor();
+ok("a new account is a buyer who sees nothing yet", (await main(b)).includes(shopper));
+const shared = (await call(admin, `/factories/${FACTORY}/orders?limit=100`)).data;
+const details = await Promise.all(shared.map((o) => call(admin, `/orders/${o.id}/footprint`)));
+const order = shared.find((_, i) => details[i].data?.passport?.status === "published");
+if (!order) throw new Error("needs an order with a published passport: run scripts/demo_path.py first");
+const share = `/orders/${order.id}/share`;
+ok("only a factory admin shares an order", (await call(energy, share, "POST", { buyer_email: shopper })).status >= 403 && (await call(b, share, "POST", { buyer_email: shopper })).status === 404);
+ok("one buyer at a time", (await call(admin, share, "POST", {})).status === 422);
+await admin.goto(`${WEB}/app/f/${FACTORY}/orders/${order.id}`);
+await admin.getByLabel("Buyer’s email").fill(shopper.toUpperCase());
+await admin.getByRole("button", { name: "Share", exact: true }).click();
+await admin.getByRole("button", { name: `Stop sharing: ${shopper}` }).waitFor();
+await b.goto(`${WEB}/app`);
+await b.getByRole("link", { name: "Open the passport" }).waitFor();
+ok("the buyer sees the order", (await main(b)).includes(order.po_number));
+const [pdf, others] = await Promise.all([b.request.get(`${WEB}/api/v1/orders/${order.id}/report.pdf`), call(outsider, "/buyer/orders")]);
+ok("and its report; nobody else does", pdf.status() === 200 && others.data.length === 0, [pdf.status(), others]);
+ok("a buyer cannot see who else it is shared with", (await call(b, share)).status === 404);
+await admin.getByRole("button", { name: `Stop sharing: ${shopper}` }).click();
+await admin.getByRole("dialog").getByRole("button", { name: "Stop sharing", exact: true }).click();
+await admin.getByRole("button", { name: `Stop sharing: ${shopper}` }).waitFor({ state: "detached" });
+await b.goto(`${WEB}/app`);
+await b.getByText("No order is shared with you yet").waitFor();
+ok("until the factory stops sharing", (await call(b, share)).status === 404);
 
 await browser.close();
 console.log(failed ? `\n${failed} FAILED` : "\nAll passed");

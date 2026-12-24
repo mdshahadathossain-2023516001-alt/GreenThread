@@ -111,5 +111,22 @@
     "invalid": "Each row needs a line, a period that ends on or after it starts, and machine-hours above zero."
   },
   "passport_col": "Passport",
-  "per_piece_col": "kg CO₂e per piece"
+  "per_piece_col": "kg CO₂e per piece",
+  "share": {
+    "title": "Shared with",
+    "help": "A buyer signs in with this email and sees the order’s published passport under “Shared with you”. GreenThread does not email them: copy the link and send it.",
+    "draft": "Buyers see nothing until the passport is published.",
+    "none": "Not shared with a buyer yet.",
+    "email": "Buyer’s email",
+    "share": "Share",
+    "shared": "Shared with {{buyer}}.",
+    "copy": "Copy link",
+    "copied": "Link copied.",
+    "link": "Sign-up link",
+    "stop": "Stop sharing",
+    "stop_title": "Stop sharing this order?",
+    "stop_body": "{{buyer}} can no longer see it in GreenThread. The public passport page stays open to anyone who has its link or QR code.",
+    "stopped": "No longer shared with {{buyer}}.",
+    "since": "since {{date}}"
+  }
 }

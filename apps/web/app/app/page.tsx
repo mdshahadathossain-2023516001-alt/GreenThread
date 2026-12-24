@@ -1,12 +1,13 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { MyInvites, type MyInvite } from "@/components/app/MyInvites";
+import { SharedOrders } from "@/components/app/SharedOrders";
 import { intlLocale } from "@/lib/i18n/config";
 import { getT } from "@/lib/i18n/server";
 import { SOURCE_TYPES, sourceShares, type SourceType } from "@/lib/figure";
 import { serverClient } from "@/lib/supabase-server";
 
-// /app: choose a factory. Each card shows the factory's tariff class and this
+// /app: everyone is a buyer, so the orders shared with them; for factory staff, choose a factory. Each card shows the factory's tariff class and this
 // month's emissions with their data sources. All reads go through the user's own
 // session (RLS): tariffs, tariff_templates, and the same emissions_summary
 // function the dashboard's /api/v1 route uses.
@@ -14,19 +15,18 @@ export default async function FactoryPicker() {
   const supabase = await serverClient();
   const { data: auth } = await supabase.auth.getUser();
   const { t, locale } = await getT("common");
-  const [{ data: members }, { data: myInvites }, { data: buyerOf }] = await Promise.all([
+  const [{ data: members }, { data: myInvites }, { data: shared }] = await Promise.all([
     supabase.from("factory_members").select("factory_id, role, valid_until").eq("user_id", auth.user!.id),
     supabase.rpc("my_invites"),
-    supabase.from("buyer_org_members").select("role, buyer_org_id").eq("user_id", auth.user!.id),
+    supabase.rpc("my_buyer_access").select("id").limit(1),
   ]);
   const invites = (myInvites ?? []) as MyInvite[];
-  const { data: orgNames } = buyerOf?.length ? await supabase.from("buyer_orgs").select("id, name").in("id", buyerOf.map((m) => m.buyer_org_id)) : { data: [] };
-  const orgs = (orgNames ?? []).map((o) => ({ ...o, admin: buyerOf!.some((m) => m.buyer_org_id === o.id && m.role === "buyer_admin") }));
+  const hasShared = !!shared?.length;
   const active = (members ?? []).filter((m) => !m.valid_until || new Date(m.valid_until) > new Date());
   const { data: factories } = active.length
     ? await supabase.from("factories").select("id, name, city, country").in("id", active.map((m) => m.factory_id))
     : { data: [] };
-  if (factories?.length === 1 && !invites.length && !orgs.length) redirect(`/app/f/${factories[0].id}`);
+  if (factories?.length === 1 && !invites.length && !hasShared) redirect(`/app/f/${factories[0].id}`);
   const role = new Map(active.map((m) => [m.factory_id, m.role]));
 
   // this month, from the 1st (UTC)
@@ -61,25 +61,10 @@ export default async function FactoryPicker() {
 
   return (
     <div className="space-y-6">
-      {(!!factories?.length || (!invites.length && !orgs.length)) && <h1 className="font-display text-h2 font-medium text-heading">{t("choose_factory")}</h1>}
+      {!!factories?.length && <h1 className="font-display text-h2 font-medium text-heading">{t("choose_factory")}</h1>}
       {invites.length > 0 && <MyInvites invites={invites} />}
-      {orgs.length > 0 && (
-        <section aria-label={t("buyer_orgs.title")} className="space-y-3">
-          <h2 className="font-display text-h3 font-medium text-heading">{t("buyer_orgs.title")}</h2>
-          <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {orgs.map((o) => (
-              <li key={o.id} className="rounded-card border border-line bg-surface p-5">
-                <p className="font-semibold text-heading">{o.name}</p>
-                <p className="text-sm text-muted">{t(`roles.${o.admin ? "buyer_admin" : "buyer"}`)}</p>
-                {o.admin && <Link href={`/app/buyer/${o.id}`} className="mt-3 inline-block text-sm font-medium text-link underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">{t("buyer_orgs.manage")}</Link>}
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-      {!factories?.length ? (!invites.length && !orgs.length && (
-        <p className="rounded-card border border-dashed border-line-strong bg-surface p-6 text-muted">{t("no_factories")}</p>
-      )) : (
+      {(hasShared || !factories?.length) && <SharedOrders email={auth.user!.email ?? ""} />}
+      {!!factories?.length && (
         <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {factories.map((f) => {
             const m = monthOf.get(f.id);

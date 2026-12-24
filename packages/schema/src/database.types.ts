@@ -502,7 +502,7 @@ export type Database = {
       buyer_access: {
         Row: {
           id: string;
-          buyer_org_id: string;
+          buyer_org_id: string | null;
           order_id: string;
           factory_id: string;
           granted_by: string | null;
@@ -510,10 +510,11 @@ export type Database = {
           revoked_at: string | null;
           revoked_by: string | null;
           share_fields: string[];
+          buyer_email: string | null;
         };
         Insert: {
           id?: string;
-          buyer_org_id: string;
+          buyer_org_id?: string | null;
           order_id: string;
           factory_id: string;
           granted_by?: string | null;
@@ -521,10 +522,11 @@ export type Database = {
           revoked_at?: string | null;
           revoked_by?: string | null;
           share_fields?: string[];
+          buyer_email?: string | null;
         };
         Update: {
           id?: string;
-          buyer_org_id?: string;
+          buyer_org_id?: string | null;
           order_id?: string;
           factory_id?: string;
           granted_by?: string | null;
@@ -532,42 +534,7 @@ export type Database = {
           revoked_at?: string | null;
           revoked_by?: string | null;
           share_fields?: string[];
-        };
-        Relationships: [];
-      };
-      buyer_invites: {
-        Row: {
-          id: string;
-          buyer_org_id: string;
-          factory_id: string | null;
-          email: string;
-          invited_by: string | null;
-          created_at: string;
-          expires_at: string;
-          accepted_at: string | null;
-          revoked_at: string | null;
-        };
-        Insert: {
-          id?: string;
-          buyer_org_id: string;
-          factory_id?: string | null;
-          email: string;
-          invited_by?: string | null;
-          created_at?: string;
-          expires_at?: string;
-          accepted_at?: string | null;
-          revoked_at?: string | null;
-        };
-        Update: {
-          id?: string;
-          buyer_org_id?: string;
-          factory_id?: string | null;
-          email?: string;
-          invited_by?: string | null;
-          created_at?: string;
-          expires_at?: string;
-          accepted_at?: string | null;
-          revoked_at?: string | null;
+          buyer_email?: string | null;
         };
         Relationships: [];
       };
@@ -576,19 +543,16 @@ export type Database = {
           user_id: string;
           buyer_org_id: string;
           created_at: string;
-          role: string;
         };
         Insert: {
           user_id: string;
           buyer_org_id: string;
           created_at?: string;
-          role?: string;
         };
         Update: {
           user_id?: string;
           buyer_org_id?: string;
           created_at?: string;
-          role?: string;
         };
         Relationships: [];
       };
@@ -599,11 +563,6 @@ export type Database = {
           country: string | null;
           created_by: string | null;
           created_at: string;
-          email_domain: string | null;
-          verified_at: string | null;
-          verified_by: string | null;
-          rejected_at: string | null;
-          review_note: string | null;
         };
         Insert: {
           id?: string;
@@ -611,11 +570,6 @@ export type Database = {
           country?: string | null;
           created_by?: string | null;
           created_at?: string;
-          email_domain?: string | null;
-          verified_at?: string | null;
-          verified_by?: string | null;
-          rejected_at?: string | null;
-          review_note?: string | null;
         };
         Update: {
           id?: string;
@@ -623,11 +577,6 @@ export type Database = {
           country?: string | null;
           created_by?: string | null;
           created_at?: string;
-          email_domain?: string | null;
-          verified_at?: string | null;
-          verified_by?: string | null;
-          rejected_at?: string | null;
-          review_note?: string | null;
         };
         Relationships: [];
       };
@@ -2167,7 +2116,6 @@ export type Database = {
     Functions: {
       account_open: { Args: Record<PropertyKey, never>; Returns: boolean };
       admin_create_factory: { Args: { p_name: string; p_country: string; p_city: string; p_mib_id: string; p_timezone: string; p_admin_email: string; p_id?: string | null }; Returns: Database["public"]["Tables"]["factories"]["Row"] };
-      admin_list_buyer_orgs: { Args: Record<PropertyKey, never>; Returns: { id: string | null; name: string | null; country: string | null; email_domain: string | null; verified_at: string | null; rejected_at: string | null; review_note: string | null; created_at: string | null; members: number | null; admins: string[] | null }[] };
       admin_list_users: { Args: { p_search?: string | null; p_status?: string | null; p_limit?: number | null; p_offset?: number | null }; Returns: { user_id: string | null; email: string | null; name: string | null; status: string | null; email_confirmed: boolean | null; platform_admin: boolean | null; memberships: Json | null; created_at: string | null; last_sign_in_at: string | null; status_reason: string | null; status_changed_at: string | null; total: number | null }[] };
       ai_spend: { Args: { p_factory: string; p_at?: string | null }; Returns: number };
       allocate_order: { Args: { p_order: string }; Returns: Database["public"]["Tables"]["passports"]["Row"] };
@@ -2176,14 +2124,12 @@ export type Database = {
       buyer_passport: { Args: { p_order: string }; Returns: Json };
       call_core: { Args: { p_path: string; p_body?: Json | null }; Returns: number };
       change_member_role: { Args: { p_factory: string; p_user: string; p_role: Database["public"]["Enums"]["member_role"]; p_extra_roles?: Database["public"]["Enums"]["member_role"][] | null; p_valid_until?: string | null }; Returns: Database["public"]["Tables"]["factory_members"]["Row"] };
-      check_buyer_invite: { Args: { p_buyer_org: string; p_factory: string; p_email: string }; Returns: undefined };
       check_member_grant: { Args: { p_factory: string; p_role: Database["public"]["Enums"]["member_role"]; p_valid_until: string }; Returns: undefined };
       check_meter_heartbeat: { Args: Record<PropertyKey, never>; Returns: number };
       check_plausibility: { Args: { p_passport: string }; Returns: Database["public"]["Tables"]["passport_flags"]["Row"][] };
       cleanup_rate_limits: { Args: Record<PropertyKey, never>; Returns: undefined };
       confirmed_user: { Args: { p_email: string }; Returns: string };
       create_buyer_org: { Args: { p_name: string; p_country?: string | null }; Returns: Database["public"]["Tables"]["buyer_orgs"]["Row"] };
-      create_buyer_org_admin: { Args: { p_name: string; p_country: string; p_email_domain: string; p_admin_email: string }; Returns: Database["public"]["Tables"]["buyer_orgs"]["Row"] };
       create_factory: { Args: { p_name: string; p_country?: string | null; p_city?: string | null; p_mib_id?: string | null; p_timezone?: string | null }; Returns: Database["public"]["Tables"]["factories"]["Row"] };
       current_actor: { Args: Record<PropertyKey, never>; Returns: string };
       current_buyer_org: { Args: Record<PropertyKey, never>; Returns: string };
@@ -2192,20 +2138,17 @@ export type Database = {
       factor_for: { Args: { p_country: string; p_source: Database["public"]["Enums"]["energy_source"]; p_unit: string; p_day: string }; Returns: Database["public"]["Tables"]["emission_factors"]["Row"] };
       get_public_passport: { Args: { p_slug: string }; Returns: Json };
       get_public_passport_text: { Args: { p_slug: string }; Returns: { summary_en: string | null; summary_bn: string | null; points: Json | null; created_at: string | null }[] };
-      grant_buyer_admin: { Args: { p_buyer_org: string; p_email: string }; Returns: Database["public"]["Tables"]["buyer_org_members"]["Row"] };
       grant_factory_admin: { Args: { p_factory: string; p_email: string }; Returns: Database["public"]["Tables"]["factory_members"]["Row"] };
       hit_rate_limit: { Args: { p_bucket: string; p_limit?: number | null; p_window_seconds?: number | null }; Returns: boolean };
-      invite_buyer: { Args: { p_buyer_org: string; p_email: string; p_factory?: string | null }; Returns: Json };
       invite_member: { Args: { p_factory: string; p_email: string; p_role: Database["public"]["Enums"]["member_role"]; p_valid_until?: string | null }; Returns: Json };
-      is_buyer_admin: { Args: { p_buyer_org: string }; Returns: boolean };
       is_buyer_of: { Args: { oid: string }; Returns: boolean };
       is_database_admin: { Args: Record<PropertyKey, never>; Returns: boolean };
       is_member: { Args: { fid: string; roles?: string[] | null }; Returns: boolean };
       is_platform_admin: { Args: Record<PropertyKey, never>; Returns: boolean };
-      list_buyer_members: { Args: { p_buyer_org: string }; Returns: { user_id: string | null; email: string | null; name: string | null; role: string | null; joined_at: string | null; last_sign_in_at: string | null }[] };
       list_members: { Args: { p_factory: string }; Returns: { user_id: string | null; email: string | null; name: string | null; role: Database["public"]["Enums"]["member_role"] | null; extra_roles: Database["public"]["Enums"]["member_role"][] | null; valid_until: string | null; joined_at: string | null; last_sign_in_at: string | null }[] };
       match_chunks: { Args: { query_embedding: unknown; p_factory_id: string; k?: number | null; p_topics?: string[] | null; p_model?: string | null }; Returns: { id: number | null; document_id: string | null; chunk_index: number | null; content: string | null; metadata: Json | null; title: string | null; source_url: string | null; doc_type: string | null; factory_id: string | null; similarity: number | null; section_title: string | null; section_path: string | null; source: string | null; year: number | null; topic: string[] | null }[] };
       my_account_status: { Args: Record<PropertyKey, never>; Returns: string };
+      my_buyer_access: { Args: Record<PropertyKey, never>; Returns: { id: string | null; order_id: string | null; granted_at: string | null; share_fields: string[] | null }[] };
       my_confirmed_email: { Args: Record<PropertyKey, never>; Returns: string };
       my_invites: { Args: Record<PropertyKey, never>; Returns: { id: string | null; kind: string | null; org_name: string | null; role: string | null; valid_until: string | null; expires_at: string | null }[] };
       order_emission_parts: { Args: { p_order: string; p_from?: string | null; p_to?: string | null }; Returns: { bucket: string | null; line_id: string | null; energy_source: Database["public"]["Enums"]["energy_source"] | null; unit: string | null; share: number | null; energy: number | null; energy_raw: number | null; energy_filled: number | null; energy_estimated: number | null; energy_simulated: number | null; kg_co2e: number | null; kg_missing_factor: number | null; factor_ids: string[] | null }[] };
@@ -2215,13 +2158,9 @@ export type Database = {
       pv_value: { Args: { j: Json }; Returns: number };
       recompute_day: { Args: { p_factory: string; p_day: string }; Returns: number };
       register_meter: { Args: { p_factory: string; p_name: string; p_energy_source: Database["public"]["Enums"]["energy_source"]; p_unit: string; p_token_hash: string; p_line?: string | null; p_device_id?: string | null; p_max_per_minute?: number | null }; Returns: Database["public"]["Tables"]["meters"]["Row"] };
-      remove_buyer: { Args: { p_buyer_org: string; p_user: string }; Returns: undefined };
       remove_member: { Args: { p_factory: string; p_user: string }; Returns: undefined };
-      resend_buyer_invite: { Args: { p_invite: string }; Returns: string };
       resend_invite: { Args: { p_factory: string; p_invite: string }; Returns: string };
-      review_buyer_org: { Args: { p_buyer_org: string; p_verified: boolean; p_note?: string | null; p_email_domain?: string | null }; Returns: undefined };
       review_passport: { Args: { p_passport: string; p_decision: string; p_comment?: string | null; p_cleared?: Json | null }; Returns: Database["public"]["Tables"]["passports"]["Row"] };
-      revoke_buyer_invite: { Args: { p_invite: string }; Returns: undefined };
       revoke_factory_admin: { Args: { p_factory: string; p_email: string }; Returns: Database["public"]["Tables"]["factory_members"]["Row"] };
       revoke_invite: { Args: { p_factory: string; p_invite: string }; Returns: undefined };
       rollup_bill: { Args: { p_bill: string }; Returns: number };

@@ -154,8 +154,8 @@ on conflict do nothing;
 -- Demo buyer and orders (allocations are set by scripts/seed_readings.py once
 -- production logs exist)
 -- ---------------------------------------------------------------------------
-insert into public.buyer_orgs (id, name, country, email_domain, verified_at) values
-  ('b0000000-0000-4000-8000-000000000001', 'Demo Apparel Buyer GmbH', 'DE', 'demo.greenthread.test', now())
+insert into public.buyer_orgs (id, name, country) values
+  ('b0000000-0000-4000-8000-000000000001', 'Demo Apparel Buyer GmbH', 'DE')
 on conflict do nothing;
 
 insert into public.orders (id, factory_id, buyer_org_id, po_number, product, pieces, start_date, end_date) values
@@ -176,7 +176,9 @@ select u.id, 'f0000000-0000-4000-8000-000000000001', t.role::public.member_role,
                ('compliance@demo.greenthread.test', 'compliance_officer', null)) as t(email, role, lasts)
   join auth.users u on u.email = t.email
 on conflict do nothing;
-select public.grant_buyer_admin('b0000000-0000-4000-8000-000000000001', email) from auth.users where email = 'buyer@demo.greenthread.test';
+insert into public.buyer_org_members (user_id, buyer_org_id)
+select id, 'b0000000-0000-4000-8000-000000000001' from auth.users where email = 'buyer@demo.greenthread.test'
+on conflict do nothing;
 
 -- ---------------------------------------------------------------------------
 -- Scheduler demo (add-on phase B): six flexible loads whose usual start times

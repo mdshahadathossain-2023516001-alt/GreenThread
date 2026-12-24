@@ -7,11 +7,11 @@ import { send, useApi, useErrorText } from "@/lib/api-client";
 import { useFormat } from "@/lib/format";
 import { LoadError } from "./Status";
 
-type Invite = { id: string; email: string; role?: string; org_name?: string; expires_at: string };
+type Invite = { id: string; email: string; role: string; expires_at: string };
 
-/** Invites nobody has answered yet, from `url`; each one is cancelled and renewed under `itemUrl`. GreenThread sends no invite emails, so the admin copies
- *  the sign-up link and sends it. An invite lasts 7 days; renewing starts them again. */
-export function PendingInvites({ url, itemUrl = url, second }: { url: string; itemUrl?: string; second?: "role" | "org_name" }) {
+/** Invites nobody has answered yet, listed, cancelled and renewed under `url`. GreenThread sends no invite
+ *  emails, so the admin copies the sign-up link and sends it. An invite lasts 7 days; renewing starts them again. */
+export function PendingInvites({ url }: { url: string }) {
   const { t } = useTranslation("settings");
   const f = useFormat();
   const toast = useToast();
@@ -57,14 +57,14 @@ export function PendingInvites({ url, itemUrl = url, second }: { url: string; it
         caption={t("invites.title")} loading={invites.loading && !rows.length} loadingRows={2} rows={rows} rowKey={(i) => i.id}
         columns={[
           { key: "email", header: t("members.email"), render: (i) => <span className="break-all">{i.email}</span> },
-          ...(second ? [{ key: second, header: t(second === "role" ? "members.role" : "buyers.org"), render: (i: Invite) => (second === "role" ? t(`common:roles.${i.role}`) : i.org_name) }] : []),
+          { key: "role", header: t("members.role"), render: (i) => t(`common:roles.${i.role}`) },
           { key: "expires", header: t("invites.expires"), render: (i) => (expired(i)
             ? <Badge tone="alert">{t("invites.expired")}</Badge> : f.dateTime(i.expires_at)) },
           { key: "actions", header: "", render: (i) => (
             <div className="flex flex-wrap justify-end gap-2">
               {expired(i)
                 ? <Button className="min-h-9 px-3" variant="secondary" disabled={busy} aria-label={`${t("invites.renew")}: ${i.email}`}
-                    onClick={() => run(() => send(`${itemUrl}/${i.id}/resend`, "POST"), t("invites.renewed"))}>{t("invites.renew")}</Button>
+                    onClick={() => run(() => send(`${url}/${i.id}/resend`, "POST"), t("invites.renewed"))}>{t("invites.renew")}</Button>
                 : <Button className="min-h-9 px-3" variant="secondary" aria-label={`${t("invites.copy")}: ${i.email}`} onClick={() => copy(i)}>{t("invites.copy")}</Button>}
               <Button className="min-h-9 px-3" variant="ghost" disabled={busy} aria-label={`${t("invites.cancel")}: ${i.email}`} onClick={() => setCancelling(i)}>{t("invites.cancel")}</Button>
             </div>
@@ -76,7 +76,7 @@ export function PendingInvites({ url, itemUrl = url, second }: { url: string; it
       </Dialog>
       <ConfirmDialog open={!!cancelling} onClose={() => setCancelling(null)} destructive busy={busy}
         title={t("invites.cancel_title")} description={t("invites.cancel_body", { email: cancelling?.email ?? "" })} confirmLabel={t("invites.cancel_confirm")}
-        onConfirm={() => cancelling && run(() => send(`${itemUrl}/${cancelling.id}`, "DELETE"), t("invites.cancelled"))} />
+        onConfirm={() => cancelling && run(() => send(`${url}/${cancelling.id}`, "DELETE"), t("invites.cancelled"))} />
     </section>
   );
 }

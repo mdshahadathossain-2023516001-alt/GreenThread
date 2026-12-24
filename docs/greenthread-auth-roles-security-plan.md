@@ -4,6 +4,8 @@ Dec 24, 2026 · @Riyad
 
 This single plan replaces the separate authentication plan and roles and security plan: it brings ProjectBridge-style sign-in to GreenThread, lets admins assign roles, keeps admin rights under strict Supabase control, and fixes the security issues found in the code.
 
+> **Changed on Dec 24, 2026:** every account is a buyer, and a factory shares an order with a buyer’s email. The parts below about `buyer_admin`, buyer organisations, their verification, buyer invites and their screens no longer apply.
+
 ## Context
 
 **Reminder for Claude Code:** the backend plans, the frontend plan and the Gemini switch are already built in this repo. No earlier auth or roles plan has been run; this single plan covers both. Keep Supabase Auth as the only identity system, because every row-level security policy uses `auth.uid()`, and change the database only through new migrations.

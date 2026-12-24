@@ -106,14 +106,6 @@ export async function requirePlatformAdmin(supabase: DB) {
   if (data !== true) throw new ApiError(404, "not_found", "not found");
 }
 
-/** The buyer organisation's own admin. Outsiders get 404, its other buyers 403. */
-export async function requireBuyerAdmin(supabase: DB, org: string, user: string) {
-  const { data, error } = await supabase.from("buyer_org_members").select("role").eq("buyer_org_id", org).eq("user_id", user).maybeSingle();
-  if (error) throw fromPostgrest(error);
-  if (!data) throw new ApiError(404, "not_found", "buyer organisation not found");
-  if (data.role !== "buyer_admin") throw new ApiError(403, "forbidden", "needs the role buyer_admin");
-}
-
 /** Load an order the caller can see (RLS) or 404. */
 export async function loadOrder(supabase: DB, orderId: string) {
   const { data, error } = await supabase.from("orders").select("*").eq("id", id(orderId, "order")).maybeSingle();

@@ -55,7 +55,7 @@ export function InviteMember() {
         hint={t("members.until_hint")} error={needsEnd && email ? t("members.until_required") : undefined} />
       <div className="sm:col-span-2"><Button type="submit" loading={busy} disabled={busy || needsEnd || !email.trim()}>{t("members.invite")}</Button></div>
     </form>
-    <PendingInvites key={sent} url={`/api/v1/factories/${factory.id}/invites`} second="role" />
+    <PendingInvites key={sent} url={`/api/v1/factories/${factory.id}/invites`} />
     </>
   );
 }

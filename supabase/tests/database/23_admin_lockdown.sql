@@ -22,8 +22,6 @@ do $$ declare q text; begin
     $q$select public.admin_create_factory('Mine', 'BD', null, null, null, 'outsider@test')$q$,
     $q$select public.grant_factory_admin('f0000000-0000-4000-8000-000000000001', 'outsider@test')$q$,
     $q$select public.revoke_factory_admin('f0000000-0000-4000-8000-000000000001', 'admin.a@test')$q$,
-    $q$select public.grant_buyer_admin('b0000000-0000-4000-8000-000000000001', 'outsider@test')$q$,
-    $q$select public.create_buyer_org_admin('X', 'DE', 'x.test', 'outsider@test')$q$,
     $q$select public.confirmed_user('admin.a@test')$q$, $q$select public.is_database_admin()$q$,
     $q$insert into public.platform_admins (user_id) values (auth.uid())$q$, $q$select * from public.platform_admins$q$,
     $q$insert into public.factory_members (user_id, factory_id, role) values (auth.uid(), 'f0000000-0000-4000-8000-000000000001', 'factory_admin')$q$,
@@ -52,7 +50,7 @@ do $$ declare f constant uuid := 'f0000000-0000-4000-8000-000000000001'; e const
     $q$update public.factory_members set role = 'factory_admin'$q$, $q$update public.factory_members set extra_roles = '{factory_admin}'$q$,
     $q$delete from public.factory_members$q$, $q$update public.factory_invites set role = 'factory_admin'$q$,
     $q$insert into public.factory_invites (factory_id, email, role) values ('f0000000-0000-4000-8000-000000000001', 'x@test', 'merchandiser')$q$,
-    $q$delete from public.factory_invites$q$, $q$update public.buyer_org_members set role = 'buyer_admin'$q$]
+    $q$delete from public.factory_invites$q$]
   loop
     assert pg_temp.try(q) like 'permission denied%', 'no direct writes: ' || q;
   end loop;
@@ -62,9 +60,8 @@ end $$;
 reset role;
 
 -- even if a write grant came back one day, the trigger still refuses
-grant insert, update, delete on public.factory_members, public.buyer_org_members to authenticated;
+grant insert, update, delete on public.factory_members to authenticated;
 create policy t1 on public.factory_members for all to authenticated using (true) with check (true);
-create policy t2 on public.buyer_org_members for all to authenticated using (true) with check (true);
 set local role authenticated;
 do $$ declare q text; begin
   foreach q in array array[
@@ -72,20 +69,18 @@ do $$ declare q text; begin
     $q$update public.factory_members set extra_roles = '{factory_admin}' where user_id = 'c0000000-0000-4000-8000-000000000002'$q$,
     $q$update public.factory_members set role = 'merchandiser' where user_id = 'c0000000-0000-4000-8000-000000000006'$q$,
     $q$delete from public.factory_members where user_id = 'c0000000-0000-4000-8000-000000000006'$q$,
-    $q$insert into public.factory_members (user_id, factory_id, role) values ('c0000000-0000-4000-8000-000000000008', 'f0000000-0000-4000-8000-000000000001', 'factory_admin')$q$,
-    $q$update public.buyer_org_members set role = 'buyer_admin'$q$]
+    $q$insert into public.factory_members (user_id, factory_id, role) values ('c0000000-0000-4000-8000-000000000008', 'f0000000-0000-4000-8000-000000000001', 'factory_admin')$q$]
   loop
     assert pg_temp.try(q) = 'admin_role_locked', 'the trigger refuses: ' || q;
   end loop;
 end $$;
 reset role;
 drop policy t1 on public.factory_members;
-drop policy t2 on public.buyer_org_members;
-revoke insert, update, delete on public.factory_members, public.buyer_org_members from authenticated;
+revoke insert, update, delete on public.factory_members from authenticated;
 
 -- ------------------------------------------------------------------ in Supabase: works and is logged
 select set_config('request.jwt.claims', '', true);
-do $$ declare f public.factories; b public.buyer_orgs; begin
+do $$ declare f public.factories; begin
   f := public.admin_create_factory('Second Knit', 'bd', 'Savar', null, null, 'Outsider@test');
   assert f.country = 'BD' and f.timezone = 'Asia/Dhaka';
   assert (select role = 'factory_admin' from public.factory_members where factory_id = f.id and user_id = 'c0000000-0000-4000-8000-000000000008');
@@ -98,9 +93,6 @@ do $$ declare f public.factories; b public.buyer_orgs; begin
   insert into auth.users (email, email_confirmed_at) values ('unconfirmed@test', null);
   assert pg_temp.try(format($q$select public.grant_factory_admin(%L, 'unconfirmed@test')$q$, f.id)) like 'no account with a confirmed email%';
 
-  b := public.create_buyer_org_admin('Brand GmbH', 'de', ' Brand.Example ', 'buyer@test');
-  assert b.email_domain = 'brand.example' and (select role = 'buyer_admin' from public.buyer_org_members where buyer_org_id = b.id);
-  assert exists (select 1 from public.audit_log where entity = 'buyer_org_members' and action = 'grant_admin' and diff ->> 'buyer_org_id' = b.id::text);
   insert into public.platform_admins (user_id) values ('c0000000-0000-4000-8000-000000000008');
   assert exists (select 1 from public.audit_log where entity = 'platform_admins' and action = 'grant_admin');
 end $$;

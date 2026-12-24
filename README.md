@@ -25,7 +25,7 @@ draft ──publish──▶ sign_passport (Edge Function) ──▶ published p
 
 - **Access.** Every factory row carries `factory_id`; RLS policies use
   `is_member(factory_id, roles)`. Auditor access ends at `valid_until`. Buyers
-  see only published passports of orders shared with their org (`buyer_access`),
+  see only published passports of orders shared with their email (`buyer_access`),
   and lose access the moment it is revoked.
 - **Keys.** The Next.js app only has the public anon key and runs every query as
   the signed-in user. The Supabase service-role key lives only in the core
@@ -279,15 +279,11 @@ or the Supabase session cookies.
 | `GET, POST /factories/{id}/orders` | merchandiser | |
 | `PUT /orders/{id}/allocations` | merchandiser | returns the new draft and the allocation check |
 | `POST /orders/{id}/passports/{version}/publish` | factory_admin | calls `sign_passport` with the user's JWT |
-| `POST /orders/{id}/share` | factory_admin | `{buyer_org_id, action: grant\|revoke}` |
+| `GET /orders/{id}/share` | factory_admin, merchandiser, auditor | who the order is shared with |
+| `POST /orders/{id}/share` | factory_admin | `{buyer_email, action: grant\|revoke}` (or `buyer_org_id`, from before sharing by email) |
 | `GET /orders/{id}/report.pdf`, `report.json` | factory roles, buyer with access | drafts are marked DRAFT and only factory roles can see them |
-| `GET /buyer/orders` | buyer | orders shared with the buyer's org |
+| `GET /buyer/orders` | signed in | orders shared with the caller's confirmed email |
 | `GET /invites`, `POST /invites/{inviteId}` | signed in | your own waiting invites; `{accept: true\|false}` |
-| `GET /factories/{id}/buyers` | factory_admin, merchandiser | organisations it shares with, and the verified ones |
-| `GET, POST /factories/{id}/buyer-invites` | factory_admin, merchandiser | `{buyer_org_id, email}`; the same answer for every email |
-| `DELETE /buyer-invites/{inviteId}`, `POST .../resend` | whoever may invite there | cancel; start the 7 days again |
-| `GET, POST /buyer-orgs/{id}/members`, `DELETE .../{userId}`, `GET /buyer-orgs/{id}/invites` | buyer_admin | the organisation's own buyers |
-| `GET /admin/buyer-orgs`, `POST /admin/buyer-orgs/{id}/verify` | platform admin | verify, or reject with a reason |
 | `POST /factories`, `POST /buyer-orgs` | nobody | always 403: made only in Supabase (see Accounts and sign-in) |
 | `GET /factories` | signed in | your factories and your role in each |
 | `GET /factories/{id}/forecasts?from&to` | energy roles, auditor | hourly forecast (80% band) next to the metered actual |
@@ -318,7 +314,7 @@ Supabase Auth is the only identity system; the plan is
 `/reset-password`; `/auth/callback` finishes the emailed links and Google sign-in.
 `/account-blocked` explains a suspended or banned account.
 
-- **Admin roles** (`factory_admin`, `buyer_admin`, `platform_admin`) are granted only in
+- **Admin roles** (`factory_admin`, `platform_admin`) are granted only in
   Supabase, in the SQL Editor. The app has no way to do it, and the database refuses every
   other attempt, also direct calls to Supabase (`20261224000003_admin_lockdown.sql`). Each
   grant and removal is written to `audit_log` with the database user. The person needs an
@@ -330,9 +326,6 @@ Supabase Auth is the only identity system; the plan is
   -- another admin for a factory, or take it away again (a factory keeps at least one)
   select public.grant_factory_admin('<factory id>', 'person@example.com');
   select public.revoke_factory_admin('<factory id>', 'person@example.com');
-  -- a buyer organisation with its first admin, or another admin for one
-  select public.create_buyer_org_admin('Brand GmbH', 'DE', 'brand.example', 'person@brand.example');
-  select public.grant_buyer_admin('<buyer org id>', 'person@brand.example');
   -- GreenThread staff who may change account statuses at /app/admin/users
   insert into public.platform_admins (user_id) select id from auth.users where email = 'you@example.com';
   ```
@@ -347,11 +340,11 @@ Supabase Auth is the only identity system; the plan is
   in with that email, confirms it, and accepts or declines at `/app`. The inviting admin gets
   the same answer whether or not the email has an account. An invite works for 7 days; the
   admin copies its link, renews it or cancels it. GreenThread does not email invites.
-- **Buyer organisations** are created in Supabase and verified by a platform admin at
-  `/app/admin/buyer-orgs` (`20261224000004_invites_and_buyers.sql`). Factory admins and
-  merchandisers invite buyers under Settings > Buyers, and the organisation's own admin at
-  `/app/buyer/<id>`: only to a verified organisation, and only emails at its own domain.
-  Sharing an order does not need a verified organisation; the screen shows the mark.
+- **Everyone is a buyer.** A new account is a buyer and sees nothing until a factory admin
+  shares an order with its email, on the order's page. Only the person with that confirmed
+  email then sees the published passport at `/app`, until the factory stops sharing
+  (`20261224000005_everyone_is_a_buyer.sql`). Factory roles come on top, by invite. There is no
+  buyer admin and no buyer verification. GreenThread does not email buyers.
 - **Status** (`profiles.status`): `restricted` reads but changes nothing; `suspended` and
   `banned` are signed out everywhere and read nothing. The database enforces it, also for
   direct calls to Supabase (`20261224000002_account_status.sql`). A new table that signed-in

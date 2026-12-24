@@ -4,7 +4,6 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useFactory } from "@/components/app/FactoryContext";
 import { AiUsage } from "@/components/app/AiUsage";
-import { Buyers } from "@/components/app/Buyers";
 import { Members } from "@/components/app/MemberList";
 import { LoadError, Loading } from "@/components/app/Status";
 import { Badge, Button, ConfirmDialog, DataTable, EmptyState, Tabs, useToast } from "@/components/ui";
@@ -235,7 +234,6 @@ export default function Settings() {
     { id: "tariff", label: t("tabs.tariff"), content: tariffTab },
     { id: "loads", label: t("tabs.loads"), content: loadsTab },
     { id: "members", label: t("tabs.members"), content: <Members /> },
-    ...(factory.canSubmit ? [{ id: "buyers", label: t("tabs.buyers"), content: <Buyers /> }] : []),
     ...(factory.isAdmin || factory.isCompliance ? [{ id: "ai", label: t("tabs.ai"), content: <AiUsage factoryId={factory.id} /> }] : []),
   ];
 

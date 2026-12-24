@@ -71,8 +71,7 @@
     "tariff": "Tariff",
     "loads": "Flexible loads",
     "members": "Members",
-    "ai": "AI use",
-    "buyers": "Buyers"
+    "ai": "AI use"
   },
   "members": {
     "title": "Invite a member",
@@ -122,30 +121,5 @@
     "summary": "{{name}} will be: {{roles}}.",
     "confirm": "Confirm change",
     "changed": "Role of {{name}} changed."
-  },
-  "buyers": {
-    "title": "Buyers you share with",
-    "help": "Buyer organisations that can see at least one of your passports. “Verified” means GreenThread checked that the organisation is real.",
-    "none": "You do not share any order with a buyer yet.",
-    "org": "Organisation",
-    "country": "Country",
-    "status": "Status",
-    "orders": "Shared orders",
-    "verified": "Verified",
-    "unverified": "Not verified",
-    "invite_title": "Invite a buyer",
-    "invite_help": "Choose a verified organisation. The person signs up or signs in with this email and accepts the invite.",
-    "no_verified": "No verified buyer organisation yet. Contact the GreenThread team to register your buyer.",
-    "domain_hint": "Must end in @{{domain}}",
-    "domain_error": "Use an email that ends in @{{domain}}.",
-    "invite": "Invite",
-    "invited": "Invite created for {{email}}. Copy its link below and send it to them."
-  },
-  "org": {
-    "label": "Buyer organisation",
-    "buyers": "Buyers",
-    "invite_help": "Invite a colleague. They sign up or sign in with this email and accept the invite.",
-    "unverified_help": "You can invite colleagues once the GreenThread team has verified the organisation.",
-    "remove_body": "{{email}} can no longer see the passports shared with {{org}}."
   }
 }

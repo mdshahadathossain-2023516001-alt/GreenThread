@@ -50,10 +50,7 @@ export function UserMenu({ email, platformAdmin = false }: { email: string; plat
           </fieldset>
           <div className="mt-3 border-t border-line-soft pt-2">
             {platformAdmin && (
-              <>
-                <Link href="/app/admin/users" onClick={() => setOpen(false)} className={`block rounded-card px-2 py-2 text-sm text-fg-2 hover:bg-canvas ${FOCUS}`}>{t("shell.users")}</Link>
-                <Link href="/app/admin/buyer-orgs" onClick={() => setOpen(false)} className={`block rounded-card px-2 py-2 text-sm text-fg-2 hover:bg-canvas ${FOCUS}`}>{t("shell.buyer_orgs")}</Link>
-              </>
+              <Link href="/app/admin/users" onClick={() => setOpen(false)} className={`block rounded-card px-2 py-2 text-sm text-fg-2 hover:bg-canvas ${FOCUS}`}>{t("shell.users")}</Link>
             )}
             <SignOut className={`w-full rounded-card px-2 py-2 text-left text-sm text-fg-2 hover:bg-canvas ${FOCUS}`} />
           </div>

@@ -9,8 +9,8 @@ import { useFormat } from "@/lib/format";
 
 export type MyInvite = { id: string; kind: string; org_name: string; role: string; valid_until: string | null; expires_at: string };
 
-/** Invites waiting for the signed-in person: nobody joins a factory or a buyer organisation
- *  without accepting here. */
+/** Invites waiting for the signed-in person: nobody joins a factory without
+ *  accepting here. */
 export function MyInvites({ invites }: { invites: MyInvite[] }) {
   const { t } = useTranslation("common");
   const f = useFormat();

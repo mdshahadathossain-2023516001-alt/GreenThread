@@ -139,11 +139,13 @@ export const Publish = z.object({ reason: z.string().trim().max(500).optional() 
 export const SHARE_FIELDS = ["emissions", "energy_by_source", "breakdown", "data_quality", "emission_factors", "period", "factory",
   "warnings", "allocations"] as const;
 export const Share = z.object({
-  buyer_org_id: Id,
+  // the person (their account's email), or an organisation from before orders were shared by email
+  buyer_email: z.string().trim().toLowerCase().pipe(z.email().max(254)).optional(),
+  buyer_org_id: Id.optional(),
   action: z.enum(["grant", "revoke"]).default("grant"),
   // which passport fields this buyer sees (plan 3); default: everything except line allocations
   share_fields: z.array(z.enum(SHARE_FIELDS)).min(1).optional(),
-});
+}).refine((s) => !s.buyer_email !== !s.buyer_org_id, { message: "give buyer_email or buyer_org_id", path: ["buyer_email"] });
 
 export const SubmitPassport = z.object({});
 export const ReviewPassport = z
@@ -272,13 +274,6 @@ export const AdminUsersQuery = z.object({
   limit: z.coerce.number().int().min(1).max(100).default(25),
 });
 export const SetAccountStatus = z.object({ status: z.enum(ACCOUNT_STATUSES), reason: z.string().trim().min(3).max(500) });
-export const ReviewBuyerOrg = z.object({
-  verified: z.boolean(),
-  note: z.string().trim().max(500).optional(),
-  email_domain: z.string().trim().toLowerCase().max(253).regex(/^[a-z0-9-]+(\.[a-z0-9-]+)+$/, "use a domain such as brand.com").optional(),
-}).refine((v) => v.verified || (v.note && v.note.length >= 3), { message: "say why it is rejected", path: ["note"] });
 
-// Invites to a buyer organisation, and answering an invite of one's own
-export const InviteBuyer = z.object({ email: z.email() });
-export const FactoryInviteBuyer = InviteBuyer.extend({ buyer_org_id: Id });
+// Answering an invite of one's own
 export const AnswerInvite = z.object({ accept: z.boolean() });
