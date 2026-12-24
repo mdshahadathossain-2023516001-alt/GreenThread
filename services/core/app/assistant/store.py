@@ -228,6 +228,10 @@ class GeminiEmbeddings(Embeddings):
 
     MAX_WAIT = 120.0
     MAX_TRIES = 6
+    # a question: a person is waiting, so give up quickly instead of sitting out a quota
+    QUERY_MAX_WAIT = 5.0
+    QUERY_MAX_TRIES = 2
+    QUERY_TIMEOUT_S = 20.0
 
     def __init__(self, client, model: str = "gemini-embedding-2", dims: int = DIMENSIONS, workers: int = 8,
                  rpm: float | None = None, cache_file: str | None = None):
@@ -271,14 +275,18 @@ class GeminiEmbeddings(Embeddings):
         n = math.sqrt(sum(x * x for x in v)) or 1.0
         return [x / n for x in v]
 
-    def _call(self, contents, task_type: str | None):
+    def _call(self, contents, task_type: str | None, query: bool = False):
         import logging
         import time
 
         from google.genai import errors, types
 
         cfg = types.EmbedContentConfig(output_dimensionality=self.dims, **({"task_type": task_type} if task_type else {}))
-        for attempt in range(1, self.MAX_TRIES + 1):
+        if query:
+            cfg.http_options = types.HttpOptions(timeout=int(self.QUERY_TIMEOUT_S * 1000),
+                                                 retry_options=types.HttpRetryOptions(attempts=1))
+        max_wait, max_tries = (self.QUERY_MAX_WAIT, self.QUERY_MAX_TRIES) if query else (self.MAX_WAIT, self.MAX_TRIES)
+        for attempt in range(1, max_tries + 1):
             self.pacer.wait()
             try:
                 r = self.client.models.embed_content(model=self.model, contents=contents, config=cfg)
@@ -294,11 +302,11 @@ class GeminiEmbeddings(Embeddings):
                     raise
                 delay = _retry_delay(e)
                 per_day = "PerDay" in str(getattr(e, "details", "")) or "per day" in msg.lower()
-                if per_day or (delay is not None and delay > self.MAX_WAIT) or attempt == self.MAX_TRIES:
+                if per_day or (delay is not None and delay > max_wait) or attempt == max_tries:
                     raise QuotaExceeded(f"Gemini embedding quota reached: {_quota_text(e, msg)}") from e
-                wait = delay if delay is not None else 30.0
+                wait = delay if delay is not None else min(30.0, max_wait)
                 logging.getLogger("greenthread.kb").warning(
-                    "Gemini embedding rate limit (try %d of %d), waiting %.0fs: %s", attempt, self.MAX_TRIES, wait,
+                    "Gemini embedding rate limit (try %d of %d), waiting %.0fs: %s", attempt, max_tries, wait,
                     _quota_text(e, msg))
                 time.sleep(wait)
         raise QuotaExceeded("Gemini embedding quota reached")  # pragma: no cover
@@ -317,7 +325,7 @@ class GeminiEmbeddings(Embeddings):
                 if all(k in cache for k in keys):
                     out += [cache[k] for k in keys]
                     continue
-                vecs = self._call(part, task)
+                vecs = self._call(part, task, query=query)
                 if not query:
                     for k, v in zip(keys, vecs):
                         self._remember(k, v)
@@ -325,7 +333,7 @@ class GeminiEmbeddings(Embeddings):
             return out
         fmt = (lambda t: f"task: question answering | query: {t}") if query else (lambda t: f"title: none | text: {t}")
         if len(texts) == 1 and query:
-            return self._call(fmt(texts[0]), None)
+            return self._call(fmt(texts[0]), None, query=True)
         import threading
         from concurrent.futures import ThreadPoolExecutor
 

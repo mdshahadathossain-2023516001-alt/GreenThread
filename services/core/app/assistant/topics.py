@@ -106,7 +106,7 @@ def model_classifier(conn=None, factory_id: str | None = None, user_id: str | No
 
     def classify(question: str) -> list[str]:
         out = ai.structured_call(conn, ai.Request(task="topic", system=system, content=question, schema=Topics,
-                                                  max_tokens=256, effort="low"), factory_id=factory_id, user_id=user_id,
+                                                  max_tokens=256, effort="low", timeout=15), factory_id=factory_id, user_id=user_id,
                                  ref="topic")
         return [t for t in out.topics if t in TOPICS][:3]
 

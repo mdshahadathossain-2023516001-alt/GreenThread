@@ -3,7 +3,7 @@
   "new": "New",
   "no_threads": "No saved conversations yet.",
   "intro": "Ask about standards, buyer requirements or your factory's numbers.",
-  "example_1": "What does our buyer need for Scope 3 reporting?",
+  "example_1": "What is the difference between the location-based and the market-based method for Scope 2 emissions?",
   "example_2": "Why did kWh per piece rise last week?",
   "example_3": "How much CO₂e did we emit last week?",
   "grounding_note": "Every answer cites its sources. Numbers come only from your factory data or your documents; if nothing supports an answer, the assistant says so.",
