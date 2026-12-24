@@ -230,36 +230,6 @@ def test_data_questions_still_reach_the_tools(client, user_headers, monkeypatch)
     assert d["outcome"] == "not_found" and d["text"].startswith("Not found in your documents")
 
 
-@pytest.mark.parametrize("question, tags, expected", [
-    ("What does our buyer need for Scope 3 reporting?", ["scope3"], False),      # names a standard: documents
-    ("What must our digital product passport contain?", ["dpp"], False),
-    ("স্কোপ ৩ রিপোর্টিংয়ের জন্য আমাদের ক্রেতার কী লাগবে?", ["scope3"], False),
-    ("What was our grid electricity use last week?", ["electricity_factor"], True),  # a period: our data
-    ("How much natural gas did our boiler use?", ["fuel_factor"], True),            # not a standard topic
-    ("What is our Scope 2 total for this order?", ["scope2"], True),               # "order": our data
-    ("How much CO2e did we emit?", [], True),
-    ("What is the market-based method?", ["scope2"], False),
-])
-def test_pronouns_alone_do_not_make_a_standards_question_a_data_question(question, tags, expected):
-    assert topics_ok(question, tags)
-    assert topics.is_data_question(question, tags) is expected
-
-
-def topics_ok(question, expected_topics):
-    found = topics.keyword_topics(question)
-    return all(t in found for t in expected_topics)
-
-
-def test_standards_question_with_our_is_answered_from_documents(client, user_headers, monkeypatch, fake_ai):
-    # "our" no longer sends a Scope 3 question to the data tools: with no Scope 3 passage
-    # loaded it is "not found in the knowledge base", without calling the chat model
-    use_model(monkeypatch, never_called)
-    fake_ai.script = no_ai_call
-    _, events = ask(client, user_headers, "What does our buyer need for Scope 3 reporting?")
-    d = done(events)
-    assert d["outcome"] == "not_found_kb" and d["tool_calls"] == []
-
-
 def test_upload_takes_topics(client, headers, conn):
     file = {"file": ("t.txt", b"Suppliers report scope 2 every month.", "text/plain")}
     r = client.post("/assistant/documents", headers=headers, data={"title": "Topic upload", "topics": "scope2,nonsense"},

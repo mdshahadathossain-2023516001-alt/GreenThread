@@ -279,7 +279,7 @@ def run(conn, user: dict, factory: dict, question: str, history: list[dict] | No
         topic_classifier = topic_tags.model_classifier(conn, factory["id"], user.get("sub"))
     t = time.monotonic()
     topics, how = topic_tags.classify_question(question, topic_classifier)
-    data_question = topic_tags.is_data_question(question, topics if how == "keywords" else ())
+    data_question = topic_tags.is_data_question(question)
     log.info("ask: topics %s (%s), data question %s, %s", topics or "none", how, data_question, took(t))
 
     yield "status", {"step": "searching_documents", "topics": topics}
