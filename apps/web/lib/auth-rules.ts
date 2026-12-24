@@ -33,7 +33,7 @@ export function passwordError(password: string): FieldError | null {
 }
 
 export type AuthMessage = "failed" | "not_confirmed" | "exists" | "rate_limited" | "link_invalid"
-  | "password_weak" | "password_same" | "generic";
+  | "password_weak" | "password_same" | "google_unverified" | "google_failed" | "generic";
 
 type AuthErrorLike = { code?: string; status?: number };
 
@@ -48,9 +48,27 @@ export function authMessage(e: AuthErrorLike): AuthMessage {
     case "email_exists": return "exists";
     case "weak_password": return "password_weak";
     case "same_password": return "password_same";
+    case "provider_email_needs_verification": return "google_unverified";
     case "otp_expired":
     case "session_not_found":
     case "session_expired": return "link_invalid";
   }
   return e.status === 429 || e.code?.startsWith("over_") ? "rate_limited" : "generic";
+}
+
+/** The sign-in page's message for /login?error=..., set only by /auth/callback. */
+export function callbackError(error: string | null): AuthMessage | null {
+  switch (error) {
+    case "link": return "link_invalid";
+    case "google": return "google_failed";
+    case "google_unverified": return "google_unverified";
+    default: return null;
+  }
+}
+
+/** Where /auth/callback sends someone whose Google sign-in did not finish. Closing
+ *  Google's window is a choice, not an error, so it shows no message. */
+export function googleFailurePath(q: URLSearchParams): string {
+  if (q.get("error") === "access_denied" && !q.get("error_code")) return "/login";
+  return q.get("error_code") === "provider_email_needs_verification" ? "/login?error=google_unverified" : "/login?error=google";
 }

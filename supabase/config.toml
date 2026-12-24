@@ -49,6 +49,14 @@ content_path = "./supabase/templates/confirmation.html"
 subject = "Reset your GreenThread password / পাসওয়ার্ড রিসেট করুন"
 content_path = "./supabase/templates/recovery.html"
 
+# "Continue with Google". The button appears by itself when this is enabled. To try it
+# locally, set enabled = true and put both values in the environment, never in this file.
+# Google Cloud redirect URI for local use: http://127.0.0.1:54321/auth/v1/callback
+[auth.external.google]
+enabled = false
+client_id = "env(SUPABASE_AUTH_EXTERNAL_GOOGLE_CLIENT_ID)"
+secret = "env(SUPABASE_AUTH_EXTERNAL_GOOGLE_SECRET)"
+
 # Local inbox (Mailpit): http://127.0.0.1:54324
 [local_smtp]
 enabled = true

@@ -307,13 +307,17 @@ user's Supabase access token, which the core service verifies. Gateways post rea
 ## Accounts and sign-in
 
 Supabase Auth is the only identity system; the plan is `docs/greenthread-auth-plan.md`
-(phase 1 is built). Screens: `/login`, `/signup`, `/check-email`, `/forgot-password`,
-`/reset-password`; `/auth/callback` finishes the emailed links.
+(phases 1 and 2 are built). Screens: `/login`, `/signup`, `/check-email`, `/forgot-password`,
+`/reset-password`; `/auth/callback` finishes the emailed links and Google sign-in.
 
 - **Roles** come only from a factory admin's invite. An invite is claimed when the
   person's email is confirmed, never before (`20261224000001_confirmed_invites.sql`).
 - **Passwords** are 8 characters to 72 bytes (Supabase's limit; a Bangla letter is 3
   bytes). A reset signs out every device.
+- **Google.** "Continue with Google" shows only while the Google provider is enabled in
+  Supabase Auth (read from its public settings, kept for a minute). Supabase links by
+  Google ID, then by verified email, else creates an account without a role. Linking to
+  an account whose email was never confirmed removes its password and old links first.
 - **Local emails** arrive in Mailpit at http://127.0.0.1:54324. Email confirmation is
   off locally; set `enable_confirmations = true` in `supabase/config.toml` to try it.
 - `supabase/config.toml` needs a current Supabase CLI (the inbox is `[local_smtp]`).
@@ -326,6 +330,10 @@ The hosted project is set in the Supabase dashboard, not by `config.toml`:
    length 8, and custom SMTP (Supabase's own sender is very limited).
 3. **Email templates:** paste `supabase/templates/confirmation.html` and `recovery.html`.
    Supabase's default links work too, but only in the browser that asked for them.
+4. **Google (optional):** create an OAuth client (Web application) in Google Cloud Console
+   with the redirect URI `https://<project>.supabase.co/auth/v1/callback`, then enter its
+   client ID and secret under Authentication > Providers > Google. Neither goes in this
+   repo or in Vercel.
 
 ## Running it locally
 

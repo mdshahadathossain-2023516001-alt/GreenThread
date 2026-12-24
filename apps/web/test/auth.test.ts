@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { authMessage, nameError, passwordError, safeNext } from "../lib/auth-rules.ts";
+import { authMessage, callbackError, googleFailurePath, nameError, passwordError, safeNext } from "../lib/auth-rules.ts";
 
 test("next only ever leads into /app", () => {
   for (const ok of ["/app", "/app/", "/app/f/1?tab=x#y", "/app?x=1"]) assert.equal(safeNext(ok), ok);
@@ -31,7 +31,7 @@ test("passwords are at least 8 characters and at most 72 bytes", () => {
 test("every error has a message in both languages", () => {
   const cases = { invalid_credentials: "failed", email_not_confirmed: "not_confirmed", user_already_exists: "exists", email_exists: "exists",
     weak_password: "password_weak", same_password: "password_same", otp_expired: "link_invalid", over_email_send_rate_limit: "rate_limited",
-    over_request_rate_limit: "rate_limited", unexpected_failure: "generic" };
+    over_request_rate_limit: "rate_limited", provider_email_needs_verification: "google_unverified", unexpected_failure: "generic" };
   for (const [code, message] of Object.entries(cases)) {
     assert.equal(authMessage({ code }), message);
     for (const l of ["en", "bn"]) {
@@ -43,7 +43,18 @@ test("every error has a message in both languages", () => {
 });
 
 test("sign-up sends a name and never a role", () => {
-  const src = readFileSync(new URL("../app/(auth)/signup/page.tsx", import.meta.url), "utf8");
+  const src = readFileSync(new URL("../components/auth/SignupForm.tsx", import.meta.url), "utf8");
   assert.match(src, /data: \{ name: name\.trim\(\) \}/);
   assert.doesNotMatch(src, /role\s*:/);
+});
+
+test("Google sign-in problems lead to the sign-in page with the right message", () => {
+  const path = (q: string) => googleFailurePath(new URLSearchParams(q));
+  assert.equal(path("error=access_denied&error_description=x"), "/login");
+  assert.equal(path("error=access_denied&error_code=provider_email_needs_verification"), "/login?error=google_unverified");
+  assert.equal(path("error=server_error&error_code=unexpected_failure"), "/login?error=google");
+  assert.equal(callbackError("google_unverified"), "google_unverified");
+  assert.equal(callbackError("google"), "google_failed");
+  assert.equal(callbackError("link"), "link_invalid");
+  assert.equal(callbackError("<script>"), null);
 });
