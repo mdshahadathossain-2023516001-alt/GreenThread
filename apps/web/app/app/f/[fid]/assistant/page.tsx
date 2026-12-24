@@ -7,6 +7,7 @@ import { Button, Dialog, Spinner } from "@/components/ui";
 import { FIELD, FIELD_BORDER, FOCUS } from "@/components/ui/styles";
 import { useMediaQuery } from "@/lib/motion/chart";
 import { api, ClientApiError, useApi, useErrorText } from "@/lib/api-client";
+import { answerParts } from "@/lib/citations";
 import { useFormat } from "@/lib/format";
 
 type Citation = {
@@ -40,19 +41,22 @@ async function* events(res: Response): AsyncGenerator<{ event: string; data: Rec
 
 /** Answer text with [D1]/[T2] labels turned into buttons that open the source. */
 function AnswerText({ text, citations, onOpen }: { text: string; citations: Citation[]; onOpen: (c: Citation) => void }) {
-  const parts = text.split(/(\[[DT]\d+\])/g);
+  const byLabel = new Map(citations.map((c) => [c.label, c]));
   return (
     <p className="whitespace-pre-wrap leading-relaxed">
-      {parts.map((p, i) => {
-        const m = /^\[([DT]\d+)\]$/.exec(p);
-        const c = m && citations.find((x) => x.label === m[1]);
-        return c ? (
-          <button key={i} type="button" onClick={() => onOpen(c)}
-            className="mx-0.5 rounded-[4px] bg-tint-brand px-1 font-ledger text-xs font-semibold text-heading-2 ring-1 ring-edge-brand hover:bg-tint-brand-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">
-            {m![1]}
-          </button>
-        ) : <span key={i}>{p}</span>;
-      })}
+      {answerParts(text, new Set(byLabel.keys())).map((p, i) => p.kind === "text" ? <span key={i}>{p.text}</span> : (
+        <span key={i} className="whitespace-nowrap">
+          {p.labels.map((label) => {
+            const c = byLabel.get(label);
+            return c ? (
+              <button key={label} type="button" onClick={() => onOpen(c)}
+                className="mx-0.5 rounded-[4px] bg-tint-brand px-1 font-ledger text-xs font-semibold text-heading-2 ring-1 ring-edge-brand hover:bg-tint-brand-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">
+                {label}
+              </button>
+            ) : <span key={label} className="mx-0.5 font-ledger text-xs">{label}</span>;
+          })}
+        </span>
+      ))}
     </p>
   );
 }
