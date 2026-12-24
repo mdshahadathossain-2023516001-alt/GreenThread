@@ -11,6 +11,7 @@ import hmac
 import secrets
 
 from fastapi import Header, HTTPException
+from fastapi.responses import JSONResponse
 
 from .config import get_settings
 
@@ -39,3 +40,45 @@ def gateway_meter(conn, token: str) -> dict | None:
             where t.token_hash = %s and t.revoked_at is null and m.active""",
         (hash_token(token),),
     ).fetchone()
+
+
+MAX_BODY = 60 * 1024 * 1024   # above the web app's largest upload
+
+
+class _TooLarge(Exception):
+    pass
+
+
+class MaxBody:
+    """Refuse a request body over MAX_BODY, also one that does not say its length."""
+
+    def __init__(self, app, limit: int = MAX_BODY):
+        self.app, self.limit = app, limit
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            return await self.app(scope, receive, send)
+        size = dict(scope["headers"]).get(b"content-length", b"")
+        seen, started = 0, False
+
+        async def counted():
+            nonlocal seen
+            message = await receive()
+            seen += len(message.get("body", b""))
+            if seen > self.limit:
+                raise _TooLarge
+            return message
+
+        async def watched(message):
+            nonlocal started
+            started = True
+            await send(message)
+
+        try:
+            if size.isdigit() and int(size) > self.limit:
+                raise _TooLarge
+            await self.app(scope, counted, watched)
+        except _TooLarge:
+            if started:
+                raise
+            await JSONResponse({"error": {"code": "too_large", "message": "request body is too large"}}, 413)(scope, receive, send)

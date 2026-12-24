@@ -273,6 +273,14 @@ export const AdminUsersQuery = z.object({
   page: z.coerce.number().int().min(1).max(10_000).default(1),
   limit: z.coerce.number().int().min(1).max(100).default(25),
 });
+export const ADMIN_SECURITY_EVENTS = ["LOGIN_FAILED", "LOGIN_BLOCKED", "STATUS_CHANGED", "GRANT_ADMIN", "REVOKE_ADMIN", "LOGIN_SUCCEEDED",
+  "USER_REGISTERED", "USER_REGISTERED_GOOGLE", "GOOGLE_LINKED", "PASSWORD_RESET_REQUESTED", "PASSWORD_RESET", "INVITE_CLAIMED", "SIGNED_OUT_ALL",
+  "MFA_ENABLED", "MFA_REMOVED"] as const;
+export const AdminSecurityQuery = z.object({
+  event: z.enum(ADMIN_SECURITY_EVENTS).optional(),
+  page: z.coerce.number().int().min(1).max(10_000).default(1),
+  limit: z.coerce.number().int().min(1).max(100).default(25),
+});
 export const SetAccountStatus = z.object({ status: z.enum(ACCOUNT_STATUSES), reason: z.string().trim().min(3).max(500) });
 
 // Answering an invite of one's own

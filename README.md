@@ -295,6 +295,7 @@ or the Supabase session cookies.
 | `POST /factories/{id}/assistant/ask` | factory roles | streamed answer with citations (server-sent events) |
 | `GET /factories/{id}/assistant/threads`, `GET, DELETE /assistant/threads/{id}` | author only | saved conversations |
 | `GET, POST /factories/{id}/kb/documents`, `DELETE /kb/documents/{id}` | members / factory_admin | knowledge base |
+| `GET /admin/security?event&page` | platform admin | failed and blocked sign-ins, admin grants, status changes, alerts |
 | `GET, PUT /profile` | signed in | interface language (`en` or `bn`) |
 
 Public: `GET /p/{slug}` (page with Verified / Not verified),
@@ -310,9 +311,10 @@ user's Supabase access token, which the core service verifies. Gateways post rea
 ## Accounts and sign-in
 
 Supabase Auth is the only identity system; the plan is
-`docs/greenthread-auth-roles-security-plan.md` (Phases A and B are built). Screens: `/login`, `/signup`, `/check-email`, `/forgot-password`,
+`docs/greenthread-auth-roles-security-plan.md` (built). Screens: `/login`, `/signup`, `/check-email`, `/forgot-password`,
 `/reset-password`; `/auth/callback` finishes the emailed links and Google sign-in.
-`/account-blocked` explains a suspended or banned account.
+`/account-blocked` explains a suspended or banned account, and `/two-step`
+asks for the code of two-step sign-in. `/app/settings` is a person's own security page.
 
 - **Admin roles** (`factory_admin`, `platform_admin`) are granted only in
   Supabase, in the SQL Editor. The app has no way to do it, and the database refuses every
@@ -326,7 +328,7 @@ Supabase Auth is the only identity system; the plan is
   -- another admin for a factory, or take it away again (a factory keeps at least one)
   select public.grant_factory_admin('<factory id>', 'person@example.com');
   select public.revoke_factory_admin('<factory id>', 'person@example.com');
-  -- GreenThread staff who may change account statuses at /app/admin/users
+  -- GreenThread staff: /app/admin/users and /app/admin/security (they must set up two-step sign-in)
   insert into public.platform_admins (user_id) select id from auth.users where email = 'you@example.com';
   ```
 
@@ -351,7 +353,34 @@ Supabase Auth is the only identity system; the plan is
   people can use needs its "blocked accounts are shut out" policy and its
   `account_must_be_active` trigger; `22_account_status.sql` fails without them.
 - **Platform admins** change a status at `/app/admin/users`, always with a reason, recorded
-  in `auth_events`. This is not a factory role.
+  in `auth_events`. This is not a factory role. Without two-step sign-in they are only
+  asked to set it up.
+- **Two-step sign-in** (a code from an authenticator app) is set up at `/app/settings`:
+  required for platform admins, optional for everyone else. Once it is on, the database
+  itself refuses a session without the code, also for direct calls to Supabase
+  (`20261224000006_sign_in_security.sql`). For a lost phone, check who is asking, then:
+
+  ```sql
+  delete from auth.mfa_factors where user_id = (select id from auth.users where email = 'person@example.com');
+  ```
+
+- **Sign-in records** (`auth_events`): database triggers on Supabase Auth's tables record
+  sign-ins, password and Google changes, two-step sign-in and accepted invites. Networks are
+  shortened (`/24`, IPv6 `/48`); passwords, tokens and links are never stored. People see
+  their own at `/app/settings`; platform admins see failed and blocked sign-ins, admin grants
+  and status changes at `/app/admin/security`, with an alert when one network fails more
+  than 20 times in 15 minutes.
+- **Wrong passwords:** after 10 for one email, or 50 in all, from one network in 15 minutes,
+  the sign-in page makes that network wait. The page asks and reports to the database, so a
+  program that calls Supabase directly meets only Supabase's own rate limits (dashboard,
+  Authentication > Rate Limits), and its failures are not recorded.
+- **Sessions** not used for 7 days end at the nightly `end_stale_sessions` job. "Sign out of
+  all devices" ends them at once; a copied token still works on Supabase directly for up to an hour, unless
+  the account is suspended or banned.
+- **Web requests:** every page has a Content-Security-Policy with its own nonce (`proxy.ts`,
+  `lib/csp.ts`), so a new outside script, image or connection must be added there. Writes with
+  another site's `Origin` get 403 `bad_origin`. Uploads are checked by their first bytes. The
+  core service refuses bodies over 60 MB.
 - **Passwords** are 8 characters to 72 bytes (Supabase's limit; a Bangla letter is 3
   bytes). A reset signs out every device.
 - **Google.** "Continue with Google" shows only while the Google provider is enabled in
@@ -374,6 +403,9 @@ The hosted project is set in the Supabase dashboard, not by `config.toml`:
    with the redirect URI `https://<project>.supabase.co/auth/v1/callback`, then enter its
    client ID and secret under Authentication > Providers > Google. Neither goes in this
    repo or in Vercel.
+5. **Two-step sign-in:** Authentication > Multi-Factor: TOTP (app authenticator) enabled.
+6. **Leaked passwords:** Authentication > Passwords: turn on leaked-password protection, if
+   the plan has it.
 
 `SUPPORT_EMAIL` (optional, in the web app's environment) is the address shown on
 `/account-blocked`. Without it the page says to contact the GreenThread team or the factory admin.

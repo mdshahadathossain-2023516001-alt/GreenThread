@@ -1,9 +1,10 @@
 import { KbDocumentInput } from "@greenthread/schema";
 import { coreError, coreFetch } from "@/lib/core";
+import { fileKind } from "@/lib/file-type";
 import { ApiError, fromPostgrest, fromZod, json } from "@/lib/http";
 import { id, requireRole, route } from "@/lib/route";
 
-const TYPES = new Set(["application/pdf", "text/plain", "text/markdown", "text/html"]);
+const TEXT = new Set(["text/plain", "text/markdown", "text/html"]);
 
 // GET /api/v1/factories/{id}/kb/documents: shared public documents and this factory's own.
 export const GET = route<{ id: string }>({}, async ({ supabase, params }) => {
@@ -41,7 +42,8 @@ export const POST = route<{ id: string }>({ write: true }, async ({ supabase, re
   const hasFile = file instanceof File && file.size > 0;
   if (hasFile === Boolean(fields.data.url)) throw new ApiError(422, "validation_failed", "send a file or a url");
   if (hasFile && (file.size > 20 * 1024 * 1024)) throw new ApiError(413, "too_large", "documents are limited to 20 MB");
-  if (hasFile && !TYPES.has(file.type)) throw new ApiError(415, "unsupported_type", "upload a PDF, text, Markdown or HTML file");
+  const kind = hasFile ? await fileKind(file) : null;
+  if (hasFile && !(file.type === "application/pdf" ? kind === "pdf" : TEXT.has(file.type) && kind === "text")) throw new ApiError(415, "unsupported_type", "upload a PDF, text, Markdown or HTML file");
 
   const fwd = new FormData();
   fwd.set("factory_id", fid);

@@ -26,12 +26,31 @@ create table if not exists auth.users (
   -- unconfirmed accounts insert null
   email_confirmed_at timestamptz default now(),
   last_sign_in_at    timestamptz,
-  raw_user_meta_data jsonb
+  raw_user_meta_data jsonb,
+  raw_app_meta_data  jsonb,
+  encrypted_password text,
+  recovery_sent_at   timestamptz
 );
 
 create table if not exists auth.sessions (
   id      uuid primary key default gen_random_uuid(),
-  user_id uuid not null references auth.users (id) on delete cascade
+  user_id uuid not null references auth.users (id) on delete cascade,
+  created_at   timestamptz default now(),
+  refreshed_at timestamp,
+  ip           inet,
+  user_agent   text
+);
+
+create table if not exists auth.identities (
+  id       uuid primary key default gen_random_uuid(),
+  user_id  uuid not null references auth.users (id) on delete cascade,
+  provider text not null
+);
+
+create table if not exists auth.mfa_factors (
+  id      uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users (id) on delete cascade,
+  status  text not null default 'unverified'
 );
 
 create or replace function auth.uid() returns uuid

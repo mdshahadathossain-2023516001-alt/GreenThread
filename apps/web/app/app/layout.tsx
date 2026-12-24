@@ -15,7 +15,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const supabase = await serverClient();
   const { data } = await supabase.auth.getUser();
   if (!data.user) redirect("/login");
-  const [{ data: status }, { data: platformAdmin }] = await Promise.all([supabase.rpc("my_account_status"), supabase.rpc("is_platform_admin")]);
+  const [{ data: status }, { data: platformAdmin }, { data: adminNeedsCode }] = await Promise.all([supabase.rpc("my_account_status"), supabase.rpc("is_platform_admin"), supabase.rpc("platform_admin_needs_code")]);
   const { t } = await getT("common");
   return (
     <I18nProvider locale={await getLocale()}>
@@ -29,7 +29,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
               </Link>
               <div className="flex items-center gap-3">
                 <LanguageSwitcher />
-                <UserMenu email={data.user.email ?? ""} platformAdmin={platformAdmin === true} />
+                <UserMenu email={data.user.email ?? ""} platformAdmin={platformAdmin === true || adminNeedsCode === true} />
               </div>
             </div>
           </header>

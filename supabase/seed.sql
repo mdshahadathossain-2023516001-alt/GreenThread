@@ -84,7 +84,7 @@ declare
   u record;
 begin
   if not exists (select 1 from information_schema.columns
-                  where table_schema = 'auth' and table_name = 'users' and column_name = 'encrypted_password') then
+                  where table_schema = 'auth' and table_name = 'users' and column_name = 'instance_id') then
     return;
   end if;
 

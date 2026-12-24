@@ -10,6 +10,7 @@ const config: NextConfig = {
   async rewrites() {
     return [{ source: "/.well-known/greenthread-key", destination: "/well-known/greenthread-key" }];
   },
+  // the Content-Security-Policy needs a new nonce per page: proxy.ts
   async headers() {
     return [
       {
@@ -18,6 +19,9 @@ const config: NextConfig = {
           { key: "x-content-type-options", value: "nosniff" },
           { key: "referrer-policy", value: "strict-origin-when-cross-origin" },
           { key: "x-frame-options", value: "DENY" },
+          // browsers ignore this one on http (local development)
+          { key: "strict-transport-security", value: "max-age=31536000" },
+          { key: "permissions-policy", value: "camera=(), microphone=(), geolocation=(), payment=(), usb=()" },
         ],
       },
     ];

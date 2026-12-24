@@ -3,6 +3,7 @@
 import { PDFDocument, rgb, StandardFonts, type PDFFont, type PDFPage } from "pdf-lib";
 import QRCode from "qrcode";
 import { sourceShares, val, type Figure } from "./figure.ts";
+import { siteUrl } from "./site-url.ts";
 
 export type PassportRow = {
   id: string;
@@ -40,9 +41,7 @@ type Payload = {
   warnings?: (string | { code: string; note?: string })[];
 };
 
-export function siteUrl(): string {
-  return (process.env.PUBLIC_SITE_URL ?? process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000").replace(/\/$/, "");
-}
+export { siteUrl };
 
 export function verifyUrl(p: PassportRow): string | null {
   return p.public_slug ? `${siteUrl()}/p/${p.public_slug}` : null;

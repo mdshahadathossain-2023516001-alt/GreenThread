@@ -49,9 +49,9 @@ export function UserMenu({ email, platformAdmin = false }: { email: string; plat
             </div>
           </fieldset>
           <div className="mt-3 border-t border-line-soft pt-2">
-            {platformAdmin && (
-              <Link href="/app/admin/users" onClick={() => setOpen(false)} className={`block rounded-card px-2 py-2 text-sm text-fg-2 hover:bg-canvas ${FOCUS}`}>{t("shell.users")}</Link>
-            )}
+            {[["/app/settings", "shell.security"], ...(platformAdmin ? [["/app/admin/users", "shell.users"], ["/app/admin/security", "shell.sign_ins"]] : [])].map(([href, label]) => (
+              <Link key={href} href={href} onClick={() => setOpen(false)} className={`block rounded-card px-2 py-2 text-sm text-fg-2 hover:bg-canvas ${FOCUS}`}>{t(label)}</Link>
+            ))}
             <SignOut className={`w-full rounded-card px-2 py-2 text-left text-sm text-fg-2 hover:bg-canvas ${FOCUS}`} />
           </div>
         </div>

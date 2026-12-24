@@ -98,7 +98,9 @@
     "own_role": "You cannot change your own role.",
     "own_passport": "The person who drafted a passport cannot approve it.",
     "already_member": "This person is already a member. Change their role in the member list.",
-    "managed_by_team": "Managed by the GreenThread team."
+    "managed_by_team": "Managed by the GreenThread team.",
+    "bad_origin": "This request came from another site.",
+    "mfa_required": "Enter the code from your authenticator app first."
   },
   "provenance": {
     "label": "Data source",
@@ -127,7 +129,9 @@
     "factory": "Factory",
     "account": "Account",
     "signed_in_as": "Signed in as",
-    "users": "Users"
+    "users": "Users",
+    "security": "Security",
+    "sign_ins": "Sign-in records"
   },
   "picker": {
     "tariff": "Tariff",

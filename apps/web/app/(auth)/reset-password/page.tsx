@@ -6,7 +6,8 @@ import { useTranslation } from "react-i18next";
 import { AuthLink, AuthNotice, AuthTitle } from "@/components/auth/AuthParts";
 import { Button, Input } from "@/components/ui";
 import { Spinner } from "@/components/ui/Spinner";
-import { authMessage, passwordError, type AuthMessage, type FieldError } from "@/lib/auth-rules";
+import { RESET_PATH, authMessage, passwordError, type AuthMessage, type FieldError } from "@/lib/auth-rules";
+import { needsCode } from "@/lib/mfa";
 import { browserClient } from "@/lib/supabase-browser";
 
 // Reached from the emailed link: /auth/callback has signed the person in.
@@ -22,9 +23,15 @@ export default function ResetPasswordPage() {
 
   useEffect(() => {
     let live = true;
-    browserClient().auth.getUser().then(({ data }) => live && setReady(data.user ? "yes" : "no"), () => live && setReady("no"));
+    const { auth } = browserClient();
+    Promise.all([auth.getUser(), auth.getSession()]).then(([{ data }, { data: s }]) => {
+      if (!live) return;
+      // with two-step sign-in, the emailed link alone does not change the password
+      if (needsCode(data.user, s.session?.access_token)) return router.replace(`/two-step?next=${encodeURIComponent(RESET_PATH)}`);
+      setReady(data.user ? "yes" : "no");
+    }, () => live && setReady("no"));
     return () => { live = false; };
-  }, []);
+  }, [router]);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();

@@ -41,6 +41,11 @@ otp_expiry = 3600
 
 # Both emails are in English and Bangla. Their links carry a token hash, so they also
 # work when the email is opened on another device than the one that asked for it.
+# two-step sign-in with an authenticator app
+[auth.mfa.totp]
+enroll_enabled = true
+verify_enabled = true
+
 [auth.email.template.confirmation]
 subject = "Confirm your GreenThread email / আপনার ইমেইল নিশ্চিত করুন"
 content_path = "./supabase/templates/confirmation.html"

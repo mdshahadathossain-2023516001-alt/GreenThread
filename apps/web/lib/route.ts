@@ -3,6 +3,9 @@
 import type { z } from "zod";
 import { Id } from "@greenthread/schema";
 import { isBlocked } from "./account-status";
+import { needsCode } from "./mfa";
+import { foreignOrigin } from "./origin";
+import { siteUrl } from "./site-url";
 import { ApiError, errorResponse, fromPostgrest, fromZod, json } from "./http";
 import { userFromRequest, type DB, type UserContext } from "./supabase";
 
@@ -16,11 +19,14 @@ type Segment<P> = { params: Promise<P> };
 export function route<P = Record<string, never>>(opts: { write?: boolean; whileRestricted?: boolean }, handler: Handler<P>) {
   return async (req: Request, segment: Segment<P>): Promise<Response> => {
     try {
+      const write = req.method !== "GET" && req.method !== "HEAD";
+      if (write && foreignOrigin(req.headers, siteUrl())) throw new ApiError(403, "bad_origin", "this request came from another site");
       const params = await segment.params;
       const user = await userFromRequest(req);
+      if (needsCode(user.user, user.accessToken)) throw new ApiError(403, "mfa_required", "Enter the code from your authenticator app first.");
       await Promise.all([
         opts.write && rateLimit(user.supabase),
-        req.method !== "GET" && requireActive(user.supabase, opts.whileRestricted),
+        write && requireActive(user.supabase, opts.whileRestricted),
       ]);
       const out = await handler({ ...user, req, params });
       return out instanceof Response ? out : json(out);

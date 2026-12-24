@@ -1,9 +1,10 @@
 #!/usr/bin/env node
-// Browser test of accounts, members and admin lockdown on a LOCAL stack (never the hosted one):
+// Browser test of accounts, members, admin lockdown and sign-in security on a LOCAL stack (never the hosted one):
 //   SUPABASE_ANON_KEY=... node scripts/e2e_accounts.mjs
 // Needs Playwright with Chromium (npm i -g playwright), the web app, `supabase start` with
-// enable_confirmations = true, the seed's demo users, an order with a published passport (scripts/demo_path.py) and Mailpit. WEB_URL, SUPABASE_URL and
+// enable_confirmations = true and [auth.mfa.totp] on, the seed's demo users, an order with a published passport (scripts/demo_path.py) and Mailpit. WEB_URL, SUPABASE_URL and
 // MAILPIT_URL override the local defaults. It makes three throwaway accounts per run.
+import { createHmac } from "node:crypto";
 import { createRequire } from "node:module";
 
 const { chromium } = createRequire(import.meta.url)("playwright");
@@ -20,10 +21,12 @@ const run = Date.now().toString(36);
 let failed = 0;
 const ok = (name, pass, extra = "") => { if (!pass) failed++; console.log(`${pass ? "ok  " : "FAIL"}  ${name}${!pass && extra !== "" ? `: ${JSON.stringify(extra)}` : ""}`); };
 
+const cspErrors = [];
 const browser = await chromium.launch();
 async function newPage() {
   const p = await (await browser.newContext({ reducedMotion: "reduce" })).newPage();
   p.setDefaultTimeout(15000);
+  p.on("console", (m) => /content.security.policy/i.test(m.text()) && cspErrors.push(`${p.url()}: ${m.text().slice(0, 200)}`));
   return p;
 }
 const main = (p) => p.locator("main").innerText();
@@ -75,6 +78,7 @@ async function signUp(email, password) {
 const person = `person-${run}@example.test`, outsiderEmail = `outsider-${run}@example.test`;
 let [p, outsider, admin, energy] = await Promise.all([signUp(person, "first-password-1"), signUp(outsiderEmail, "first-password-1"),
   signedIn("admin@demo.greenthread.test"), signedIn("energy@demo.greenthread.test")]);
+await p.getByText("No order is shared with you yet").waitFor();
 ok("a new account has no factory and is told what to do", /No order is shared with you yet[^]*ask its admin to invite you/.test(await main(p)), await main(p));
 
 await p.context().close();
@@ -194,6 +198,98 @@ await admin.getByRole("button", { name: `Stop sharing: ${shopper}` }).waitFor({ 
 await b.goto(`${WEB}/app`);
 await b.getByText("No order is shared with you yet").waitFor();
 ok("until the factory stops sharing", (await call(b, share)).status === 404);
+
+// ---- sign-in security
+/** The code an authenticator app shows for `secret` (RFC 6238). */
+function totp(secret, at = Date.now()) {
+  const bits = [...secret.replace(/=+$/, "")].map((c) => "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567".indexOf(c).toString(2).padStart(5, "0")).join("");
+  const time = Buffer.alloc(8);
+  time.writeBigUInt64BE(BigInt(Math.floor(at / 30000)));
+  const h = createHmac("sha1", Buffer.from(bits.match(/.{8}/g).map((x) => parseInt(x, 2)))).update(time).digest();
+  return String((h.readUInt32BE(h[19] & 15) & 0x7fffffff) % 1e6).padStart(6, "0");
+}
+const alertText = (q) => q.locator("main p[role=alert]").first().innerText();
+await b.goto(`${WEB}/app/settings`);
+await b.getByRole("button", { name: "Set up" }).click();
+const setup = b.getByRole("dialog");
+const secret = await setup.locator(".font-ledger").innerText();
+ok("the QR code loads", await setup.locator("img").evaluate((i) => i.naturalWidth > 0));
+await setup.locator("input").fill(totp(secret, Date.now() - 600_000));
+await setup.getByRole("button", { name: "Turn on" }).click();
+await setup.getByText(/not right or has expired/).waitFor();
+await setup.locator("input").fill(totp(secret));
+await setup.getByRole("button", { name: "Turn on" }).click();
+await b.getByRole("button", { name: "Turn off" }).waitFor();
+await b.getByText("Two-step sign-in turned on").waitFor();
+ok("two-step sign-in is set up and recorded", true);
+
+const second = await newPage();
+await submitLogin(second, shopper, "first-password-1");
+await second.waitForURL(/two-step/);
+await second.goto(`${WEB}/app/settings`);
+ok("the password alone leads to the code page", second.url() === `${WEB}/two-step?next=%2Fapp%2Fsettings`, second.url());
+const early = await Promise.all([call(second, "/buyer/orders"), call(second, "/profile", "PUT", { preferred_language: "en" })]);
+ok("and opens no data", early.every((r) => r.status === 403 && r.code === "mfa_required"), early);
+await second.fill("main input", "000000");
+await second.click("button[type=submit]");
+ok("a wrong code is refused", /not right or has expired/.test(await alertText(second)));
+await second.fill("main input", totp(secret));
+await second.click("button[type=submit]");
+await second.waitForURL(`${WEB}/app/settings`);
+ok("the code opens the page asked for", (await call(second, "/buyer/orders")).status === 200);
+
+const reset = await newPage();
+await reset.goto(`${WEB}/forgot-password`);
+await reset.fill("input[type=email]", shopper);
+await reset.click("button[type=submit]");
+await reset.waitForURL(/check-email/);
+await reset.goto(await mailLink(shopper, "recovery"));
+await reset.waitForURL(/two-step\?next=%2Freset-password/);
+ok("an emailed reset link still asks for the code", true);
+
+await second.getByLabel("Current password").fill("not-the-password");
+await second.getByLabel("New password", { exact: true }).fill("third-password-3");
+await second.locator("input[autocomplete=new-password]").nth(1).fill("third-password-3");
+await second.getByRole("button", { name: "Change password" }).click();
+await second.getByText("The current password is not right.").waitFor();
+await second.getByLabel("Current password").fill("first-password-1");
+await second.getByRole("button", { name: "Change password" }).click();
+await second.getByText("Password changed. Your other devices are signed out.").waitFor();
+await b.goto(`${WEB}/app/settings`);
+ok("changing the password needs the old one and signs other devices out", /\/login/.test(b.url()) && (await call(second, "/buyer/orders")).status === 200, b.url());
+
+await p.goto(`${WEB}/app/settings`);
+const third = await signedIn(person, "second-password-2");
+await third.goto(`${WEB}/app/settings`);
+await third.getByRole("button", { name: "Sign out of all devices" }).click();
+await third.getByRole("dialog").getByRole("button", { name: "Sign out of all devices" }).click();
+await third.waitForURL(/\/login/);
+await p.goto(`${WEB}/app`);
+ok("sign out of all devices ends the other session too", /\/login/.test(p.url()), p.url());
+
+const signInAs = async (email, password) => { await submitLogin(third, email, password); return alertText(third); };
+const answers = { [outsiderEmail]: [], [`nobody-${run}@example.test`]: [] };
+for (const email of Object.keys(answers)) for (let i = 0; i < 10; i++) answers[email].push(await signInAs(email, "wrong-password"));
+const [known, unknown] = Object.values(answers);
+ok("ten wrong passwords, the same answers with and without an account", known.join() === unknown.join() && /Incorrect/.test(known[8]) && /Too many attempts/.test(known[9]), answers);
+ok("then even the right password must wait", /Too many attempts/.test(await signInAs(outsiderEmail, "first-password-1")));
+
+const write = (origin) => fetch(`${WEB}/api/v1/factories/${FACTORY}/members`, { method: "POST", body: "{}",
+  headers: { authorization: `Bearer ${jwt}`, "content-type": "application/json", ...(origin ? { origin } : {}) } }).then(async (r) => (await r.json()).error.code);
+const origins = await Promise.all([write("https://evil.example"), write("null"), write(WEB), write()]);
+ok("a write sent from another site is refused", origins[0] === "bad_origin" && origins[1] === "bad_origin" && origins[2] !== "bad_origin" && origins[3] !== "bad_origin", origins);
+const upload = (path, body, name, type) => { const f = new FormData(); f.set("file", new Blob([body], { type }), name); f.set("mapping", "{}"); f.set("title", "A document"); f.set("doc_type", "internal"); f.set("language", "en");
+  return fetch(`${WEB}/api/v1/factories/${FACTORY}/${path}`, { method: "POST", headers: { authorization: `Bearer ${jwt}` }, body: f }).then((r) => r.status); };
+const exe = new Uint8Array([0x4d, 0x5a, 0x90, 0, 3, 0]);
+const fakes = await Promise.all([upload("bills", exe, "bill.pdf", "application/pdf"), upload("uploads/preview", exe, "a.csv", "text/csv"), upload("uploads/csv", exe, "a.csv", "text/csv"),
+  upload("uploads/production", exe, "a.xlsx", "text/csv"), upload("kb/documents", exe, "a.pdf", "application/pdf")]);
+ok("a program renamed to a bill, sheet or document is refused", fakes.every((s) => s === 415), fakes);
+
+const page = await fetch(`${WEB}/login`), policy = page.headers.get("content-security-policy") ?? "";
+ok("security headers are sent", /'nonce-[^']+' 'strict-dynamic'/.test(policy) && !/script-src[^;]*unsafe/.test(policy) && /max-age/.test(page.headers.get("strict-transport-security") ?? "") && /camera=\(\)/.test(page.headers.get("permissions-policy") ?? ""), policy);
+ok("the page policy blocked nothing of ours", cspErrors.length === 0, cspErrors);
+await outsider.goto(`${WEB}/app`);
+ok("and stops an injected script", await outsider.evaluate(() => { document.body.insertAdjacentHTML("beforeend", '<img src=x onerror="window.hacked=1">'); return new Promise((r) => setTimeout(() => r(window.hacked === undefined), 500)); }));
 
 await browser.close();
 console.log(failed ? `\n${failed} FAILED` : "\nAll passed");

@@ -6,7 +6,8 @@ import { useTranslation } from "react-i18next";
 import { AuthLink, AuthNotice, AuthTitle } from "./AuthParts";
 import { GoogleButton } from "./GoogleButton";
 import { Button, Input } from "@/components/ui";
-import { authMessage, callbackError, safeNext, type AuthMessage } from "@/lib/auth-rules";
+import { callbackError, safeNext, type AuthMessage } from "@/lib/auth-rules";
+import { passwordSignIn } from "@/lib/password-sign-in";
 import { browserClient } from "@/lib/supabase-browser";
 
 export function LoginForm({ google }: { google: boolean }) {
@@ -22,10 +23,10 @@ export function LoginForm({ google }: { google: boolean }) {
     e.preventDefault();
     setBusy(true);
     setError(null);
-    const { error } = await browserClient().auth.signInWithPassword({ email: email.trim(), password });
-    if (error) {
+    const problem = await passwordSignIn(browserClient(), email.trim(), password);
+    if (problem) {
       setBusy(false);
-      return setError(authMessage(error));
+      return setError(problem);
     }
     // bring back the language saved in the user's profile (sets the gt_lang cookie)
     await fetch("/api/v1/profile", { credentials: "same-origin" }).catch(() => null);

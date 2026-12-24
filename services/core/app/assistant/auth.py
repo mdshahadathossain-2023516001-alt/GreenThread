@@ -60,7 +60,8 @@ def optional_user(authorization: str | None = Header(default=None)) -> dict | No
 def as_user(conn, claims: dict):
     """Run statements as the user (role authenticated + JWT claims) inside the current transaction."""
     conn.execute("select set_config('request.jwt.claims', %s, true)",
-                 (json.dumps({"sub": claims["sub"], "role": "authenticated", "email": claims.get("email")}),))
+                 (json.dumps({"sub": claims["sub"], "role": "authenticated", "email": claims.get("email"),
+                              "aal": claims.get("aal")}),))   # aal: the database asks for two-step sign-in where it is on
     conn.execute("set local role authenticated")
     try:
         yield conn

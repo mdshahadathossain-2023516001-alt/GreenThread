@@ -10,6 +10,11 @@ export const PASSWORD_MAX_BYTES = 72;
 
 export const RESET_PATH = "/reset-password";
 
+/** After the code of two-step sign-in: the app, or the new password. */
+export function afterCode(next: string | null | undefined): string {
+  return next === RESET_PATH ? RESET_PATH : safeNext(next);
+}
+
 /** Where to go after signing in: a path inside the app, or /app. Anything else
  *  (another site, "//host", "/\host", "/apple") is ignored. */
 export function safeNext(next: string | null | undefined): string {
@@ -33,7 +38,7 @@ export function passwordError(password: string): FieldError | null {
 }
 
 export type AuthMessage = "failed" | "not_confirmed" | "exists" | "rate_limited" | "link_invalid"
-  | "password_weak" | "password_same" | "google_unverified" | "google_failed" | "generic";
+  | "password_weak" | "password_same" | "google_unverified" | "google_failed" | "code_wrong" | "generic";
 
 type AuthErrorLike = { code?: string; status?: number };
 
@@ -49,6 +54,8 @@ export function authMessage(e: AuthErrorLike): AuthMessage {
     case "weak_password": return "password_weak";
     case "same_password": return "password_same";
     case "provider_email_needs_verification": return "google_unverified";
+    case "mfa_verification_failed":
+    case "mfa_challenge_expired": return "code_wrong";
     case "otp_expired":
     case "session_not_found":
     case "session_expired": return "link_invalid";

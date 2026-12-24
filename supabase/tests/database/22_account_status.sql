@@ -20,7 +20,7 @@ select public.set_order_allocations('00000000-0000-4000-8000-0000000000a1',
 select pg_temp.approve(id) from public.passports where order_id = '00000000-0000-4000-8000-0000000000a1' and status = 'draft';
 
 create function pg_temp.act_as(n text) returns void language sql as $$
-  select set_config('request.jwt.claims', json_build_object('sub', 'c0000000-0000-4000-8000-0000000000' || n, 'role', 'authenticated')::text, true);
+  select set_config('request.jwt.claims', json_build_object('sub', 'c0000000-0000-4000-8000-0000000000' || n, 'role', 'authenticated', 'aal', case n when 'aa' then 'aal2' else 'aal1' end)::text, true);
 $$;
 -- run a statement as the signed-in user; returns the error's hint, else its message, else 'ok'
 create function pg_temp.try(q text) returns text language plpgsql as $$
@@ -144,7 +144,7 @@ select pg_temp.act_as('01');
 do $$ begin
   assert public.is_member('f0000000-0000-4000-8000-000000000001', array['factory_admin']), 'access is back';
   assert pg_temp.try($q$update public.factories set city = 'Gazipur' where id = 'f0000000-0000-4000-8000-000000000001'$q$) = 'ok';
-  assert (select count(*) from public.auth_events) = 4, 'sees own events';
+  assert (select count(*) from public.auth_events where event = 'STATUS_CHANGED') = 4, 'sees own events';
   assert pg_temp.try('select detail from public.auth_events') like 'permission denied%', 'but not the internal reason';
 end $$;
 select pg_temp.act_as('aa');
@@ -154,8 +154,8 @@ do $$ begin
 end $$;
 reset role;
 do $$ begin
-  assert (select detail ->> 'from' || '>' || (detail ->> 'to') from public.auth_events order by id limit 1) = 'active>restricted'
-     and (select bool_and(actor_id = 'c0000000-0000-4000-8000-0000000000aa') from public.auth_events), 'who changed what';
+  assert (select detail ->> 'from' || '>' || (detail ->> 'to') from public.auth_events where event = 'STATUS_CHANGED' order by id limit 1) = 'active>restricted'
+     and (select bool_and(actor_id = 'c0000000-0000-4000-8000-0000000000aa') from public.auth_events where event = 'STATUS_CHANGED'), 'who changed what';
   assert pg_temp.try('delete from public.auth_events') <> 'ok', 'events are append-only';
 end $$;
 
@@ -171,7 +171,7 @@ do $$ declare missing text; begin
   assert missing is null, 'add the "blocked accounts are shut out" policy to: ' || missing;
   select string_agg(c.relname, ', ') into missing from pg_class c
    where c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'p') and not c.relispartition
-     and c.relname not in ('profiles', 'platform_admins', 'auth_events', 'rate_limits', 'mcp_tool_calls')
+     and c.relname not in ('profiles', 'platform_admins', 'auth_events', 'login_attempts', 'rate_limits', 'mcp_tool_calls')
      and not exists (select 1 from pg_trigger g where g.tgrelid = c.oid and g.tgname = 'account_must_be_active');
   assert missing is null, 'add the account_must_be_active trigger to: ' || missing;
 end $$;
