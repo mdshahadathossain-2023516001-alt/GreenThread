@@ -4,7 +4,7 @@ Dec 24, 2026 · @Riyad
 
 This single plan replaces the separate authentication plan and roles and security plan: it brings ProjectBridge-style sign-in to GreenThread, lets admins assign roles, keeps admin rights under strict Supabase control, and fixes the security issues found in the code.
 
-> **Changed on Dec 24, 2026:** every account is a buyer, and a factory shares an order with a buyer’s email. The parts below about `buyer_admin`, buyer organisations, their verification, buyer invites and their screens no longer apply.
+> **Changed on Dec 24, 2026:** every account is a buyer, and a factory shares an order with a buyer’s email. The parts below about `buyer_admin`, buyer organisations, their verification, buyer invites and their screens no longer apply. Every signed-in buyer also sees the product catalogue: only products a factory admin chose to list, each with a published passport.
 
 ## Context
 

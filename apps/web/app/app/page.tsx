@@ -1,13 +1,14 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { MyInvites, type MyInvite } from "@/components/app/MyInvites";
+import { Catalogue } from "@/components/app/Catalogue";
 import { SharedOrders } from "@/components/app/SharedOrders";
 import { intlLocale } from "@/lib/i18n/config";
 import { getT } from "@/lib/i18n/server";
 import { SOURCE_TYPES, sourceShares, type SourceType } from "@/lib/figure";
 import { serverClient } from "@/lib/supabase-server";
 
-// /app: everyone is a buyer, so the orders shared with them; for factory staff, choose a factory. Each card shows the factory's tariff class and this
+// /app: everyone is a buyer, so the product catalogue and the orders shared with them; for factory staff, choose a factory. Each card shows the factory's tariff class and this
 // month's emissions with their data sources. All reads go through the user's own
 // session (RLS): tariffs, tariff_templates, and the same emissions_summary
 // function the dashboard's /api/v1 route uses.
@@ -63,7 +64,12 @@ export default async function FactoryPicker() {
     <div className="space-y-6">
       {!!factories?.length && <h1 className="font-display text-h2 font-medium text-heading">{t("choose_factory")}</h1>}
       {invites.length > 0 && <MyInvites invites={invites} />}
-      {(hasShared || !factories?.length) && <SharedOrders email={auth.user!.email ?? ""} />}
+      {(hasShared || !factories?.length) && (
+        <>
+          <Catalogue />
+          <SharedOrders email={auth.user!.email ?? ""} />
+        </>
+      )}
       {!!factories?.length && (
         <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {factories.map((f) => {

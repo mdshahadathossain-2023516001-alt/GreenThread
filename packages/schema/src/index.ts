@@ -147,6 +147,8 @@ export const Share = z.object({
   share_fields: z.array(z.enum(SHARE_FIELDS)).min(1).optional(),
 }).refine((s) => !s.buyer_email !== !s.buyer_org_id, { message: "give buyer_email or buyer_org_id", path: ["buyer_email"] });
 
+export const ListProduct = z.object({ listed: z.boolean() });
+
 export const SubmitPassport = z.object({});
 export const ReviewPassport = z
   .object({

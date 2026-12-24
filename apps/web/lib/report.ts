@@ -43,7 +43,7 @@ type Payload = {
 
 export { siteUrl };
 
-export function verifyUrl(p: PassportRow): string | null {
+export function verifyUrl(p: Pick<PassportRow, "public_slug">): string | null {
   return p.public_slug ? `${siteUrl()}/p/${p.public_slug}` : null;
 }
 
@@ -119,7 +119,7 @@ const fmt = (n: number | undefined | null, digits = 1) =>
   n == null || !Number.isFinite(n) ? "-" : n.toLocaleString("en-US", { maximumFractionDigits: digits, minimumFractionDigits: digits });
 const pct = (n: number | undefined | null) => (n == null ? "-" : `${(n * 100).toFixed(1)}%`);
 
-export async function reportPdf(p: PassportRow): Promise<Uint8Array> {
+export async function reportPdf(p: Omit<PassportRow, "id" | "order_id" | "factory_id">): Promise<Uint8Array> {
   const pl = (p.payload ?? {}) as Payload;
   const doc = await PDFDocument.create();
   doc.setTitle(pdfSafe(`Carbon passport ${pl.order?.po_number ?? ""}`));

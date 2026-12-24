@@ -128,5 +128,20 @@
     "stop_body": "{{buyer}} can no longer see it in GreenThread. The public passport page stays open to anyone who has its link or QR code.",
     "stopped": "No longer shared with {{buyer}}.",
     "since": "since {{date}}"
+  },
+  "catalogue": {
+    "title": "Product catalogue",
+    "on": "In the catalogue",
+    "off": "Not in the catalogue",
+    "help": "Every signed-in buyer sees the product name, your factory and city, the CO₂e per piece, and the passport.",
+    "draft": "Publish the passport first. Then you can add this product to the catalogue.",
+    "add": "Add to catalogue",
+    "add_title": "Show this product to all buyers?",
+    "add_body": "Anyone with a GreenThread account will see it and can open its passport. The passport page also shows the PO number and the quantity. Bills, tariffs and other buyers stay private.",
+    "added": "The product is in the catalogue.",
+    "remove": "Take off",
+    "remove_title": "Take this product off the catalogue?",
+    "remove_body": "Buyers no longer see it in the catalogue. The passport page stays open to anyone who has its link or QR code, and buyers you shared the order with still see it.",
+    "removed": "The product is no longer in the catalogue."
   }
 }
