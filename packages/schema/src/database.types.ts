@@ -580,6 +580,30 @@ export type Database = {
         };
         Relationships: [];
       };
+      catalogue_listings: {
+        Row: {
+          id: string;
+          order_id: string;
+          factory_id: string;
+          listed_by: string | null;
+          listed_at: string;
+        };
+        Insert: {
+          id?: string;
+          order_id: string;
+          factory_id: string;
+          listed_by?: string | null;
+          listed_at?: string;
+        };
+        Update: {
+          id?: string;
+          order_id?: string;
+          factory_id?: string;
+          listed_by?: string | null;
+          listed_at?: string;
+        };
+        Relationships: [];
+      };
       emission_factors: {
         Row: {
           id: string;
@@ -2182,6 +2206,7 @@ export type Database = {
       order_emission_parts: { Args: { p_order: string; p_from?: string | null; p_to?: string | null }; Returns: { bucket: string | null; line_id: string | null; energy_source: Database["public"]["Enums"]["energy_source"] | null; unit: string | null; share: number | null; energy: number | null; energy_raw: number | null; energy_filled: number | null; energy_estimated: number | null; energy_simulated: number | null; kg_co2e: number | null; kg_missing_factor: number | null; factor_ids: string[] | null }[] };
       payload_digest: { Args: { p: Json }; Returns: string };
       platform_admin_needs_code: { Args: Record<PropertyKey, never>; Returns: boolean };
+      product_catalogue: { Args: Record<PropertyKey, never>; Returns: { id: string | null; listed_at: string | null; public_slug: string | null; product: string | null; factory: string | null; city: string | null; country: string | null; kg_co2e_per_piece: number | null; source_type: string | null; data_quality: Json | null; published_at: string | null }[] };
       publish_passport: { Args: { p_passport: string; p_payload: Json; p_sha256: string; p_signature: string; p_key_id: string; p_slug: string; p_published_at: string; p_actor: string; p_reason?: string | null }; Returns: Database["public"]["Tables"]["passports"]["Row"] };
       pv: { Args: { p_value: number; p_measured: number; p_bill: number; p_estimated: number; p_simulated: number; p_ref: string; p_factor_ids?: string[] | null; p_digits?: number | null }; Returns: Json };
       pv_value: { Args: { j: Json }; Returns: number };

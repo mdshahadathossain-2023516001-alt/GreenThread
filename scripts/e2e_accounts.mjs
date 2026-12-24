@@ -187,8 +187,9 @@ await admin.getByLabel("Buyer’s email").fill(shopper.toUpperCase());
 await admin.getByRole("button", { name: "Share", exact: true }).click();
 await admin.getByRole("button", { name: `Stop sharing: ${shopper}` }).waitFor();
 await b.goto(`${WEB}/app`);
-await b.getByRole("link", { name: "Open the passport" }).waitFor();
-ok("the buyer sees the order", (await main(b)).includes(order.po_number));
+const mine = b.getByRole("region", { name: "Shared with you" });
+await mine.getByRole("link", { name: "Open the passport" }).waitFor();
+ok("the buyer sees the order", (await mine.innerText()).includes(order.po_number));
 const [pdf, others] = await Promise.all([b.request.get(`${WEB}/api/v1/orders/${order.id}/report.pdf`), call(outsider, "/buyer/orders")]);
 ok("and its report; nobody else does", pdf.status() === 200 && others.data.length === 0, [pdf.status(), others]);
 ok("a buyer cannot see who else it is shared with", (await call(b, share)).status === 404);
@@ -198,6 +199,36 @@ await admin.getByRole("button", { name: `Stop sharing: ${shopper}` }).waitFor({ 
 await b.goto(`${WEB}/app`);
 await b.getByText("No order is shared with you yet").waitFor();
 ok("until the factory stops sharing", (await call(b, share)).status === 404);
+
+// ---- the product catalogue: a factory admin lists a product, every buyer sees it
+const listing = `/orders/${order.id}/catalogue`, slug = details[shared.indexOf(order)].data.passport.public_slug;
+const listed = async (who) => (await call(who, "/catalogue?limit=100")).data.find((x) => x.verify_url.endsWith(`/${slug}`));
+const reportOf = (who) => who.request.get(`${WEB}/api/v1/catalogue/${slug}/report.pdf`).then((r) => r.status());
+await call(admin, listing, "PUT", { listed: false });   // left over from an earlier run
+ok("a published product is not listed by itself", !(await listed(b)) && await reportOf(b) === 404);
+const refused = await Promise.all([call(energy, listing, "PUT", { listed: true }), call(b, listing, "PUT", { listed: true }), call(outsider, listing)]);
+ok("only the factory admin lists it", refused[0].status >= 403 && refused[1].status === 404 && refused[2].status === 404, refused);
+const unpublished = shared.find((_, i) => details[i].data?.passport?.status !== "published");
+if (unpublished) ok("not before its passport is published", (await call(admin, `/orders/${unpublished.id}/catalogue`, "PUT", { listed: true })).status === 409);
+await admin.goto(`${WEB}/app/f/${FACTORY}/orders/${order.id}`);
+await admin.getByRole("button", { name: "Add to catalogue" }).click();
+const ask = admin.getByRole("dialog");
+ok("the admin is told what the passport page shows", /PO number and the quantity/.test(await ask.innerText()));
+await ask.getByRole("button", { name: "Add to catalogue" }).click();
+await admin.getByText(/^\W*In the catalogue$/).waitFor();
+await b.goto(`${WEB}/app`);
+await b.getByRole("region", { name: "Products" }).getByRole("link", { name: `Open the passport: ${order.product}` }).first().waitFor();
+const item = await listed(outsider), shown = await b.getByRole("region", { name: "Products" }).innerText();
+ok("every buyer sees the product, verified, with its footprint", !!item?.verified && item.kg_co2e_per_piece > 0 && shown.includes("Verified passport") && shown.includes(order.product), item);
+ok("but no PO number, quantity or order", !JSON.stringify(item).includes(order.po_number) && !shown.includes(order.po_number) && !("pieces" in item) && (await call(b, "/buyer/orders")).data.length === 0, item);
+ok("with its report; the order's own stays closed", await reportOf(b) === 200 && (await b.request.get(`${WEB}/api/v1/orders/${order.id}/report.pdf`)).status() === 404);
+const visitor = await browser.newContext();
+ok("a visitor who is not signed in sees no catalogue", (await visitor.request.get(`${WEB}/api/v1/catalogue`)).status() === 401);
+await visitor.close();
+await admin.getByRole("button", { name: "Take off" }).click();
+await admin.getByRole("dialog").getByRole("button", { name: "Take off" }).click();
+await admin.getByText(/^\W*Not in the catalogue$/).waitFor();
+ok("taking it off works at once", !(await listed(b)) && await reportOf(b) === 404);
 
 // ---- sign-in security
 /** The code an authenticator app shows for `secret` (RFC 6238). */

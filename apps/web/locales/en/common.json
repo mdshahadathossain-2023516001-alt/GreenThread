@@ -171,5 +171,13 @@
     "pdf": "Report (PDF)",
     "json": "Data (JSON)",
     "more": "Show more"
+  },
+  "catalogue": {
+    "title": "Products",
+    "help": "Garments from factories on GreenThread, each with a signed carbon passport. Prices and orders are not handled here: contact the factory to buy.",
+    "none": "No products are listed yet",
+    "none_body": "Products appear here when a factory adds them to the catalogue.",
+    "verified": "Verified passport",
+    "unverified": "Could not be verified"
   }
 }

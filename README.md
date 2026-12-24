@@ -282,6 +282,9 @@ or the Supabase session cookies.
 | `GET /orders/{id}/share` | factory_admin, merchandiser, auditor | who the order is shared with |
 | `POST /orders/{id}/share` | factory_admin | `{buyer_email, action: grant\|revoke}` (or `buyer_org_id`, from before sharing by email) |
 | `GET /orders/{id}/report.pdf`, `report.json` | factory roles, buyer with access | drafts are marked DRAFT and only factory roles can see them |
+| `GET /orders/{id}/catalogue` | factory_admin, merchandiser, auditor | is the product in the catalogue |
+| `PUT /orders/{id}/catalogue` | factory_admin | `{listed: true\|false}`; needs a published passport |
+| `GET /catalogue`, `GET /catalogue/{slug}/report.pdf` | signed in | products that factories listed: name, factory, city, CO2e per piece, passport; no PO number or quantity (the public passport page does show them) |
 | `GET /buyer/orders` | signed in | orders shared with the caller's confirmed email |
 | `GET /invites`, `POST /invites/{inviteId}` | signed in | your own waiting invites; `{accept: true\|false}` |
 | `POST /factories`, `POST /buyer-orgs` | nobody | always 403: made only in Supabase (see Accounts and sign-in) |
@@ -342,7 +345,8 @@ asks for the code of two-step sign-in. `/app/settings` is a person's own securit
   in with that email, confirms it, and accepts or declines at `/app`. The inviting admin gets
   the same answer whether or not the email has an account. An invite works for 7 days; the
   admin copies its link, renews it or cancels it. GreenThread does not email invites.
-- **Everyone is a buyer.** A new account is a buyer and sees nothing until a factory admin
+- **Everyone is a buyer.** A new account is a buyer. It sees the product catalogue (only what a
+  factory admin listed, `20261225000001_product_catalogue.sql`), and no order until a factory admin
   shares an order with its email, on the order's page. Only the person with that confirmed
   email then sees the published passport at `/app`, until the factory stops sharing
   (`20261224000005_everyone_is_a_buyer.sql`). Factory roles come on top, by invite. There is no

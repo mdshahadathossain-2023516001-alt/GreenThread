@@ -42,7 +42,7 @@ export function SharedOrders({ email }: { email: string }) {
 
   return (
     <section aria-label={t("shared.title")} className="space-y-3">
-      <h1 className="font-display text-h2 font-medium text-heading">{t("shared.title")}</h1>
+      <h2 className="font-display text-h3 font-medium text-heading">{t("shared.title")}</h2>
       {first.error ? <LoadError error={first.error} onRetry={first.reload} />
         : first.loading ? <SkeletonGroup><Skeleton className="h-40 w-full rounded-card" /></SkeletonGroup>
         : !rows.length ? <EmptyState title={t("shared.none")} body={t("shared.none_body", { email })} />
@@ -51,7 +51,7 @@ export function SharedOrders({ email }: { email: string }) {
             {rows.map((r) => (
               <li key={r.order.id} className="flex flex-col rounded-card border border-line bg-surface p-5">
                 {r.factory && <p className="ledger text-subtle">{r.factory}</p>}
-                <h2 className="mt-1 break-words font-semibold text-heading">{r.order.product}</h2>
+                <h3 className="mt-1 break-words font-semibold text-heading">{r.order.product}</h3>
                 <p className="text-sm text-muted">{t("shared.po", { po: r.order.po_number, pieces: f.num(r.order.pieces ?? 0) })}</p>
                 {r.passport ? (
                   <>
