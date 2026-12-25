@@ -8,11 +8,15 @@ key points that each name the payload figure they state. Python then checks:
 A text that fails is rejected and regenerated, three attempts at most. Only a
 verified text is stored for display, tied to the digest of the payload it
 describes, so it disappears from the public page if the payload changes.
+
+When the strong model is overloaded or too slow, the fallback model writes the text
+(models.fallback_for); the same checks apply to it.
 """
 from __future__ import annotations
 
 import json
 import logging
+import time
 
 from ..assistant.agent import unverified_numbers
 from ..assistant.reference import factors_markdown
@@ -22,6 +26,10 @@ from .schemas import PassportText
 
 log = logging.getLogger("greenthread.ai.passport")
 MAX_ATTEMPTS = 3
+# A person waits for this text, and the web app gives up after 240 s: each call gets
+# CALL_S, then the fallback model is tried (two languages take longer than an answer)
+CALL_S = 60.0
+TEXT_S = 210.0
 SCALES = (1, 100)            # as printed, or a share as a percent
 
 
@@ -68,12 +76,13 @@ def generate(conn, passport_id: str, user_id: str | None = None, client=None) ->
     problems: list[str] = []
     out = None
     attempt = 0
+    deadline = time.monotonic() + TEXT_S
     for attempt in range(1, MAX_ATTEMPTS + 1):
         msg = content if not problems else (content + "\n\nYour previous text was rejected: " + "; ".join(problems)
                                             + ". Write it again using only numbers and paths from the payload.")
-        out = ai.structured_call(conn, ai.Request(task="passport_writer", system=system, content=msg, schema=PassportText,
-                                                  max_tokens=4096), factory_id=p["factory_id"], user_id=user_id,
-                                 ref=passport_id, client=client)
+        req = ai.Request(task="passport_writer", system=system, content=msg, schema=PassportText, max_tokens=4096,
+                         timeout=CALL_S, deadline=deadline)
+        out = ai.structured_call(conn, req, factory_id=p["factory_id"], user_id=user_id, ref=passport_id, client=client)
         problems = check(out, payload)
         if not problems:
             break
@@ -85,7 +94,7 @@ def generate(conn, passport_id: str, user_id: str | None = None, client=None) ->
            values (%s, %s, %s, %s, %s, %s, %s::jsonb, %s, %s::jsonb, %s, %s) returning id::text as id, created_at""",
         (passport_id, p["factory_id"], p["digest"], status, out.summary_en if not problems else None,
          out.summary_bn if not problems else None, json.dumps([x.model_dump() for x in out.points] if not problems else []),
-         attempt, json.dumps(problems), ai.model_for("passport_writer"), user_id)).fetchone()
+         attempt, json.dumps(problems), req.used_model, user_id)).fetchone()
     result = {"id": row["id"], "status": status, "attempts": attempt, "problems": problems, "created_at": row["created_at"]}
     if not problems:
         result.update(out.model_dump())
