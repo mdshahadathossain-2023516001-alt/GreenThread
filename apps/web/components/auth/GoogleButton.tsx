@@ -3,12 +3,13 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui";
-import { authMessage, safeNext, type AuthMessage } from "@/lib/auth-rules";
+import { authProblem } from "@/lib/auth-problem";
+import { GOOGLE_NEXT_COOKIE, safeNext, type AuthMessage } from "@/lib/auth-rules";
 import { browserClient } from "@/lib/supabase-browser";
 
 /** "or" and "Continue with Google", for the sign-in and sign-up screens. Supabase
  *  Auth links the Google account by Google ID, then by verified email, or creates
- *  a new account without a role. Google returns to /auth/callback. */
+ *  a new buyer account. Google returns to /auth/callback. */
 export function GoogleButton({ next, email, onError }: { next: string | null; email: string; onError: (e: AuthMessage | null) => void }) {
   const { t } = useTranslation("auth");
   const [busy, setBusy] = useState(false);
@@ -16,20 +17,19 @@ export function GoogleButton({ next, email, onError }: { next: string | null; em
   async function start() {
     setBusy(true);
     onError(null);
-    const back = new URL("/auth/callback", window.location.origin);
-    back.searchParams.set("via", "google");
-    back.searchParams.set("next", safeNext(next));
+    // kept here, not in the return address, which must match Supabase's redirect list exactly
+    document.cookie = `${GOOGLE_NEXT_COOKIE}=${encodeURIComponent(safeNext(next))}; Path=/auth/callback; Max-Age=900; SameSite=Lax${window.location.protocol === "https:" ? "; Secure" : ""}`;
     const { error } = await browserClient().auth.signInWithOAuth({
       provider: "google",
       options: {
-        redirectTo: back.toString(),
+        redirectTo: `${window.location.origin}/auth/callback`,
         // always ask which account: factory computers are often shared
         queryParams: { prompt: "select_account", ...(email.includes("@") ? { login_hint: email.trim() } : {}) },
       },
     });
     if (error) {
       setBusy(false);
-      const m = authMessage(error);
+      const m = authProblem(error);
       onError(m === "generic" ? "google_failed" : m);
     }
   }

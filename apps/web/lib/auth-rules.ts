@@ -1,14 +1,12 @@
-// Rules shared by the auth screens and /auth/callback (docs/greenthread-auth-plan.md).
-// Supabase Auth enforces its own limits too; these give the person a clear message first.
-
-export const NAME_MIN = 2;
-export const NAME_MAX = 80;
-export const PASSWORD_MIN = 8;
-/** Supabase Auth refuses more than 72 bytes (the bcrypt limit), not characters:
- *  a Bangla letter is 3 bytes. */
-export const PASSWORD_MAX_BYTES = 72;
+// Rules shared by the auth screens and the routes behind them
+// (docs/greenthread-auth-roles-security-plan.md). What a form accepts: lib/validation/password.ts.
 
 export const RESET_PATH = "/reset-password";
+/** Where both emails come back to. Supabase accepts only addresses on its redirect list, letter for letter. */
+export const CONFIRM_PATH = "/auth/confirm";
+export const RESET_LINK_PATH = `${CONFIRM_PATH}?next=${RESET_PATH}`;
+/** Holds the page to open after Google, so the return address is always exactly /auth/callback. */
+export const GOOGLE_NEXT_COOKIE = "gt_google_next";
 
 /** After the code of two-step sign-in: the app, or the new password. */
 export function afterCode(next: string | null | undefined): string {
@@ -24,46 +22,22 @@ export function safeNext(next: string | null | undefined): string {
   return u.origin === "http://localhost" && /^\/app(?:\/|$)/.test(u.pathname) ? u.pathname + u.search + u.hash : "/app";
 }
 
-export type FieldError = "name_length" | "password_mismatch";
-
-export function nameError(name: string): FieldError | null {
-  const n = [...name.trim()].length;
-  return n < NAME_MIN || n > NAME_MAX ? "name_length" : null;
-}
-
-export type PasswordProblem = "length" | "lower" | "upper" | "digit" | "symbol" | "long";
-
-/** Everything a new password still needs, in the order shown. The hosted project asks for
- *  the same four kinds of character (Authentication > Passwords), from exactly these sets. */
-export function passwordProblems(password: string): PasswordProblem[] {
-  const missing: [PasswordProblem, boolean][] = [
-    ["length", [...password].length < PASSWORD_MIN],
-    ["upper", !/[A-Z]/.test(password)],
-    ["lower", !/[a-z]/.test(password)],
-    ["digit", !/[0-9]/.test(password)],
-    ["symbol", !/[!@#$%^&*()_+\-=[\]{};'\\:"|<>?,./`~]/.test(password)],
-    ["long", new TextEncoder().encode(password).length > PASSWORD_MAX_BYTES],
-  ];
-  return missing.filter(([, x]) => x).map(([k]) => k);
-}
-
-/** Reasons from login_refused and reset_refused (20261225000002_sign_in_reasons.sql). */
-const REFUSALS = ["wrong_password", "no_account", "no_password", "rate_limited"] as const;
+/** Why no reset email can be sent: reset_refused (20261225000002_sign_in_reasons.sql). */
+const REFUSALS = ["no_account", "rate_limited"] as const;
 export type Refusal = (typeof REFUSALS)[number];
 export const refusal = (x: unknown): Refusal | null => REFUSALS.find((r) => r === x) ?? null;
 
-export type AuthMessage = Refusal | "failed" | "not_confirmed" | "exists" | "link_invalid" | "link_used" | "link_browser"
-  | "password_weak" | "password_leaked" | "password_same" | "email_invalid" | "email_too_soon" | "email_limit" | "signup_closed"
-  | "account_blocked" | "google_unverified" | "google_failed" | "code_wrong" | "offline"
-  | "session_ended" | "code_needed" | "auth_timeout" | "auth_down" | "generic";
+const MESSAGES = [...REFUSALS, "failed", "not_confirmed", "exists", "link_invalid", "link_browser", "password_weak",
+  "password_leaked", "password_same", "email_invalid", "signup_closed", "account_blocked", "google_unverified", "google_failed",
+  "code_wrong", "offline", "session_ended", "code_needed", "generic"] as const;
+export type AuthMessage = (typeof MESSAGES)[number];
+export const isAuthMessage = (x: unknown): x is AuthMessage => MESSAGES.some((m) => m === x);
 
-type AuthErrorLike = { name?: string; code?: string; status?: number; message?: string; reasons?: string[] };
+export type AuthErrorLike = { name?: string; code?: string; status?: number; message?: string; reasons?: string[] };
 
-/** The message for a Supabase Auth error. For an unknown email and for a wrong password
- *  Supabase gives the same error; login_refused tells them apart. */
+/** The message (locales: auth:errors.*) for a Supabase Auth error. A wrong password and an
+ *  unknown email get the same one, as Supabase itself answers. */
 export function authMessage(e: AuthErrorLike): AuthMessage {
-  // the request never reached Supabase
-  if (e.name === "AuthRetryableFetchError" && !e.status) return "offline";
   switch (e.code) {
     case "invalid_credentials": return "failed";
     // only returned when the password was right
@@ -76,8 +50,6 @@ export function authMessage(e: AuthErrorLike): AuthMessage {
     case "signup_disabled":
     case "email_provider_disabled": return "signup_closed";
     case "user_banned": return "account_blocked";
-    // one email a minute for each address, and a limit an hour for the whole project
-    case "over_email_send_rate_limit": return /after \d+ seconds/.test(e.message ?? "") ? "email_too_soon" : "email_limit";
     case "same_password": return "password_same";
     case "provider_email_needs_verification": return "google_unverified";
     case "mfa_verification_failed":
@@ -90,25 +62,38 @@ export function authMessage(e: AuthErrorLike): AuthMessage {
     case "no_authorization":
     case "bad_jwt": return "session_ended";
     case "insufficient_aal": return "code_needed";
-    case "request_timeout":
-    case "hook_timeout": return "auth_timeout";
   }
   if (e.status === 429 || e.code?.startsWith("over_")) return "rate_limited";
   if (e.name === "AuthSessionMissingError") return "session_ended";
-  return e.status && e.status >= 500 ? "auth_down" : "generic";
+  // the request never arrived, or Supabase has a fault
+  if (e.name === "AuthRetryableFetchError" || e.code === "request_timeout" || e.code === "hook_timeout" || (e.status ?? 0) >= 500) return "offline";
+  return "generic";
 }
 
-/** The sign-in page's message for /login?error=..., set only by /auth/callback. */
+/** Under which field a message belongs; the others stand above the form. */
+export function messageField(m: AuthMessage | null): "email" | "password" | null {
+  switch (m) {
+    case "exists":
+    case "email_invalid":
+    case "no_account": return "email";
+    case "password_weak":
+    case "password_leaked":
+    case "password_same": return "password";
+    default: return null;
+  }
+}
+
+/** The sign-in page's message for /login?error=..., set only by lib/auth-finish.ts. */
 export function callbackError(error: string | null): AuthMessage | null {
   switch (error) {
-    case "link": return "link_used";
+    case "link": return "link_invalid";
     case "google": return "google_failed";
     case "google_unverified": return "google_unverified";
     default: return null;
   }
 }
 
-/** The forgot-password page's message for ?error=..., set only by /auth/callback. */
+/** The forgot-password page's message for ?error=..., set only by lib/auth-finish.ts. */
 export function resetLinkError(error: string | null): AuthMessage | null {
   return error === "link" ? "link_invalid" : error === "browser" ? "link_browser" : null;
 }

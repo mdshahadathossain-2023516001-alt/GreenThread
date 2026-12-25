@@ -366,3 +366,14 @@ message. Never print or commit a secret.
 
 Then show me the results, the SQL I must run by hand, and ask before starting Phase B.
 ```
+
+## Change on 25 December 2026: sign-up, sign-in and the emails
+
+- Sign-in gives one answer, "Incorrect email or password.", and the database function that told the
+  two apart is closed (`20261225000003_neutral_sign_in.sql`). `/forgot-password` still says when an
+  email has no account: the product owner chose this, within the 10 and 50 tries limits.
+- One password schema for the forms and the server, with a live checklist. Sign-up and the new
+  password go through `/api/v1/auth/*`, which passes on a name and never a role.
+- Emailed links open `/auth/confirm` and carry a token hash, so they work in any browser. A new
+  password needs a session that came from a reset link.
+- Set-up by hand: README, "Accounts and sign-in".

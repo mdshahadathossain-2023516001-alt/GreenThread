@@ -27,25 +27,57 @@ file_size_limit = "20MiB"
 [auth]
 enabled = true
 site_url = "http://localhost:3000"
-additional_redirect_urls = ["http://localhost:3000/auth/callback"]
+# Supabase sends people back only to an address on this list, letter for letter. Hosted:
+# Authentication > URL Configuration holds the same three paths on the live site.
+additional_redirect_urls = [
+  "http://localhost:3000/auth/callback",
+  "http://localhost:3000/auth/confirm",
+  "http://localhost:3000/auth/confirm?next=/reset-password",
+  "http://127.0.0.1:3000/auth/callback",
+  "http://127.0.0.1:3000/auth/confirm",
+  "http://127.0.0.1:3000/auth/confirm?next=/reset-password",
+  "https://greenthread-demo.vercel.app/auth/callback",
+  "https://greenthread-demo.vercel.app/auth/confirm",
+  "https://greenthread-demo.vercel.app/auth/confirm?next=/reset-password",
+]
 jwt_expiry = 3600
 enable_signup = true
+# The same rules as apps/web/lib/validation/password.ts. Hosted: Authentication > Sign In /
+# Providers > Email: minimum length 8, "Lowercase, uppercase letters, digits and symbols".
 minimum_password_length = 8
+password_requirements = "lower_upper_letters_digits_symbols"
 
-# Confirmation is off locally so new accounts work at once; it is ON in the hosted
-# project and must stay on (docs/greenthread-auth-plan.md). Links last 1 hour.
+# Emails an hour for the whole project. The local CLI applies it only with [auth.email.smtp];
+# with Mailpit there is no real limit. Hosted: Supabase's own sender allows only a few and
+# that cannot be raised; with custom SMTP it starts at 30 (Authentication > Rate Limits).
+[auth.rate_limit]
+email_sent = 1000
+
+# A new account must open the emailed link before it can sign in, here as in the hosted
+# project. Local emails arrive in Mailpit (http://127.0.0.1:54324). Links last 1 hour.
 [auth.email]
 enable_signup = true
-enable_confirmations = false
+enable_confirmations = true
 otp_expiry = 3600
 
-# Both emails are in English and Bangla. Their links carry a token hash, so they also
-# work when the email is opened on another device than the one that asked for it.
+# Real email instead of Mailpit: fill this in, set enabled = true and put SMTP_PASS in
+# supabase/.env. Gmail works with an app password (smtp.gmail.com, port 465).
+[auth.email.smtp]
+enabled = false
+host = "smtp.gmail.com"
+port = 465
+user = "you@example.com"
+pass = "env(SMTP_PASS)"
+admin_email = "you@example.com"
+sender_name = "GreenThread"
+
 # two-step sign-in with an authenticator app
 [auth.mfa.totp]
 enroll_enabled = true
 verify_enabled = true
 
+# Both emails are in English and Bangla. Their links carry a token hash, so they also
+# work when the email is opened on another device than the one that asked for it.
 [auth.email.template.confirmation]
 subject = "Confirm your GreenThread email / আপনার ইমেইল নিশ্চিত করুন"
 content_path = "./supabase/templates/confirmation.html"
@@ -54,13 +86,15 @@ content_path = "./supabase/templates/confirmation.html"
 subject = "Reset your GreenThread password / পাসওয়ার্ড রিসেট করুন"
 content_path = "./supabase/templates/recovery.html"
 
-# "Continue with Google". The button appears by itself when this is enabled. To try it
-# locally, set enabled = true and put both values in the environment, never in this file.
-# Google Cloud redirect URI for local use: http://127.0.0.1:54321/auth/v1/callback
+# "Continue with Google". The app shows the button while this is on. Put both values in
+# supabase/.env (see supabase/.env.example), never in this file. Without them the button
+# shows but Google refuses it; set enabled = false to hide it.
+# Google Cloud needs this same redirect URI.
 [auth.external.google]
-enabled = false
+enabled = true
 client_id = "env(SUPABASE_AUTH_EXTERNAL_GOOGLE_CLIENT_ID)"
 secret = "env(SUPABASE_AUTH_EXTERNAL_GOOGLE_SECRET)"
+redirect_uri = "http://127.0.0.1:54321/auth/v1/callback"
 
 # Local inbox (Mailpit): http://127.0.0.1:54324
 [local_smtp]

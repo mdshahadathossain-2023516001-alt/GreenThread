@@ -1,9 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useTranslation } from "react-i18next";
 import { FOCUS } from "@/components/ui/styles";
-import type { PasswordProblem } from "@/lib/auth-rules";
+import { isAuthMessage, type AuthMessage } from "@/lib/auth-rules";
 
 /** Heading of an account screen. */
 export function AuthTitle({ title, children }: { title: string; children?: React.ReactNode }) {
@@ -19,14 +18,18 @@ export function AuthLink({ href, children }: { href: string; children: React.Rea
   return <Link href={href} className={`rounded-sm font-medium text-link underline underline-offset-4 hover:no-underline ${FOCUS}`}>{children}</Link>;
 }
 
-/** What a new password still needs, as one sentence for its field. */
-export function usePasswordText() {
-  const { t } = useTranslation("auth");
-  return (problems: PasswordProblem[]): string | undefined => {
-    if (!problems.length) return undefined;
-    if (problems.includes("long")) return t("errors.password_long");
-    return t("errors.password_needs", { list: problems.map((x) => t(`password_needs.${x}`)).join(", ") });
-  };
+/** Sends one of the account forms to this site's own server. Returns what went wrong, or null:
+ *  a message, and for mistakes in the fields the keys of their messages. */
+export async function send(path: string, body: unknown): Promise<{ message: AuthMessage | null; fields: Record<string, string[]> } | null> {
+  try {
+    const res = await fetch(`/api/v1/auth/${path}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+    if (res.ok) return null;
+    const { error } = await res.json();
+    if (error.code === "fields") return { message: null, fields: error.details };
+    return { message: isAuthMessage(error.code) ? error.code : res.status >= 500 ? "offline" : "generic", fields: {} };
+  } catch {
+    return { message: "offline", fields: {} };
+  }
 }
 
 /** A message above the form: an error is announced at once, a notice politely. */

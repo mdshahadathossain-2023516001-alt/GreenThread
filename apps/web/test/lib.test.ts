@@ -101,15 +101,18 @@ test("every error code a service sends has a text in every language", () => {
   const root = new URL("../../../", import.meta.url).pathname;
   const files = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap((d) =>
     d.isDirectory() ? (["node_modules", ".next", ".venv", "test"].includes(d.name) ? [] : files(join(dir, d.name))) : /\.(ts|py)$/.test(d.name) ? [join(dir, d.name)] : []);
-  const codes = new Set<string>();
+  const codes = new Set<string>(), signIn = new Set<string>();   // the account screens have texts of their own
   for (const f of ["apps/web/lib", "apps/web/app/api", "services/core/app", "supabase/functions"].flatMap((d) => files(join(root, d)))) {
     const src = readFileSync(f, "utf8");
-    for (const m of src.matchAll(/(?:ApiError|fault|err|error)\(\s*\d{3},\s*"(\w+)"|"code": "(\w+)"/g)) codes.add(m[1] ?? m[2]);
+    for (const m of src.matchAll(/(?:ApiError|fault|err|error)\(\s*\d{3},\s*"(\w+)"|"code": "(\w+)"/g)) (/api\/v1\/auth\/|auth-route/.test(f) ? signIn : codes).add(m[1] ?? m[2]);
   }
   assert.ok(codes.size > 30);
   for (const l of ["en", "bn"]) {
     const { errors } = JSON.parse(readFileSync(join(root, `apps/web/locales/${l}/common.json`), "utf8"));
     assert.deepEqual([...codes].filter((c) => !errors[c]), [], l);
+    const auth = JSON.parse(readFileSync(join(root, `apps/web/locales/${l}/auth.json`), "utf8")).errors;
+    // "fields" names the boxes to mend, and "bad_origin" never reaches this site's own pages
+    assert.deepEqual([...signIn].filter((c) => !auth[c] && !["fields", "bad_origin"].includes(c)), [], l);
   }
 });
 

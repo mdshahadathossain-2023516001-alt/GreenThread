@@ -66,7 +66,8 @@ async function signUp(email, password) {
   await p.goto(`${WEB}/signup`);
   await p.fill("input[autocomplete=name]", `Test ${run}`);
   await p.fill("input[type=email]", email);
-  await p.fill("input[type=password]", password);
+  await p.locator("input[type=password]").nth(0).fill(password);
+  await p.locator("input[type=password]").nth(1).fill(password);
   await p.click("button[type=submit]");
   await p.waitForURL(/check-email/);
   await p.goto(await mailLink(email, "type=email"));
@@ -94,24 +95,14 @@ await p.click("button[type=submit]");
 await p.waitForURL(/login\?reset=done/);
 await submitLogin(p, person, "First-password-1");
 await p.waitForSelector("main p[role=alert]");
-ok("the old password stops working", /The password is wrong\./.test(await main(p)));
+ok("the old password stops working", /Incorrect email or password\./.test(await main(p)));
 await submitLogin(p, person, "Second-password-2");
 await p.waitForURL(/\/app/);
 ok("the new password works", true);
 
-// ---- each refusal gives its reason
+// ---- each refusal gives its reason (the forms themselves: scripts/e2e_auth.mjs)
 {
   const q = await newPage(), alert = () => q.locator("main p[role=alert]").first().innerText();
-  await q.goto(`${WEB}/signup`);
-  await q.fill("input[autocomplete=name]", "Test");
-  await q.fill("input[type=email]", `weak-${run}@example.test`);
-  await q.fill("input[type=password]", "no-capital-1");
-  await q.click("button[type=submit]");
-  await q.getByText("This password still needs: a capital letter (A–Z).").waitFor();
-  await q.fill("input[type=password]", "short");
-  await q.click("button[type=submit]");
-  await q.getByText("This password still needs: at least 8 characters, a capital letter (A–Z), a number (0–9), a symbol such as ! or #.").waitFor();
-  ok("sign-up names what the password is missing", true);
   await q.goto(`${WEB}/forgot-password`);
   await q.fill("input[type=email]", `nobody-${run}@example.test`);
   await q.click("button[type=submit]");
@@ -119,12 +110,12 @@ ok("the new password works", true);
   await q.goto(`${WEB}/auth/callback?code=opened-in-another-browser`);
   ok("a confirmation link opened in another browser: confirmed, sign in", /login\?confirmed=1/.test(q.url()) && /Your email is confirmed/.test(await main(q)), q.url());
   await q.goto(`${WEB}/auth/callback?error=access_denied&error_code=otp_expired`);
-  ok("a used confirmation link says so", /already used[^]*just sign in/.test(await alert()));
+  ok("a used confirmation link says so", /invalid or has expired[^]*Just sign in/.test(await alert()));
   await q.goto(`${WEB}/auth/callback?next=%2Freset-password&code=opened-in-another-browser`);
   ok("a reset link opened in another browser says so", /different browser/.test(await alert()));
   await q.route("**/auth/v1/token**", (x) => x.abort());
   await submitLogin(q, person, "Second-password-2");
-  ok("no connection says so", /Check your internet connection/.test(await alert()));
+  ok("no connection says so", /We couldn't reach the server/.test(await alert()));
   await q.context().close();
 }
 
@@ -352,7 +343,7 @@ const signInAs = async (email, password) => { await submitLogin(third, email, pa
 const answers = { [outsiderEmail]: [], [`nobody-${run}@example.test`]: [] };
 for (const email of Object.keys(answers)) for (let i = 0; i < 10; i++) answers[email].push(await signInAs(email, "wrong-password"));
 const [known, unknown] = Object.values(answers);
-ok("a wrong password and an unknown email each say so, nine times", known.slice(0, 9).every((x) => /The password is wrong\.$/.test(x)) && unknown.slice(0, 9).every((x) => /No account uses this email/.test(x)), answers);
+ok("a wrong password and an unknown email get the same answer, nine times", [...known.slice(0, 9), ...unknown.slice(0, 9)].every((x) => /Incorrect email or password\.$/.test(x)), answers);
 ok("the tenth must wait", [known, unknown].every((x) => /Too many attempts/.test(x[9])), answers);
 ok("then even the right password must wait", /Too many attempts/.test(await signInAs(outsiderEmail, "First-password-1")));
 

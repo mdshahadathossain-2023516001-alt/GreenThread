@@ -6,9 +6,9 @@ import { isBlocked } from "../lib/account-status.ts";
 import { fromPostgrest } from "../lib/http.ts";
 import { contentSecurityPolicy } from "../lib/csp.ts";
 import { kindOf } from "../lib/file-type.ts";
-import { needsCode } from "../lib/mfa.ts";
+import { needsCode, tokenClaim } from "../lib/mfa.ts";
 import { foreignOrigin } from "../lib/origin.ts";
-import { afterCode, authMessage, callbackError, googleFailurePath, nameError, passwordProblems, refusal, resetLinkError, safeNext } from "../lib/auth-rules.ts";
+import { afterCode, authMessage, callbackError, googleFailurePath, isAuthMessage, messageField, refusal, resetLinkError, safeNext } from "../lib/auth-rules.ts";
 
 test("next only ever leads into /app", () => {
   for (const ok of ["/app", "/app/", "/app/f/1?tab=x#y", "/app?x=1"]) assert.equal(safeNext(ok), ok);
@@ -18,55 +18,44 @@ test("next only ever leads into /app", () => {
   }
 });
 
-test("names are 2 to 80 characters", () => {
-  assert.equal(nameError(" A "), "name_length");
-  assert.equal(nameError("Al"), null);
-  assert.equal(nameError("ক".repeat(80)), null);
-  assert.equal(nameError("a".repeat(81)), "name_length");
-});
-
-test("a new password is told everything it still needs", () => {
-  assert.deepEqual(passwordProblems(""), ["length", "upper", "lower", "digit", "symbol"]);
-  assert.deepEqual(passwordProblems("green-thread-1"), ["upper"]);
-  assert.deepEqual(passwordProblems("GREEN-THREAD-1"), ["lower"]);
-  assert.deepEqual(passwordProblems("Green-Thread"), ["digit"]);
-  assert.deepEqual(passwordProblems("Green Thread 1"), ["symbol"], "a space is not a symbol for Supabase");
-  assert.deepEqual(passwordProblems("Aa1!aaa"), ["length"]);
-  assert.deepEqual(passwordProblems("Aa1!" + "ক".repeat(22)), []);
-  assert.deepEqual(passwordProblems("Aa1!" + "ক".repeat(23)), ["long"]);
-  // the set Supabase names in its own message
-  for (const c of "!@#$%^&*()_+-=[]{};'\\:\"|<>?,./`~") assert.deepEqual(passwordProblems(`Greenthread1${c}`), [], c);
-  for (const l of ["en", "bn"]) {
-    const d = JSON.parse(readFileSync(new URL(`../locales/${l}/auth.json`, import.meta.url), "utf8"));
-    for (const k of passwordProblems("")) assert.equal(typeof d.password_needs[k], "string");
-    assert.match(d.errors.password_needs, /\{\{list\}\}/);
-  }
-});
-
-test("every error has a message in both languages", () => {
-  const cases = { invalid_credentials: "failed", email_not_confirmed: "not_confirmed", user_already_exists: "exists", email_exists: "exists",
-    weak_password: "password_weak", same_password: "password_same", otp_expired: "link_invalid", over_email_send_rate_limit: "email_limit", email_address_invalid: "email_invalid",
-    signup_disabled: "signup_closed", user_banned: "account_blocked",
-    over_request_rate_limit: "rate_limited", provider_email_needs_verification: "google_unverified", unexpected_failure: "generic",
-    bad_jwt: "session_ended", insufficient_aal: "code_needed", request_timeout: "auth_timeout" };
-  for (const [code, message] of Object.entries(cases)) {
-    assert.equal(authMessage({ code }), message);
-    for (const l of ["en", "bn"]) {
-      const d = JSON.parse(readFileSync(new URL(`../locales/${l}/auth.json`, import.meta.url), "utf8"));
-      assert.equal(typeof d.errors[message], "string", `${l}: ${message}`);
-    }
+test("every error code has its message in both languages", () => {
+  const cases = {
+    invalid_credentials: ["failed", "Incorrect email or password."],
+    email_not_confirmed: ["not_confirmed", "Please confirm your email first. Check your inbox and spam folder."],
+    user_already_exists: ["exists", "An account with this email may already exist. Try signing in or resetting your password."],
+    email_exists: ["exists"], weak_password: ["password_weak"],
+    over_email_send_rate_limit: ["rate_limited", "Too many attempts. Please wait a few minutes and try again."],
+    over_request_rate_limit: ["rate_limited"],
+    same_password: ["password_same", "Your new password must be different from your old one."],
+    otp_expired: ["link_invalid", "This link is invalid or has expired. Please request a new one."],
+    request_timeout: ["offline", "We couldn't reach the server. Check your connection and try again."],
+    email_address_invalid: ["email_invalid"], signup_disabled: ["signup_closed"], user_banned: ["account_blocked"],
+    provider_email_needs_verification: ["google_unverified"], bad_jwt: ["session_ended"], insufficient_aal: ["code_needed"],
+    a_code_from_the_future: ["generic"],
+  };
+  const texts = Object.fromEntries(["en", "bn"].map((l) => [l, JSON.parse(readFileSync(new URL(`../locales/${l}/auth.json`, import.meta.url), "utf8")).errors]));
+  for (const [code, [message, en]] of Object.entries(cases)) {
+    assert.equal(authMessage({ code }), message, code);
+    assert.ok(isAuthMessage(message));
+    if (en) assert.equal(texts.en[message], en);
+    assert.match(texts.bn[message], /[\u0980-\u09ff]/);
   }
   assert.equal(authMessage({ status: 429 }), "rate_limited");
   assert.equal(authMessage({ name: "AuthRetryableFetchError", status: 0 }), "offline");
-  assert.equal(authMessage({ name: "AuthRetryableFetchError", status: 503 }), "auth_down");
+  assert.equal(authMessage({ name: "AuthRetryableFetchError", status: 503 }), "offline");
+  assert.equal(authMessage({ code: "unexpected_failure", status: 500 }), "offline");
   assert.equal(authMessage({ code: "weak_password", reasons: ["pwned"] }), "password_leaked");
-  assert.equal(authMessage({ code: "over_email_send_rate_limit", message: "For security purposes, you can only request this after 41 seconds." }), "email_too_soon");
+  assert.equal(messageField("exists"), "email");
+  assert.equal(messageField("password_same"), "password");
+  assert.equal(messageField("failed"), null, "a refused sign-in belongs to neither field");
 });
 
 test("sign-up sends a name and never a role", () => {
-  const src = readFileSync(new URL("../components/auth/SignupForm.tsx", import.meta.url), "utf8");
-  assert.match(src, /data: \{ name: name\.trim\(\) \}/);
-  assert.doesNotMatch(src, /role\s*:/);
+  const form = readFileSync(new URL("../components/auth/SignupForm.tsx", import.meta.url), "utf8");
+  const server = readFileSync(new URL("../app/api/v1/auth/sign-up/route.ts", import.meta.url), "utf8");
+  assert.match(form, /send\("sign-up", \{ name, email, password: pw\.password \}\)/);
+  assert.match(server, /data: \{ name \}/);
+  for (const src of [form, server]) assert.doesNotMatch(src, /role\s*:/);
 });
 
 test("Google sign-in problems lead to the sign-in page with the right message", () => {
@@ -76,12 +65,12 @@ test("Google sign-in problems lead to the sign-in page with the right message", 
   assert.equal(path("error=server_error&error_code=unexpected_failure"), "/login?error=google");
   assert.equal(callbackError("google_unverified"), "google_unverified");
   assert.equal(callbackError("google"), "google_failed");
-  assert.equal(callbackError("link"), "link_used");
+  assert.equal(callbackError("link"), "link_invalid");
   assert.equal(resetLinkError("link"), "link_invalid");
   assert.equal(resetLinkError("browser"), "link_browser");
   assert.equal(resetLinkError("x"), null);
-  for (const r of ["wrong_password", "no_account", "no_password", "rate_limited"]) assert.equal(refusal(r), r);
-  for (const r of [null, true, "generic", "<script>"]) assert.equal(refusal(r), null);
+  for (const r of ["no_account", "rate_limited"]) assert.equal(refusal(r), r);
+  for (const r of [null, true, "generic", "wrong_password", "<script>"]) assert.equal(refusal(r), null);
   assert.equal(callbackError("<script>"), null);
 });
 
@@ -106,6 +95,8 @@ test("two-step sign-in asks for the code only when it is on and not entered yet"
   assert.equal(needsCode(on, undefined), true);
   assert.equal(needsCode({ factors: [{ status: "unverified" }] }, token({ aal: "aal1" })), false);
   assert.equal(needsCode({}, token({ aal: "aal1" })), false);
+  assert.equal(tokenClaim(token({ session_id: "s1" }), "session_id"), "s1");
+  assert.equal(tokenClaim("nonsense", "session_id"), null);
   assert.equal(afterCode("/reset-password"), "/reset-password");
   assert.equal(afterCode("//evil.example"), "/app");
 });

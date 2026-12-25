@@ -5,12 +5,15 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { Database } from "@greenthread/schema";
-import { AuthNotice, usePasswordText } from "@/components/auth/AuthParts";
+import { AuthNotice } from "@/components/auth/AuthParts";
+import { NewPasswordFields, PasswordField } from "@/components/auth/PasswordField";
 import { Badge, Button, Card, ConfirmDialog, Dialog, Input, useToast } from "@/components/ui";
-import { authMessage, passwordProblems, type AuthMessage, type FieldError, type PasswordProblem } from "@/lib/auth-rules";
+import { authProblem } from "@/lib/auth-problem";
+import { messageField, type AuthMessage } from "@/lib/auth-rules";
 import { useFormat } from "@/lib/format";
 import { passwordSignIn } from "@/lib/password-sign-in";
 import { browserClient } from "@/lib/supabase-browser";
+import { passwordProblems } from "@/lib/validation/password";
 
 export type AuthEvent = { id: number; event: string; ip_prefix: string | null; created_at: string };
 type Props = { email: string; methods: string[]; twoStep: boolean; events: AuthEvent[]; needsCode: boolean };
@@ -69,7 +72,7 @@ function TwoStep({ on }: { on: boolean }) {
     await Promise.all((known?.all ?? []).filter((x) => x.status === "unverified").map((x) => mfa.unenroll({ factorId: x.id })));
     const { data, error } = await mfa.enroll({ factorType: "totp", issuer: "GreenThread" });
     setBusy(false);
-    if (error) return toast(t(`errors.${authMessage(error)}`), "error");
+    if (error) return toast(t(`errors.${authProblem(error)}`), "error");
     setCode("");
     setError(null);
     setSetup({ id: data.id, qr: data.totp.qr_code, secret: data.totp.secret });
@@ -80,7 +83,7 @@ function TwoStep({ on }: { on: boolean }) {
     setBusy(true);
     const { error } = await browserClient().auth.mfa.challengeAndVerify({ factorId: setup!.id, code: code.trim() });
     setBusy(false);
-    if (error) return setError(authMessage(error));
+    if (error) return setError(authProblem(error));
     setSetup(null);
     toast(t("security.two_step_on"), "saved");
     router.refresh();
@@ -95,7 +98,7 @@ function TwoStep({ on }: { on: boolean }) {
     setBusy(false);
     setRemoving(false);
     const failed = results.find((r) => r.error)?.error;
-    toast(failed ? t(`errors.${authMessage(failed)}`) : t("security.two_step_off"), failed ? "error" : "saved");
+    toast(failed ? t(`errors.${authProblem(failed)}`) : t("security.two_step_off"), failed ? "error" : "saved");
     router.refresh();
   }
 
@@ -131,22 +134,19 @@ function TwoStep({ on }: { on: boolean }) {
 
 function Password({ email, hasPassword }: { email: string; hasPassword: boolean }) {
   const { t } = useTranslation("auth");
-  const passwordText = usePasswordText();
   const router = useRouter();
   const toast = useToast();
   const empty = { current: "", password: "", again: "" };
   const [v, setV] = useState(empty);
-  const [fields, setFields] = useState<{ password: PasswordProblem[]; again: FieldError | null }>({ password: [], again: null });
+  const [tried, setTried] = useState(false);
   const [error, setError] = useState<AuthMessage | "current_wrong" | null>(null);
   const [busy, setBusy] = useState(false);
-  const set = (k: keyof typeof empty) => (e: React.ChangeEvent<HTMLInputElement>) => setV({ ...v, [k]: e.target.value });
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
-    const bad = { password: passwordProblems(v.password), again: v.password !== v.again ? "password_mismatch" as const : null };
-    setFields(bad);
+    setTried(true);
     setError(null);
-    if (bad.password.length || bad.again) return;
+    if (passwordProblems(v.password).length || v.password !== v.again) return;
     setBusy(true);
     let problem: typeof error = null;
     if (hasPassword) {
@@ -155,32 +155,32 @@ function Password({ email, hasPassword }: { email: string; hasPassword: boolean 
       const check = createClient<Database>(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
         { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false, storageKey: "gt-password-check" } });
       problem = await passwordSignIn(check, email, v.current);
-      if (problem === "failed" || problem === "wrong_password") problem = "current_wrong";
+      if (problem === "failed") problem = "current_wrong";
       if (!problem) await check.auth.signOut({ scope: "local" });
     }
     if (!problem) {
       const { error } = await browserClient().auth.updateUser({ password: v.password });   // Supabase signs the other devices out
-      if (error) problem = authMessage(error);
+      if (error) problem = authProblem(error);
     }
     setBusy(false);
     if (problem) return setError(problem);
     setV(empty);
+    setTried(false);
     toast(t("security.password_changed"), "saved");
     router.refresh();
   }
 
+  const own = error && error !== "current_wrong" && messageField(error) === "password" ? t(`errors.${error}`) : undefined;
   return (
     <Card title={t(hasPassword ? "security.password" : "security.password_set")}>
       <form onSubmit={submit} className="grid gap-4 sm:grid-cols-2">
         <p className="-mt-1 text-sm text-muted sm:col-span-2">{t("security.password_help")}</p>
-        {error && <div className="sm:col-span-2"><AuthNotice tone="error">{t(`errors.${error}`)}</AuthNotice></div>}
+        {error && !own && error !== "current_wrong" && <div className="sm:col-span-2"><AuthNotice tone="error">{t(`errors.${error}`)}</AuthNotice></div>}
         <input type="email" autoComplete="username" value={email} readOnly hidden />
-        {hasPassword && <Input className="sm:col-span-2" label={t("security.current")} type="password" required autoComplete="current-password" value={v.current} onChange={set("current")} />}
-        <Input label={t("reset.password")} type="password" required autoComplete="new-password" value={v.password} onChange={set("password")}
-          hint={t("password_hint")} error={passwordText(fields.password)} />
-        <Input label={t("reset.again")} type="password" required autoComplete="new-password" value={v.again} onChange={set("again")}
-          error={fields.again ? t(`errors.${fields.again}`) : undefined} />
-        <div className="sm:col-span-2"><Button type="submit" loading={busy} disabled={busy}>{t("reset.submit")}</Button></div>
+        {hasPassword && <PasswordField className="sm:col-span-2" label={t("security.current")} autoComplete="current-password" value={v.current}
+          onChange={(e) => setV({ ...v, current: e.target.value })} error={error === "current_wrong" ? t("errors.current_wrong") : undefined} />}
+        <NewPasswordFields label={t("reset.password")} again={t("reset.again")} value={v} onChange={(x) => setV({ ...v, ...x })} tried={tried} error={own} />
+        <div className="sm:col-span-2"><Button type="submit" loading={busy} disabled={busy || passwordProblems(v.password).length > 0}>{t("reset.submit")}</Button></div>
       </form>
     </Card>
   );
