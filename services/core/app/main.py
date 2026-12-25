@@ -12,8 +12,10 @@ from contextlib import asynccontextmanager
 from datetime import date, datetime, timedelta, timezone
 from datetime import date as date_type
 from typing import Literal
+from uuid import uuid4
 
 import httpx
+import psycopg
 from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, Request, UploadFile
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, StreamingResponse
@@ -84,6 +86,21 @@ async def validation_error(_: Request, exc: RequestValidationError):
 @app.exception_handler(LookupError)
 async def not_found(_: Request, exc: LookupError):
     return JSONResponse({"error": {"code": "not_found", "message": str(exc).strip("'")}}, status_code=404)
+
+
+@app.exception_handler(psycopg.OperationalError)
+async def database_unreachable(_: Request, exc: psycopg.OperationalError):
+    log.error("database unavailable: %s", type(exc).__name__)
+    return JSONResponse({"error": {"code": "database_unavailable", "message": "the database could not be reached"}}, status_code=503)
+
+
+@app.exception_handler(Exception)
+async def fault(_: Request, exc: Exception):
+    """Unforeseen: the traceback goes to the log under a reference the user can pass on."""
+    reference = uuid4().hex[:8]
+    log.error("fault %s: %s", reference, type(exc).__name__)
+    return JSONResponse({"error": {"code": "core_failed", "message": f"the analysis service had a fault while working on this (reference {reference})",
+                                   "details": {"reference": reference}}}, status_code=500)
 
 
 # ---------------------------------------------------------------------------
@@ -334,8 +351,10 @@ def post_ask(body: AskIn, user: dict = Depends(assistant_auth.current_user)):
                 yield _sse("error", {"code": "ai_busy", "message": "The AI service is busy. Please try again."})
             except Exception:  # noqa: BLE001 - report, do not leak internals
                 conn.rollback()
-                log.exception("assistant failed")
-                yield _sse("error", {"code": "assistant_failed", "message": "the assistant could not answer; try again"})
+                reference = uuid4().hex[:8]
+                log.exception("assistant failed, reference %s", reference)
+                yield _sse("error", {"code": "assistant_failed", "reference": reference,
+                                     "message": f"a fault stopped the assistant before it finished this answer (reference {reference})"})
 
     return StreamingResponse(stream(), media_type="text/event-stream",
                              headers={"cache-control": "no-store", "x-accel-buffering": "no"})

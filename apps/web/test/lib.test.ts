@@ -1,9 +1,12 @@
 import assert from "node:assert/strict";
+import { readFileSync, readdirSync } from "node:fs";
+import { join } from "node:path";
 import { test } from "node:test";
 import { PDFDocument } from "pdf-lib";
 import { importPrivateKey, signPassport, toBase64Url, verifyPassport } from "@greenthread/passport";
 import { CreateOrder, DecideSchedule, EmissionsQuery, FlexibleLoadInput, InviteMember, RegisterMeter, SetAllocations, TariffInput, UpdateRecommendation } from "@greenthread/schema";
-import { ApiError, afterCursorFilter, decodeCursor, encodeCursor, errorResponse, fromPostgrest, page } from "../lib/http.ts";
+import { ApiError, afterCursorFilter, decodeCursor, encodeCursor, errorResponse, fromPostgrest, page, stopOnFault } from "../lib/http.ts";
+import { clientError } from "../lib/api-client.ts";
 import { dppJson, pdfSafe, reportPdf, type PassportRow } from "../lib/report.ts";
 
 const payload = {
@@ -66,7 +69,48 @@ test("error responses use {error:{code,message}} and set Retry-After on 429", as
   assert.deepEqual(await r.json(), { error: { code: "rate_limited", message: "limit is 60 writes per minute" } });
   const crash = errorResponse(new Error("secret detail"));
   assert.equal(crash.status, 500);
-  assert.doesNotMatch(JSON.stringify(await crash.json()), /secret detail/);
+  const { error } = await crash.json();
+  assert.doesNotMatch(JSON.stringify(error), /secret detail/);
+  assert.match(error.details.reference, /^[0-9a-f]{8}$/);
+  assert.equal((await errorResponse(new TypeError("fetch failed")).json()).error.code, "service_unreachable");
+});
+
+test("database faults say what kind they are, without internals", () => {
+  const kinds: [string, string, string][] = [["57014", "canceling statement", "timeout"], ["PGRST003", "x", "timeout"], ["40P01", "deadlock", "database_busy"],
+    ["42703", "column secret_col does not exist", "database_outdated"], ["PGRST202", "x", "database_outdated"], ["53300", "too many clients", "database_unavailable"],
+    ["PGRST001", "x", "database_unavailable"], ["", "TypeError: fetch failed", "database_unavailable"], ["", "name resolution failed", "database_unavailable"], ["XX000", "secret_col", "database_error"]];
+  for (const [code, message, want] of kinds) {
+    const e = fromPostgrest({ code, message });
+    assert.equal(e.code, want, code);
+    assert.equal(e.status, 500);
+    assert.doesNotMatch(e.message, /secret_col/);
+    assert.match((e.details as { reference: string }).reference, /^[0-9a-f]{8}$/);
+  }
+  assert.equal(fromPostgrest({ code: "22001", message: "x" }).status, 422);
+});
+
+test("an answer that is not ours still gives a reason", () => {
+  assert.equal(clientError(502, null).code, "server_down");
+  assert.equal(clientError(504, null).code, "timeout");
+  assert.equal(clientError(413, "<html>").code, "too_large");
+  assert.equal(clientError(418, null).code, "http_error");
+  assert.equal(clientError(500, { error: { code: "internal", message: "m", details: { reference: "ab12cd34" } } }).reference, "ab12cd34");
+});
+
+test("every error code a service sends has a text in every language", () => {
+  const root = new URL("../../../", import.meta.url).pathname;
+  const files = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap((d) =>
+    d.isDirectory() ? (["node_modules", ".next", ".venv", "test"].includes(d.name) ? [] : files(join(dir, d.name))) : /\.(ts|py)$/.test(d.name) ? [join(dir, d.name)] : []);
+  const codes = new Set<string>();
+  for (const f of ["apps/web/lib", "apps/web/app/api", "services/core/app", "supabase/functions"].flatMap((d) => files(join(root, d)))) {
+    const src = readFileSync(f, "utf8");
+    for (const m of src.matchAll(/(?:ApiError|fault|err|error)\(\s*\d{3},\s*"(\w+)"|"code": "(\w+)"/g)) codes.add(m[1] ?? m[2]);
+  }
+  assert.ok(codes.size > 30);
+  for (const l of ["en", "bn"]) {
+    const { errors } = JSON.parse(readFileSync(join(root, `apps/web/locales/${l}/common.json`), "utf8"));
+    assert.deepEqual([...codes].filter((c) => !errors[c]), [], l);
+  }
 });
 
 test("cursor pagination round-trips and rejects junk", () => {
@@ -195,4 +239,9 @@ test("the last day of access and refusal hints", async () => {
   assert.equal(fromPostgrest({ code: "42501", message: "x", hint: "own_role" }).code, "own_role");
   assert.equal(fromPostgrest({ code: "23514", message: "x", hint: "already_member" }).status, 422);
   assert.equal(fromPostgrest({ code: "42501", message: "x", hint: "Grant the required privileges" }).code, "forbidden");
+});
+
+test("a server page stops on a database fault, not on a refusal", () => {
+  stopOnFault(null, undefined, { code: "42501", message: "no" });
+  assert.throws(() => stopOnFault(null, { code: "", message: "name resolution failed" }), (e: { digest: string }) => /^database_unavailable\.[0-9a-f]{8}$/.test(e.digest));
 });

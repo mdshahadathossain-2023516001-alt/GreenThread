@@ -32,7 +32,11 @@ export const POST = route<{ id: string; version: string }>({ write: true }, asyn
   }
   const out = (await res.json().catch(() => null)) as { error?: { code: string; message: string } } | null;
   if (!res.ok) {
-    throw new ApiError(res.status >= 500 ? 502 : res.status, out?.error?.code ?? "signing_failed", out?.error?.message ?? "signing failed");
+    if (res.status >= 500) console.error("sign_passport", res.status, out?.error);
+    // "internal" is the function's word for any fault of its own; before publishing it changes nothing
+    const code = out?.error?.code;
+    throw new ApiError(res.status >= 500 ? 502 : res.status, code && code !== "internal" ? code : "signing_failed",
+      code && code !== "internal" ? out!.error!.message : `the signing service had a fault (error ${res.status}); check whether the passport shows as published, then try again`);
   }
   return out;
 });

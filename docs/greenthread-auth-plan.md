@@ -130,6 +130,10 @@ All auth screens use the frontend plan’s design (ink surface, cotton card, Ban
 
 ## Security rules
 
+> **Changed on 25 December 2026:** the product owner asked for clear reasons. The pages now tell a
+> wrong password from an unknown email, and a reset for an unknown email says so. These answers are
+> limited to 10 for one email and 50 for one network in 15 minutes.
+
 These rules come from ProjectBridge’s server code and apply to every auth change.
 
 ### Do

@@ -3,29 +3,30 @@
 import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { AuthLink, AuthNotice, AuthTitle } from "./AuthParts";
+import { AuthLink, AuthNotice, AuthTitle, usePasswordText } from "./AuthParts";
 import { GoogleButton } from "./GoogleButton";
 import { Button, Input } from "@/components/ui";
-import { authMessage, nameError, passwordError, type AuthMessage, type FieldError } from "@/lib/auth-rules";
+import { authMessage, nameError, passwordProblems, type AuthMessage, type FieldError, type PasswordProblem } from "@/lib/auth-rules";
 import { browserClient } from "@/lib/supabase-browser";
 
 export function SignupForm({ google }: { google: boolean }) {
   const { t } = useTranslation("auth");
+  const passwordText = usePasswordText();
   const router = useRouter();
   const params = useSearchParams();
   const [name, setName] = useState("");
   const [email, setEmail] = useState(params.get("email") ?? "");   // from an invite
   const [password, setPassword] = useState("");
-  const [fields, setFields] = useState<{ name: FieldError | null; password: FieldError | null }>({ name: null, password: null });
+  const [fields, setFields] = useState<{ name: FieldError | null; password: PasswordProblem[] }>({ name: null, password: [] });
   const [error, setError] = useState<AuthMessage | null>(null);
   const [busy, setBusy] = useState(false);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
-    const bad = { name: nameError(name), password: passwordError(password) };
+    const bad = { name: nameError(name), password: passwordProblems(password) };
     setFields(bad);
     setError(null);
-    if (bad.name || bad.password) return;
+    if (bad.name || bad.password.length) return;
     setBusy(true);
     // Only a name is sent. Roles come from a factory admin's invite, never from here.
     const { data, error } = await browserClient().auth.signUp({
@@ -54,7 +55,7 @@ export function SignupForm({ google }: { google: boolean }) {
         error={fields.name ? t(`errors.${fields.name}`) : undefined} />
       <Input label={t("email")} type="email" required autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} hint={t("signup.email_hint")} />
       <Input label={t("password")} type="password" required autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)}
-        hint={t("password_hint")} error={fields.password ? t(`errors.${fields.password}`) : undefined} />
+        hint={t("password_hint")} error={passwordText(fields.password)} />
       <Button type="submit" loading={busy} className="w-full">{busy ? t("signup.busy") : t("signup.submit")}</Button>
       {google && <GoogleButton next={null} email={email} onError={setError} />}
       <p className="border-t border-line pt-4 text-sm text-muted">{t("have_account")} <AuthLink href="/login">{t("sign_in")}</AuthLink></p>

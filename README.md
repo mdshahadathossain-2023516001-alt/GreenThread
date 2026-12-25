@@ -385,8 +385,13 @@ asks for the code of two-step sign-in. `/app/settings` is a person's own securit
   `lib/csp.ts`), so a new outside script, image or connection must be added there. Writes with
   another site's `Origin` get 403 `bad_origin`. Uploads are checked by their first bytes. The
   core service refuses bodies over 60 MB.
+- **Reasons:** the pages say what went wrong: a wrong password, no account for the email, what
+  a new password still needs, a used link. `login_refused` and `reset_refused` tell a wrong
+  password from an unknown email within the limits above (`20261225000002_sign_in_reasons.sql`).
+- **Server faults** name their kind (database unreachable, too slow, busy, missing a migration,
+  analysis service) and a reference; search the Vercel or Railway log for it to find the cause.
 - **Passwords** are 8 characters to 72 bytes (Supabase's limit; a Bangla letter is 3
-  bytes). A reset signs out every device.
+  bytes), with a capital letter, a small letter, a digit and a symbol. A reset signs out every device.
 - **Google.** "Continue with Google" shows only while the Google provider is enabled in
   Supabase Auth (read from its public settings, kept for a minute). Supabase links by
   Google ID, then by verified email, else creates an account without a role. Linking to
@@ -400,7 +405,7 @@ The hosted project is set in the Supabase dashboard, not by `config.toml`:
 1. **URL Configuration:** the site address, and `<site>/auth/callback` as a redirect URL.
    The web app's `PUBLIC_SITE_URL` must be the same address.
 2. **Email:** confirmation on (keep it on), links valid for 1 hour, minimum password
-   length 8, and custom SMTP (Supabase's own sender is very limited).
+   length 8 with lower and upper case, digits and symbols, and custom SMTP (Supabase's own sender is very limited).
 3. **Email templates:** paste `supabase/templates/confirmation.html` and `recovery.html`.
    Supabase's default links work too, but only in the browser that asked for them.
 4. **Google (optional):** create an OAuth client (Web application) in Google Cloud Console

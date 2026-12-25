@@ -39,7 +39,9 @@ export async function GET(req: NextRequest) {
     if (error) return to(failed);
   } else if (code) {
     const { error } = await supabase.auth.exchangeCodeForSession(code);
-    if (error) return to(failed);
+    // Supabase sends a code only after it accepted the link, so the email is confirmed even
+    // when the link opened in another browser (a mail app's, for example) and cannot sign in there.
+    if (error) return to(google ? failed : reset ? "/forgot-password?error=browser" : "/login?confirmed=1");
   } else {
     return to(failed);
   }

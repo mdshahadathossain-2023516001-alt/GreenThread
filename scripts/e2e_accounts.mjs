@@ -76,7 +76,7 @@ async function signUp(email, password) {
 
 // ---- sign-up, no factory yet, forgotten password
 const person = `person-${run}@example.test`, outsiderEmail = `outsider-${run}@example.test`;
-let [p, outsider, admin, energy] = await Promise.all([signUp(person, "first-password-1"), signUp(outsiderEmail, "first-password-1"),
+let [p, outsider, admin, energy] = await Promise.all([signUp(person, "First-password-1"), signUp(outsiderEmail, "First-password-1"),
   signedIn("admin@demo.greenthread.test"), signedIn("energy@demo.greenthread.test")]);
 await p.getByText("No order is shared with you yet").waitFor();
 ok("a new account has no factory and is told what to do", /No order is shared with you yet[^]*ask its admin to invite you/.test(await main(p)), await main(p));
@@ -88,16 +88,66 @@ await p.fill("input[type=email]", person);
 await p.click("button[type=submit]");
 await p.waitForURL(/check-email/);
 await p.goto(await mailLink(person, "recovery"));
-await p.locator("input[type=password]").nth(0).fill("second-password-2");
-await p.locator("input[type=password]").nth(1).fill("second-password-2");
+await p.locator("input[type=password]").nth(0).fill("Second-password-2");
+await p.locator("input[type=password]").nth(1).fill("Second-password-2");
 await p.click("button[type=submit]");
 await p.waitForURL(/login\?reset=done/);
-await submitLogin(p, person, "first-password-1");
+await submitLogin(p, person, "First-password-1");
 await p.waitForSelector("main p[role=alert]");
-ok("the old password stops working", /Incorrect email or password/.test(await main(p)));
-await submitLogin(p, person, "second-password-2");
+ok("the old password stops working", /password is wrong for this email/.test(await main(p)));
+await submitLogin(p, person, "Second-password-2");
 await p.waitForURL(/\/app/);
 ok("the new password works", true);
+
+// ---- each refusal gives its reason
+{
+  const q = await newPage(), alert = () => q.locator("main p[role=alert]").first().innerText();
+  await q.goto(`${WEB}/signup`);
+  await q.fill("input[autocomplete=name]", "Test");
+  await q.fill("input[type=email]", `weak-${run}@example.test`);
+  await q.fill("input[type=password]", "no-capital-1");
+  await q.click("button[type=submit]");
+  await q.getByText("This password still needs: a capital letter (A–Z).").waitFor();
+  await q.fill("input[type=password]", "short");
+  await q.click("button[type=submit]");
+  await q.getByText("This password still needs: at least 8 characters, a capital letter (A–Z), a number (0–9), a symbol such as ! or #.").waitFor();
+  ok("sign-up names what the password is missing", true);
+  await q.goto(`${WEB}/forgot-password`);
+  await q.fill("input[type=email]", `nobody-${run}@example.test`);
+  await q.click("button[type=submit]");
+  ok("a reset for an email without an account says so", /No account uses this email/.test(await alert()));
+  await q.goto(`${WEB}/auth/callback?code=opened-in-another-browser`);
+  ok("a confirmation link opened in another browser: confirmed, sign in", /login\?confirmed=1/.test(q.url()) && /Your email is confirmed/.test(await main(q)), q.url());
+  await q.goto(`${WEB}/auth/callback?error=access_denied&error_code=otp_expired`);
+  ok("a used confirmation link says so", /already used[^]*just sign in/.test(await alert()));
+  await q.goto(`${WEB}/auth/callback?next=%2Freset-password&code=opened-in-another-browser`);
+  ok("a reset link opened in another browser says so", /different browser/.test(await alert()));
+  await q.route("**/auth/v1/token**", (x) => x.abort());
+  await submitLogin(q, person, "Second-password-2");
+  ok("no connection says so", /Check your internet connection/.test(await alert()));
+  await q.context().close();
+}
+
+// ---- a server fault says what kind it is, in both languages
+{
+  const path = `**/api/v1/factories/${FACTORY}/members`, q = await newPage();
+  await submitLogin(q, "admin@demo.greenthread.test", DEMO_PASSWORD);
+  await q.waitForURL(/\/app/);
+  const seen = async (respond) => {
+    await q.unroute(path);
+    await q.route(path, respond);
+    await q.goto(`${WEB}/app/f/${FACTORY}/settings`);
+    return q.locator("main [role=alert]").first().innerText();
+  };
+  const fault = (code, reference) => (x) => x.fulfill({ status: 500, json: { error: { code, message: "m", details: { reference } } } });
+  const texts = [await seen(fault("database_unavailable", "ab12cd34")), await seen((x) => x.fulfill({ status: 502, body: "<html>" })), await seen((x) => x.abort())];
+  ok("server faults give their reason", /database could not be reached[^]*reference: ab12cd34/.test(texts[0]) && /not answering properly \(error 502\)/.test(texts[1])
+    && /Check your internet connection/.test(texts[2]), texts);
+  await q.context().addCookies([{ name: "gt_lang", value: "bn", url: WEB }]);
+  const bangla = await seen(fault("database_unavailable", "ab12cd34"));
+  ok("and in Bangla", /ডেটাবেসের সঙ্গে সংযোগ করা যায়নি[^]*ab12cd34/.test(bangla), bangla);
+  await q.context().close();
+}
 
 // ---- every members route: 404 for outsiders, 403 for the wrong role
 const members = `/factories/${FACTORY}/members`, invites = `/factories/${FACTORY}/invites`;
@@ -171,7 +221,7 @@ await p.goto(`${WEB}/app/f/${FACTORY}`);
 ok("a removed member loses access at once", !(await p.locator("body").innerText()).includes("Demo Knit Composite Ltd"));
 
 // ---- everyone is a buyer: a factory admin shares an order with an email
-const shopper = `buyer-${run}@example.test`, b = await signUp(shopper, "first-password-1");
+const shopper = `buyer-${run}@example.test`, b = await signUp(shopper, "First-password-1");
 await b.goto(`${WEB}/app`);
 await b.getByText("No order is shared with you yet").waitFor();
 ok("a new account is a buyer who sees nothing yet", (await main(b)).includes(shopper));
@@ -255,7 +305,7 @@ await b.getByText("Two-step sign-in turned on").waitFor();
 ok("two-step sign-in is set up and recorded", true);
 
 const second = await newPage();
-await submitLogin(second, shopper, "first-password-1");
+await submitLogin(second, shopper, "First-password-1");
 await second.waitForURL(/two-step/);
 await second.goto(`${WEB}/app/settings`);
 ok("the password alone leads to the code page", second.url() === `${WEB}/two-step?next=%2Fapp%2Fsettings`, second.url());
@@ -279,18 +329,18 @@ await reset.waitForURL(/two-step\?next=%2Freset-password/);
 ok("an emailed reset link still asks for the code", true);
 
 await second.getByLabel("Current password").fill("not-the-password");
-await second.getByLabel("New password", { exact: true }).fill("third-password-3");
-await second.locator("input[autocomplete=new-password]").nth(1).fill("third-password-3");
+await second.getByLabel("New password", { exact: true }).fill("Third-password-3");
+await second.locator("input[autocomplete=new-password]").nth(1).fill("Third-password-3");
 await second.getByRole("button", { name: "Change password" }).click();
 await second.getByText("The current password is not right.").waitFor();
-await second.getByLabel("Current password").fill("first-password-1");
+await second.getByLabel("Current password").fill("First-password-1");
 await second.getByRole("button", { name: "Change password" }).click();
 await second.getByText("Password changed. Your other devices are signed out.").waitFor();
 await b.goto(`${WEB}/app/settings`);
 ok("changing the password needs the old one and signs other devices out", /\/login/.test(b.url()) && (await call(second, "/buyer/orders")).status === 200, b.url());
 
 await p.goto(`${WEB}/app/settings`);
-const third = await signedIn(person, "second-password-2");
+const third = await signedIn(person, "Second-password-2");
 await third.goto(`${WEB}/app/settings`);
 await third.getByRole("button", { name: "Sign out of all devices" }).click();
 await third.getByRole("dialog").getByRole("button", { name: "Sign out of all devices" }).click();
@@ -302,8 +352,9 @@ const signInAs = async (email, password) => { await submitLogin(third, email, pa
 const answers = { [outsiderEmail]: [], [`nobody-${run}@example.test`]: [] };
 for (const email of Object.keys(answers)) for (let i = 0; i < 10; i++) answers[email].push(await signInAs(email, "wrong-password"));
 const [known, unknown] = Object.values(answers);
-ok("ten wrong passwords, the same answers with and without an account", known.join() === unknown.join() && /Incorrect/.test(known[8]) && /Too many attempts/.test(known[9]), answers);
-ok("then even the right password must wait", /Too many attempts/.test(await signInAs(outsiderEmail, "first-password-1")));
+ok("a wrong password and an unknown email each say so, nine times", known.slice(0, 9).every((x) => /password is wrong/.test(x)) && unknown.slice(0, 9).every((x) => /No account uses this email/.test(x)), answers);
+ok("the tenth must wait", [known, unknown].every((x) => /Too many attempts/.test(x[9])), answers);
+ok("then even the right password must wait", /Too many attempts/.test(await signInAs(outsiderEmail, "First-password-1")));
 
 const write = (origin) => fetch(`${WEB}/api/v1/factories/${FACTORY}/members`, { method: "POST", body: "{}",
   headers: { authorization: `Bearer ${jwt}`, "content-type": "application/json", ...(origin ? { origin } : {}) } }).then(async (r) => (await r.json()).error.code);
