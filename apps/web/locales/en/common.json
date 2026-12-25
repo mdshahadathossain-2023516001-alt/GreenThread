@@ -73,6 +73,7 @@
   },
   "errors": {
     "generic": "Something went wrong. Please try again.",
+    "offline": "GreenThread could not be reached. Check your internet connection and try again.",
     "unauthorized": "Your session has ended. Please sign in again.",
     "forbidden": "Your role does not allow this.",
     "not_found": "Not found.",

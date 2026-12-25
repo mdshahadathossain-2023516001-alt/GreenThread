@@ -38,10 +38,13 @@ export function LoginForm({ google }: { google: boolean }) {
     <form onSubmit={submit} className="space-y-5">
       <AuthTitle title={t("title")}>{t("subtitle")}</AuthTitle>
       {params.get("reset") === "done" && !error && <AuthNotice>{t("reset.done")}</AuthNotice>}
+      {params.get("confirmed") === "1" && !error && <AuthNotice>{t("confirmed")}</AuthNotice>}
       {error && <AuthNotice tone="error">{t(`errors.${error}`)}</AuthNotice>}
       {error === "not_confirmed" && (
         <p className="text-sm"><AuthLink href={`/check-email?email=${encodeURIComponent(email.trim())}`}>{t("check.resend")}</AuthLink></p>
       )}
+      {(error === "wrong_password" || error === "no_password") && <p className="text-sm"><AuthLink href="/forgot-password">{t("reset.request")}</AuthLink></p>}
+      {error === "no_account" && <p className="text-sm"><AuthLink href={`/signup?email=${encodeURIComponent(email.trim())}`}>{t("signup.link")}</AuthLink></p>}
       <Input label={t("email")} type="email" required autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} />
       <Input label={t("password")} type="password" required autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
       <Button type="submit" loading={busy} className="w-full">{busy ? t("signing_in") : t("sign_in")}</Button>

@@ -2197,6 +2197,7 @@ export type Database = {
       list_members: { Args: { p_factory: string }; Returns: { user_id: string | null; email: string | null; name: string | null; role: Database["public"]["Enums"]["member_role"] | null; extra_roles: Database["public"]["Enums"]["member_role"][] | null; valid_until: string | null; joined_at: string | null; last_sign_in_at: string | null }[] };
       login_allowed: { Args: { p_email: string }; Returns: boolean };
       login_failed: { Args: { p_email: string }; Returns: boolean };
+      login_refused: { Args: { p_email: string }; Returns: string };
       match_chunks: { Args: { query_embedding: unknown; p_factory_id: string; k?: number | null; p_topics?: string[] | null; p_model?: string | null }; Returns: { id: number | null; document_id: string | null; chunk_index: number | null; content: string | null; metadata: Json | null; title: string | null; source_url: string | null; doc_type: string | null; factory_id: string | null; similarity: number | null; section_title: string | null; section_path: string | null; source: string | null; year: number | null; topic: string[] | null }[] };
       mfa_ok: { Args: Record<PropertyKey, never>; Returns: boolean };
       my_account_status: { Args: Record<PropertyKey, never>; Returns: string };
@@ -2215,6 +2216,7 @@ export type Database = {
       remove_member: { Args: { p_factory: string; p_user: string }; Returns: undefined };
       request_ip_prefix: { Args: Record<PropertyKey, never>; Returns: string };
       resend_invite: { Args: { p_factory: string; p_invite: string }; Returns: string };
+      reset_refused: { Args: { p_email: string }; Returns: string };
       review_passport: { Args: { p_passport: string; p_decision: string; p_comment?: string | null; p_cleared?: Json | null }; Returns: Database["public"]["Tables"]["passports"]["Row"] };
       revoke_factory_admin: { Args: { p_factory: string; p_email: string }; Returns: Database["public"]["Tables"]["factory_members"]["Row"] };
       revoke_invite: { Args: { p_factory: string; p_invite: string }; Returns: undefined };

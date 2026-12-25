@@ -12,7 +12,10 @@ export class ClientApiError extends Error {
 }
 
 export async function api<T = unknown>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(path, { credentials: "same-origin", ...init });
+  const res = await fetch(path, { credentials: "same-origin", ...init }).catch((e: unknown) => {
+    if (e instanceof DOMException) throw e;   // cancelled by the page
+    throw new ClientApiError(0, "offline", "offline");
+  });
   const data = await res.json().catch(() => null);
   if (!res.ok) {
     const e = (data as ApiErrorBody | null)?.error;
@@ -56,7 +59,7 @@ export function useErrorText() {
   const { t, i18n } = useTranslation("common");
   return (e: unknown): string => {
     const err = e instanceof ClientApiError ? e : null;
-    if (i18n.language === "en") return err?.message ?? (e as Error)?.message ?? t("errors.generic");
+    if (i18n.language === "en" && err?.code !== "offline") return err?.message ?? (e as Error)?.message ?? t("errors.generic");
     return t(`errors.${err?.code ?? "generic"}`, { defaultValue: t("errors.generic") });
   };
 }

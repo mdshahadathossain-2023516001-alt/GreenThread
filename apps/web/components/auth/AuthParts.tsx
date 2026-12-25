@@ -1,7 +1,9 @@
 "use client";
 
 import Link from "next/link";
+import { useTranslation } from "react-i18next";
 import { FOCUS } from "@/components/ui/styles";
+import type { PasswordProblem } from "@/lib/auth-rules";
 
 /** Heading of an account screen. */
 export function AuthTitle({ title, children }: { title: string; children?: React.ReactNode }) {
@@ -15,6 +17,16 @@ export function AuthTitle({ title, children }: { title: string; children?: React
 
 export function AuthLink({ href, children }: { href: string; children: React.ReactNode }) {
   return <Link href={href} className={`rounded-sm font-medium text-link underline underline-offset-4 hover:no-underline ${FOCUS}`}>{children}</Link>;
+}
+
+/** What a new password still needs, as one sentence for its field. */
+export function usePasswordText() {
+  const { t } = useTranslation("auth");
+  return (problems: PasswordProblem[]): string | undefined => {
+    if (!problems.length) return undefined;
+    if (problems.includes("long")) return t("errors.password_long");
+    return t("errors.password_needs", { list: problems.map((x) => t(`password_needs.${x}`)).join(", ") });
+  };
 }
 
 /** A message above the form: an error is announced at once, a notice politely. */

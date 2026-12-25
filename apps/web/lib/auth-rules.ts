@@ -24,34 +24,59 @@ export function safeNext(next: string | null | undefined): string {
   return u.origin === "http://localhost" && /^\/app(?:\/|$)/.test(u.pathname) ? u.pathname + u.search + u.hash : "/app";
 }
 
-export type FieldError = "name_length" | "password_short" | "password_long" | "password_mismatch";
+export type FieldError = "name_length" | "password_mismatch";
 
 export function nameError(name: string): FieldError | null {
   const n = [...name.trim()].length;
   return n < NAME_MIN || n > NAME_MAX ? "name_length" : null;
 }
 
-export function passwordError(password: string): FieldError | null {
-  if ([...password].length < PASSWORD_MIN) return "password_short";
-  if (new TextEncoder().encode(password).length > PASSWORD_MAX_BYTES) return "password_long";
-  return null;
+export type PasswordProblem = "length" | "lower" | "upper" | "digit" | "symbol" | "long";
+
+/** Everything a new password still needs, in the order shown. The hosted project asks for
+ *  the same four kinds of character (Authentication > Passwords), from exactly these sets. */
+export function passwordProblems(password: string): PasswordProblem[] {
+  const missing: [PasswordProblem, boolean][] = [
+    ["length", [...password].length < PASSWORD_MIN],
+    ["upper", !/[A-Z]/.test(password)],
+    ["lower", !/[a-z]/.test(password)],
+    ["digit", !/[0-9]/.test(password)],
+    ["symbol", !/[!@#$%^&*()_+\-=[\]{};'\\:"|<>?,./`~]/.test(password)],
+    ["long", new TextEncoder().encode(password).length > PASSWORD_MAX_BYTES],
+  ];
+  return missing.filter(([, x]) => x).map(([k]) => k);
 }
 
-export type AuthMessage = "failed" | "not_confirmed" | "exists" | "rate_limited" | "link_invalid"
-  | "password_weak" | "password_same" | "google_unverified" | "google_failed" | "code_wrong" | "generic";
+/** Reasons from login_refused and reset_refused (20261225000002_sign_in_reasons.sql). */
+const REFUSALS = ["wrong_password", "no_account", "no_password", "rate_limited"] as const;
+export type Refusal = (typeof REFUSALS)[number];
+export const refusal = (x: unknown): Refusal | null => REFUSALS.find((r) => r === x) ?? null;
 
-type AuthErrorLike = { code?: string; status?: number };
+export type AuthMessage = Refusal | "failed" | "not_confirmed" | "exists" | "link_invalid" | "link_used" | "link_browser"
+  | "password_weak" | "password_leaked" | "password_same" | "email_invalid" | "email_too_soon" | "email_limit" | "signup_closed"
+  | "account_blocked" | "google_unverified" | "google_failed" | "code_wrong" | "offline" | "generic";
 
-/** The message for a Supabase Auth error. An unknown email and a wrong password are
- *  the same Supabase error, and so the same message. */
+type AuthErrorLike = { name?: string; code?: string; status?: number; message?: string; reasons?: string[] };
+
+/** The message for a Supabase Auth error. For an unknown email and for a wrong password
+ *  Supabase gives the same error; login_refused tells them apart. */
 export function authMessage(e: AuthErrorLike): AuthMessage {
+  // the request never reached Supabase
+  if (e.name === "AuthRetryableFetchError" && !e.status) return "offline";
   switch (e.code) {
     case "invalid_credentials": return "failed";
     // only returned when the password was right
     case "email_not_confirmed": return "not_confirmed";
     case "user_already_exists":
     case "email_exists": return "exists";
-    case "weak_password": return "password_weak";
+    case "weak_password": return e.reasons?.includes("pwned") ? "password_leaked" : "password_weak";
+    case "email_address_invalid":
+    case "email_address_not_authorized": return "email_invalid";
+    case "signup_disabled":
+    case "email_provider_disabled": return "signup_closed";
+    case "user_banned": return "account_blocked";
+    // one email a minute for each address, and a limit an hour for the whole project
+    case "over_email_send_rate_limit": return /after \d+ seconds/.test(e.message ?? "") ? "email_too_soon" : "email_limit";
     case "same_password": return "password_same";
     case "provider_email_needs_verification": return "google_unverified";
     case "mfa_verification_failed":
@@ -66,11 +91,16 @@ export function authMessage(e: AuthErrorLike): AuthMessage {
 /** The sign-in page's message for /login?error=..., set only by /auth/callback. */
 export function callbackError(error: string | null): AuthMessage | null {
   switch (error) {
-    case "link": return "link_invalid";
+    case "link": return "link_used";
     case "google": return "google_failed";
     case "google_unverified": return "google_unverified";
     default: return null;
   }
+}
+
+/** The forgot-password page's message for ?error=..., set only by /auth/callback. */
+export function resetLinkError(error: string | null): AuthMessage | null {
+  return error === "link" ? "link_invalid" : error === "browser" ? "link_browser" : null;
 }
 
 /** Where /auth/callback sends someone whose Google sign-in did not finish. Closing
