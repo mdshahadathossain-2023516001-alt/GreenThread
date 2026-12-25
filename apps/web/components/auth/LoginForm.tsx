@@ -43,7 +43,6 @@ export function LoginForm({ google }: { google: boolean }) {
       {error === "not_confirmed" && (
         <p className="text-sm"><AuthLink href={`/check-email?email=${encodeURIComponent(email.trim())}`}>{t("check.resend")}</AuthLink></p>
       )}
-      {(error === "wrong_password" || error === "no_password") && <p className="text-sm"><AuthLink href="/forgot-password">{t("reset.request")}</AuthLink></p>}
       {error === "no_account" && <p className="text-sm"><AuthLink href={`/signup?email=${encodeURIComponent(email.trim())}`}>{t("signup.link")}</AuthLink></p>}
       <Input label={t("email")} type="email" required autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} />
       <Input label={t("password")} type="password" required autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
