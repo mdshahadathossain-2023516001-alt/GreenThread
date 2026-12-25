@@ -94,7 +94,7 @@ await p.click("button[type=submit]");
 await p.waitForURL(/login\?reset=done/);
 await submitLogin(p, person, "First-password-1");
 await p.waitForSelector("main p[role=alert]");
-ok("the old password stops working", /password is wrong for this email/.test(await main(p)));
+ok("the old password stops working", /The password is wrong\./.test(await main(p)));
 await submitLogin(p, person, "Second-password-2");
 await p.waitForURL(/\/app/);
 ok("the new password works", true);
@@ -352,7 +352,7 @@ const signInAs = async (email, password) => { await submitLogin(third, email, pa
 const answers = { [outsiderEmail]: [], [`nobody-${run}@example.test`]: [] };
 for (const email of Object.keys(answers)) for (let i = 0; i < 10; i++) answers[email].push(await signInAs(email, "wrong-password"));
 const [known, unknown] = Object.values(answers);
-ok("a wrong password and an unknown email each say so, nine times", known.slice(0, 9).every((x) => /password is wrong/.test(x)) && unknown.slice(0, 9).every((x) => /No account uses this email/.test(x)), answers);
+ok("a wrong password and an unknown email each say so, nine times", known.slice(0, 9).every((x) => /The password is wrong\.$/.test(x)) && unknown.slice(0, 9).every((x) => /No account uses this email/.test(x)), answers);
 ok("the tenth must wait", [known, unknown].every((x) => /Too many attempts/.test(x[9])), answers);
 ok("then even the right password must wait", /Too many attempts/.test(await signInAs(outsiderEmail, "First-password-1")));
 
