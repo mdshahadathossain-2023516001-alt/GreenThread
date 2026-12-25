@@ -47,7 +47,8 @@ test("every error has a message in both languages", () => {
   const cases = { invalid_credentials: "failed", email_not_confirmed: "not_confirmed", user_already_exists: "exists", email_exists: "exists",
     weak_password: "password_weak", same_password: "password_same", otp_expired: "link_invalid", over_email_send_rate_limit: "email_limit", email_address_invalid: "email_invalid",
     signup_disabled: "signup_closed", user_banned: "account_blocked",
-    over_request_rate_limit: "rate_limited", provider_email_needs_verification: "google_unverified", unexpected_failure: "generic" };
+    over_request_rate_limit: "rate_limited", provider_email_needs_verification: "google_unverified", unexpected_failure: "generic",
+    bad_jwt: "session_ended", insufficient_aal: "code_needed", request_timeout: "auth_timeout" };
   for (const [code, message] of Object.entries(cases)) {
     assert.equal(authMessage({ code }), message);
     for (const l of ["en", "bn"]) {
@@ -57,7 +58,7 @@ test("every error has a message in both languages", () => {
   }
   assert.equal(authMessage({ status: 429 }), "rate_limited");
   assert.equal(authMessage({ name: "AuthRetryableFetchError", status: 0 }), "offline");
-  assert.equal(authMessage({ name: "AuthRetryableFetchError", status: 503 }), "generic");
+  assert.equal(authMessage({ name: "AuthRetryableFetchError", status: 503 }), "auth_down");
   assert.equal(authMessage({ code: "weak_password", reasons: ["pwned"] }), "password_leaked");
   assert.equal(authMessage({ code: "over_email_send_rate_limit", message: "For security purposes, you can only request this after 41 seconds." }), "email_too_soon");
 });

@@ -72,7 +72,7 @@ test("all locales have the same keys", () => {
   for (const ns of namespaces) {
     const en = Object.keys(flatten(load("en", ns))).sort();
     for (const loc of LOCALES.filter((l) => l !== "en")) {
-      const other = Object.keys(flatten(load(loc, ns))).filter((k) => !/_(zero|two|few|many)$/.test(k)).sort();
+      const other = Object.keys(flatten(load(loc, ns))).filter((k) => en.includes(k) || !/_(zero|two|few|many)$/.test(k)).sort();
       assert.deepEqual(other.filter((k) => !en.includes(k)), [], `${loc}/${ns}.json has keys English lacks`);
       assert.deepEqual(en.filter((k) => !other.includes(k)), [], `${loc}/${ns}.json is missing keys`);
     }

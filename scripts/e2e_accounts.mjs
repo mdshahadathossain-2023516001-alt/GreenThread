@@ -128,6 +128,27 @@ ok("the new password works", true);
   await q.context().close();
 }
 
+// ---- a server fault says what kind it is, in both languages
+{
+  const path = `**/api/v1/factories/${FACTORY}/members`, q = await newPage();
+  await submitLogin(q, "admin@demo.greenthread.test", DEMO_PASSWORD);
+  await q.waitForURL(/\/app/);
+  const seen = async (respond) => {
+    await q.unroute(path);
+    await q.route(path, respond);
+    await q.goto(`${WEB}/app/f/${FACTORY}/settings`);
+    return q.locator("main [role=alert]").first().innerText();
+  };
+  const fault = (code, reference) => (x) => x.fulfill({ status: 500, json: { error: { code, message: "m", details: { reference } } } });
+  const texts = [await seen(fault("database_unavailable", "ab12cd34")), await seen((x) => x.fulfill({ status: 502, body: "<html>" })), await seen((x) => x.abort())];
+  ok("server faults give their reason", /database could not be reached[^]*reference: ab12cd34/.test(texts[0]) && /not answering properly \(error 502\)/.test(texts[1])
+    && /Check your internet connection/.test(texts[2]), texts);
+  await q.context().addCookies([{ name: "gt_lang", value: "bn", url: WEB }]);
+  const bangla = await seen(fault("database_unavailable", "ab12cd34"));
+  ok("and in Bangla", /ডেটাবেসের সঙ্গে সংযোগ করা যায়নি[^]*ab12cd34/.test(bangla), bangla);
+  await q.context().close();
+}
+
 // ---- every members route: 404 for outsiders, 403 for the wrong role
 const members = `/factories/${FACTORY}/members`, invites = `/factories/${FACTORY}/invites`;
 const list = (await call(admin, members)).data;

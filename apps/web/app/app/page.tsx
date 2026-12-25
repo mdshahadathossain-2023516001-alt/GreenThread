@@ -6,6 +6,7 @@ import { SharedOrders } from "@/components/app/SharedOrders";
 import { intlLocale } from "@/lib/i18n/config";
 import { getT } from "@/lib/i18n/server";
 import { SOURCE_TYPES, sourceShares, type SourceType } from "@/lib/figure";
+import { stopOnFault } from "@/lib/http";
 import { serverClient } from "@/lib/supabase-server";
 
 // /app: everyone is a buyer, so the product catalogue and the orders shared with them; for factory staff, choose a factory. Each card shows the factory's tariff class and this
@@ -16,17 +17,19 @@ export default async function FactoryPicker() {
   const supabase = await serverClient();
   const { data: auth } = await supabase.auth.getUser();
   const { t, locale } = await getT("common");
-  const [{ data: members }, { data: myInvites }, { data: shared }] = await Promise.all([
+  const [{ data: members, error: membersFault }, { data: myInvites, error: invitesFault }, { data: shared, error: sharedFault }] = await Promise.all([
     supabase.from("factory_members").select("factory_id, role, valid_until").eq("user_id", auth.user!.id),
     supabase.rpc("my_invites"),
     supabase.rpc("my_buyer_access").select("id").limit(1),
   ]);
+  stopOnFault(membersFault, invitesFault, sharedFault);
   const invites = (myInvites ?? []) as MyInvite[];
   const hasShared = !!shared?.length;
   const active = (members ?? []).filter((m) => !m.valid_until || new Date(m.valid_until) > new Date());
-  const { data: factories } = active.length
+  const { data: factories, error: factoriesFault } = active.length
     ? await supabase.from("factories").select("id, name, city, country").in("id", active.map((m) => m.factory_id))
-    : { data: [] };
+    : { data: [], error: null };
+  stopOnFault(factoriesFault);
   if (factories?.length === 1 && !invites.length && !hasShared) redirect(`/app/f/${factories[0].id}`);
   const role = new Map(active.map((m) => [m.factory_id, m.role]));
 
@@ -54,7 +57,7 @@ export default async function FactoryPicker() {
     const rows = months[i].data ?? [];
     const kg = rows.reduce((s, r) => s + (r.kg_co2e ?? 0), 0);
     const w = (k: "metered_share" | "bill_share" | "filled_share" | "simulated_share") => kg ? rows.reduce((s, r) => s + (r.kg_co2e ?? 0) * (r[k] ?? 0), 0) / kg : 0;
-    return [id, { kg, shares: kg ? sourceShares({ shares: { measured: w("metered_share"), bill: w("bill_share"), estimated: w("filled_share"), simulated: w("simulated_share") } }) : null }];
+    return [id, { kg, failed: !!months[i].error, shares: kg ? sourceShares({ shares: { measured: w("metered_share"), bill: w("bill_share"), estimated: w("filled_share"), simulated: w("simulated_share") } }) : null }];
   }));
   const loc = intlLocale(locale);
   const num = (v: number, d = 1) => new Intl.NumberFormat(loc, { maximumFractionDigits: d, minimumFractionDigits: d }).format(v);
@@ -87,7 +90,7 @@ export default async function FactoryPicker() {
                     {m?.kg ? (
                       <p className="mt-0.5 font-display text-h3 font-medium tabular-nums text-fg">{num(m.kg / 1000)} <span className="font-sans text-sm font-normal text-subtle">{t("units.t_co2e")}</span></p>
                     ) : (
-                      <p className="mt-0.5 text-sm text-subtle">{t("picker.no_data")}</p>
+                      <p className="mt-0.5 text-sm text-subtle">{t(m?.failed ? "load_failed" : "picker.no_data")}</p>
                     )}
                     {shares && (
                       <>

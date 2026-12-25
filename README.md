@@ -388,6 +388,8 @@ asks for the code of two-step sign-in. `/app/settings` is a person's own securit
 - **Reasons:** the pages say what went wrong: a wrong password, no account for the email, what
   a new password still needs, a used link. `login_refused` and `reset_refused` tell a wrong
   password from an unknown email within the limits above (`20261225000002_sign_in_reasons.sql`).
+- **Server faults** name their kind (database unreachable, too slow, busy, missing a migration,
+  analysis service) and a reference; search the Vercel or Railway log for it to find the cause.
 - **Passwords** are 8 characters to 72 bytes (Supabase's limit; a Bangla letter is 3
   bytes), with a capital letter, a small letter, a digit and a symbol. A reset signs out every device.
 - **Google.** "Continue with Google" shows only while the Google provider is enabled in

@@ -25,14 +25,24 @@ export function json(data: unknown, init: ResponseInit = {}): Response {
   return new Response(JSON.stringify(data), { ...init, headers });
 }
 
+/** A fault nobody foresaw: the cause goes to the server log under a short reference, which
+ *  the viewer can pass on. The cause itself may hold internals, so it is not sent. */
+function fault(status: number, code: string, message: string, cause: unknown): ApiError {
+  const reference = crypto.randomUUID().slice(0, 8);
+  console.error(`API fault ${reference}`, cause);
+  return new ApiError(status, code, `${message} (reference ${reference})`, { reference });
+}
+
 export function errorResponse(e: unknown): Response {
   if (e instanceof ApiError) {
     const retryAfter = (e as ApiError & { retryAfter?: number }).retryAfter;
     const headers = retryAfter ? { "retry-after": String(retryAfter) } : undefined;
     return json(errorBody(e.code, e.message, e.details), { status: e.status, headers });
   }
-  console.error("unhandled API error", e);
-  return json(errorBody("internal", "something went wrong"), { status: 500 });
+  const f = (e as Error | null)?.name === "TimeoutError" ? fault(500, "timeout", "the server took too long to answer", e)
+    : /fetch failed/i.test((e as Error | null)?.message ?? "") ? fault(500, "service_unreachable", "the server could not reach a service it needs", e)
+    : fault(500, "internal", "an unexpected fault stopped this request", e);
+  return json(errorBody(f.code, f.message, f.details), { status: 500 });
 }
 
 export function fromZod(e: ZodError): ApiError {
@@ -50,7 +60,7 @@ type PgError = { code?: string; message?: string; details?: string | null; hint?
 // own functions are safe to show; constraint names and SQL are not exposed.
 export function fromPostgrest(err: PgError, notFound = "not found"): ApiError {
   const code = err.code ?? "";
-  const msg = err.message ?? "database error";
+  const msg = err.message ?? "the database gave no reason";
   switch (code) {
     case "42501": // insufficient_privilege (RLS or our own checks)
       if (err.hint && HINTS.has(err.hint)) return new ApiError(403, err.hint, msg);
@@ -78,8 +88,42 @@ export function fromPostgrest(err: PgError, notFound = "not found"): ApiError {
     case "PGRST301":
     case "PGRST302":
       return new ApiError(401, "unauthorized", "sign in again");
-    default:
-      return new ApiError(500, "database_error", "database error");
+    case "22001":
+      return new ApiError(422, "invalid_value", "a text is too long");
+    case "22003":
+      return new ApiError(422, "invalid_value", "a number is too large");
+    case "57014": // statement_timeout
+    case "PGRST003": // no free connection in time
+      return fault(500, "timeout", "the database took too long to answer", err);
+    case "40001":
+    case "40P01":
+    case "55P03":
+      return fault(500, "database_busy", "someone else was changing the same record", err);
+    case "42703":
+    case "42P01":
+    case "42883":
+    case "PGRST202":
+    case "PGRST204":
+    case "PGRST205":
+      return fault(500, "database_outdated", "the database is missing an update this feature needs", err);
+  }
+  // Postgres and PostgREST always give a code, so without one the answer came from the network or
+  // the gateway in front of them; 08, 53 and 57P are connection, capacity and shutdown
+  if (!code || /^(08|53|57P|PGRST00)/.test(code)) {
+    return fault(500, "database_unavailable", "the database could not be reached", err);
+  }
+  return fault(500, "database_error", `the database refused this request with error ${code}`, err);
+}
+
+/** For server pages: a database fault stops the page (app/error.tsx says which kind it is),
+ *  so that an outage never looks like "not found" or an empty list. Refusals are left to the page. */
+export function stopOnFault(...errors: (PgError | null | undefined)[]) {
+  for (const err of errors) {
+    if (!err) continue;
+    const e = fromPostgrest(err);
+    if (e.status < 500) continue;
+    // Next.js sends only the digest of a server error to the browser
+    throw Object.assign(new Error(e.message), { digest: `${e.code}.${(e.details as { reference: string }).reference}` });
   }
 }
 

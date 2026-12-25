@@ -199,7 +199,7 @@ function Devices() {
     if (error) {
       setBusy(false);
       setAsking(false);
-      return toast(t("errors.generic"), "error");
+      return toast(t("errors.sign_out_failed"), "error");
     }
     await client.auth.signOut({ scope: "local" });
     router.push("/login");

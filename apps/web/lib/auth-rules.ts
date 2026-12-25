@@ -54,7 +54,8 @@ export const refusal = (x: unknown): Refusal | null => REFUSALS.find((r) => r ==
 
 export type AuthMessage = Refusal | "failed" | "not_confirmed" | "exists" | "link_invalid" | "link_used" | "link_browser"
   | "password_weak" | "password_leaked" | "password_same" | "email_invalid" | "email_too_soon" | "email_limit" | "signup_closed"
-  | "account_blocked" | "google_unverified" | "google_failed" | "code_wrong" | "offline" | "generic";
+  | "account_blocked" | "google_unverified" | "google_failed" | "code_wrong" | "offline"
+  | "session_ended" | "code_needed" | "auth_timeout" | "auth_down" | "generic";
 
 type AuthErrorLike = { name?: string; code?: string; status?: number; message?: string; reasons?: string[] };
 
@@ -84,8 +85,17 @@ export function authMessage(e: AuthErrorLike): AuthMessage {
     case "otp_expired":
     case "session_not_found":
     case "session_expired": return "link_invalid";
+    case "refresh_token_not_found":
+    case "refresh_token_already_used":
+    case "no_authorization":
+    case "bad_jwt": return "session_ended";
+    case "insufficient_aal": return "code_needed";
+    case "request_timeout":
+    case "hook_timeout": return "auth_timeout";
   }
-  return e.status === 429 || e.code?.startsWith("over_") ? "rate_limited" : "generic";
+  if (e.status === 429 || e.code?.startsWith("over_")) return "rate_limited";
+  if (e.name === "AuthSessionMissingError") return "session_ended";
+  return e.status && e.status >= 500 ? "auth_down" : "generic";
 }
 
 /** The sign-in page's message for /login?error=..., set only by /auth/callback. */

@@ -2,6 +2,8 @@
 // user first; the core service trusts requests carrying X-Core-Key.
 import { ApiError } from "./http";
 
+const crashed = (status: number) => `the analysis service had a fault while working on this (error ${status})`;
+
 export async function callCore(path: string, init: { json?: unknown; form?: FormData; timeoutMs?: number }) {
   const base = process.env.CORE_URL;
   const key = process.env.CORE_API_KEY;
@@ -26,9 +28,9 @@ export async function callCore(path: string, init: { json?: unknown; form?: Form
   }
   const data = await res.json().catch(() => null);
   if (!res.ok) {
-    const err = (data as { error?: { code?: string; message?: string } } | null)?.error;
+    const err = (data as { error?: { code?: string; message?: string; details?: unknown } } | null)?.error;
     const status = res.status >= 500 ? 502 : res.status;
-    throw new ApiError(status, err?.code ?? "core_error", err?.message ?? `ingestion service returned ${res.status}`);
+    throw new ApiError(status, err?.code ?? "core_error", err?.message ?? crashed(res.status), err?.details);
   }
   return data as Record<string, unknown>;
 }
@@ -64,7 +66,7 @@ function unreachable(service: string, base: string, timeoutMs: number, e: unknow
 }
 
 export async function coreError(res: Response): Promise<ApiError> {
-  const data = (await res.json().catch(() => null)) as { error?: { code?: string; message?: string } } | null;
+  const data = (await res.json().catch(() => null)) as { error?: { code?: string; message?: string; details?: unknown } } | null;
   return new ApiError(res.status >= 500 && res.status !== 503 ? 502 : res.status, data?.error?.code ?? "core_error",
-    data?.error?.message ?? `service returned ${res.status}`);
+    data?.error?.message ?? crashed(res.status), data?.error?.details);
 }

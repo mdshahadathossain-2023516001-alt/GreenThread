@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 import { FactoryProvider, type Role } from "@/components/app/FactoryContext";
 import { FactoryBottomBar, FactoryRail } from "@/components/app/FactoryNav";
 import { getT } from "@/lib/i18n/server";
+import { stopOnFault } from "@/lib/http";
 import { serverClient } from "@/lib/supabase-server";
 
 export default async function FactoryLayout({ children, params }: { children: React.ReactNode; params: Promise<{ fid: string }> }) {
@@ -9,10 +10,11 @@ export default async function FactoryLayout({ children, params }: { children: Re
   if (!/^[0-9a-f-]{36}$/i.test(fid)) notFound();
   const supabase = await serverClient();
   const { data: auth } = await supabase.auth.getUser();
-  const [{ data: factory }, { data: member }] = await Promise.all([
+  const [{ data: factory, error: factoryFault }, { data: member, error: memberFault }] = await Promise.all([
     supabase.from("factories").select("id, name, timezone").eq("id", fid).maybeSingle(),
     supabase.from("factory_members").select("role, extra_roles, valid_until").eq("factory_id", fid).eq("user_id", auth.user!.id).maybeSingle(),
   ]);
+  stopOnFault(factoryFault, memberFault);
   if (!factory || !member || (member.valid_until && new Date(member.valid_until) <= new Date())) notFound();
   const { t } = await getT("common");
   return (

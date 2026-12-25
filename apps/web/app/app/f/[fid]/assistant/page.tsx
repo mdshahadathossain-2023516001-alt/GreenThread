@@ -6,7 +6,7 @@ import { useFactory } from "@/components/app/FactoryContext";
 import { Button, Dialog, Spinner } from "@/components/ui";
 import { FIELD, FIELD_BORDER, FOCUS } from "@/components/ui/styles";
 import { useMediaQuery } from "@/lib/motion/chart";
-import { api, ClientApiError, useApi, useErrorText } from "@/lib/api-client";
+import { api, ClientApiError, clientError, useApi, useErrorText } from "@/lib/api-client";
 import { answerParts } from "@/lib/citations";
 import { useFormat } from "@/lib/format";
 
@@ -117,7 +117,7 @@ export default function Assistant() {
       });
       if (!res.ok) {
         const body = await res.json().catch(() => null);
-        throw new ClientApiError(res.status, body?.error?.code ?? "generic", body?.error?.message ?? res.statusText);
+        throw clientError(res.status, body);
       }
       for await (const { event, data } of events(res)) {
         if (event === "thread") setThreadId(String(data.thread_id));
@@ -132,7 +132,7 @@ export default function Assistant() {
             citations: data.citations as Citation[], not_found: Boolean(data.not_found),
           } : x)));
           threads.reload();
-        } else if (event === "error") throw new ClientApiError(500, String(data.code ?? "assistant_failed"), String(data.message));
+        } else if (event === "error") throw new ClientApiError(500, String(data.code ?? "assistant_failed"), String(data.message), String(data.reference ?? ""));
       }
     } catch (err) {
       setError(errorText(err));
