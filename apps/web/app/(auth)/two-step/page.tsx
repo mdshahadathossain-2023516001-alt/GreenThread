@@ -6,7 +6,8 @@ import { useTranslation } from "react-i18next";
 import { AuthNotice, AuthTitle } from "@/components/auth/AuthParts";
 import { SignOut } from "@/components/app/SignOut";
 import { Button, Input } from "@/components/ui";
-import { afterCode, authMessage, type AuthMessage } from "@/lib/auth-rules";
+import { authProblem } from "@/lib/auth-problem";
+import { afterCode, type AuthMessage } from "@/lib/auth-rules";
 import { browserClient } from "@/lib/supabase-browser";
 
 /** The second step of signing in: the code from the authenticator app. proxy.ts sends people here. */
@@ -29,7 +30,7 @@ function TwoStep() {
     if (error) {
       setBusy(false);
       setCode("");
-      return setError(authMessage(error));
+      return setError(authProblem(error));
     }
     await fetch("/api/v1/profile").catch(() => null);   // the saved language, as after a sign-in without a code
     router.push(next);

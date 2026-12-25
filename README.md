@@ -315,7 +315,7 @@ user's Supabase access token, which the core service verifies. Gateways post rea
 
 Supabase Auth is the only identity system; the plan is
 `docs/greenthread-auth-roles-security-plan.md` (built). Screens: `/login`, `/signup`, `/check-email`, `/forgot-password`,
-`/reset-password`; `/auth/callback` finishes the emailed links and Google sign-in.
+`/reset-password`; `/auth/confirm` finishes the emailed links and `/auth/callback` Google sign-in.
 `/account-blocked` explains a suspended or banned account, and `/two-step`
 asks for the code of two-step sign-in. `/app/settings` is a person's own security page.
 
@@ -385,35 +385,49 @@ asks for the code of two-step sign-in. `/app/settings` is a person's own securit
   `lib/csp.ts`), so a new outside script, image or connection must be added there. Writes with
   another site's `Origin` get 403 `bad_origin`. Uploads are checked by their first bytes. The
   core service refuses bodies over 60 MB.
-- **Reasons:** the pages say what went wrong: a wrong password, no account for the email, what
-  a new password still needs, a used link. `login_refused` and `reset_refused` tell a wrong
-  password from an unknown email within the limits above (`20261225000002_sign_in_reasons.sql`).
+- **Reasons:** each field has its own message, and every Supabase error code its text
+  (`lib/auth-rules.ts`, `errors` in `locales/*/auth.json`). A code nobody planned for shows a general
+  message and is logged on the server. A wrong password and an unknown email get the same answer at
+  sign-in; `/forgot-password` does say when an email has no account (`reset_refused`), within the
+  limits above.
 - **Server faults** name their kind (database unreachable, too slow, busy, missing a migration,
   analysis service) and a reference; search the Vercel or Railway log for it to find the cause.
 - **Passwords** are 8 characters to 72 bytes (Supabase's limit; a Bangla letter is 3
-  bytes), with a capital letter, a small letter, a digit and a symbol. A reset signs out every device.
+  bytes), with a capital letter, a small letter, a digit and a symbol.
+  The rules are in `apps/web/lib/validation/password.ts`, used by the forms and the server, and
+  again in Supabase's settings. A reset signs out every device.
 - **Google.** "Continue with Google" shows only while the Google provider is enabled in
   Supabase Auth (read from its public settings, kept for a minute). Supabase links by
   Google ID, then by verified email, else creates an account without a role. Linking to
   an account whose email was never confirmed removes its password and old links first.
-- **Local emails** arrive in Mailpit at http://127.0.0.1:54324. Email confirmation is
-  off locally; set `enable_confirmations = true` in `supabase/config.toml` to try it.
+- **Local emails** arrive in Mailpit at http://127.0.0.1:54324, never in a real inbox. A new
+  account must open its link first, as in the hosted project. For real email, fill in
+  `[auth.email.smtp]` in `supabase/config.toml`.
+- **Local secrets** (Google client, SMTP password) go in `supabase/.env`, which git ignores; the names are in
+  `supabase/.env.example`. After a change run `npx supabase stop`, then `npx supabase start`.
 - `supabase/config.toml` needs a current Supabase CLI (the inbox is `[local_smtp]`).
 
 The hosted project is set in the Supabase dashboard, not by `config.toml`:
 
-1. **URL Configuration:** the site address, and `<site>/auth/callback` as a redirect URL.
+1. **URL Configuration:** the site address, and three redirect URLs: `<site>/auth/callback`,
+   `<site>/auth/confirm` and `<site>/auth/confirm?next=/reset-password`. Add them before a version
+   of the app that uses them goes live: Supabase sends anyone else to the front page.
    The web app's `PUBLIC_SITE_URL` must be the same address.
 2. **Email:** confirmation on (keep it on), links valid for 1 hour, minimum password
-   length 8 with lower and upper case, digits and symbols, and custom SMTP (Supabase's own sender is very limited).
-3. **Email templates:** paste `supabase/templates/confirmation.html` and `recovery.html`.
-   Supabase's default links work too, but only in the browser that asked for them.
-4. **Google (optional):** create an OAuth client (Web application) in Google Cloud Console
-   with the redirect URI `https://<project>.supabase.co/auth/v1/callback`, then enter its
-   client ID and secret under Authentication > Providers > Google. Neither goes in this
+   length 8 with lower and upper case, digits and symbols.
+3. **SMTP:** Authentication > Emails > SMTP Settings. Supabase's own sender is for testing: officially
+   it mails only the project's team, a few emails an hour. With your own SMTP the limit starts at 30
+   an hour (Authentication > Rate Limits). New free projects can edit templates only after this.
+4. **Email templates:** paste `supabase/templates/confirmation.html` and `recovery.html`, once a
+   version of the app with `/auth/confirm` is live. Supabase's default links work too, but only
+   in the browser that asked for them.
+5. **Google (optional):** create an OAuth client (Web application) in Google Cloud Console
+   with the redirect URI `https://<project>.supabase.co/auth/v1/callback` (and
+   `http://127.0.0.1:54321/auth/v1/callback` for local use), then enter its
+   client ID and secret under Authentication > Sign In / Providers > Google. Neither goes in this
    repo or in Vercel.
-5. **Two-step sign-in:** Authentication > Multi-Factor: TOTP (app authenticator) enabled.
-6. **Leaked passwords:** Authentication > Passwords: turn on leaked-password protection, if
+6. **Two-step sign-in:** Authentication > Multi-Factor: TOTP (app authenticator) enabled.
+7. **Leaked passwords:** Authentication > Passwords: turn on leaked-password protection, if
    the plan has it.
 
 `SUPPORT_EMAIL` (optional, in the web app's environment) is the address shown on
@@ -537,6 +551,7 @@ header says what it needs):
 
 ```bash
 WEB_URL=http://localhost:3000 SUPABASE_ANON_KEY=... node scripts/e2e_accounts.mjs
+WEB_URL=http://localhost:3000 SUPABASE_ANON_KEY=... node scripts/e2e_auth.mjs      # the account forms and both emails
 ```
 
 ```bash

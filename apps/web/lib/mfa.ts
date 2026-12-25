@@ -2,10 +2,10 @@
 // this only decides what the person is shown.
 type Factors = { factors?: { status: string }[] | null } | null | undefined;
 
-/** The "aal" claim: "aal2" once the code was entered. Only read here, never trusted. */
-export function tokenLevel(accessToken: string | undefined): string | null {
+/** One claim of a token. Only read here, never trusted. */
+export function tokenClaim(accessToken: string | undefined, claim: "aal" | "session_id"): string | null {
   try {
-    return JSON.parse(atob(accessToken!.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))).aal ?? null;
+    return JSON.parse(atob(accessToken!.split(".")[1].replace(/-/g, "+").replace(/_/g, "/")))[claim] ?? null;
   } catch {
     return null;
   }
@@ -13,5 +13,5 @@ export function tokenLevel(accessToken: string | undefined): string | null {
 
 /** Two-step sign-in is on, and this session has not entered the code yet. */
 export function needsCode(user: Factors, accessToken: string | undefined): boolean {
-  return !!user?.factors?.some((f) => f.status === "verified") && tokenLevel(accessToken) !== "aal2";
+  return !!user?.factors?.some((f) => f.status === "verified") && tokenClaim(accessToken, "aal") !== "aal2";
 }

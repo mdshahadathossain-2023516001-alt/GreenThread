@@ -68,25 +68,26 @@ do $$ begin
   assert public.login_allowed('admin.a@test'), 'after 15 minutes';
 end $$;
 
--- ---------- why a sign-in or a reset was refused, within the same limits ----------
+-- ---------- a sign-in never says which was wrong; a reset says when there is no account, within the same limits ----------
 savepoint reasons;
-update auth.users set encrypted_password = 'x' where email = 'admin.a@test';
-update auth.users set encrypted_password = null where email = 'merch.a@test';
 set local role anon;
 select pg_temp.from_ip('198.51.100.5');
 do $$ begin
+  begin
+    perform public.login_refused('admin.a@test');
+    raise exception 'anyone can ask which was wrong';
+  exception when insufficient_privilege then null;
+  end;
   for i in 1..9 loop
-    assert public.login_refused(' ADMIN.A@test') = 'wrong_password' and public.login_refused('nobody@test') = 'no_account';
+    assert public.login_failed(' ADMIN.A@test') and public.login_failed('nobody@test');
   end loop;
-  assert public.login_refused('merch.a@test') = 'no_password';
-  assert public.login_refused('admin.a@test') = 'rate_limited' and public.login_refused('nobody@test') = 'rate_limited', 'the tenth';
-  assert public.login_refused(null) = 'rate_limited';
+  assert not public.login_failed('admin.a@test') and not public.login_failed('nobody@test'), 'the tenth';
   assert public.reset_refused('Admin.A@test ') is null, 'wrong passwords do not stop a reset';
   for i in 1..10 loop assert public.reset_refused('new@test') = 'no_account'; end loop;
   assert public.reset_refused('new@test') = 'rate_limited' and public.reset_refused(null) = 'rate_limited';
   assert public.login_allowed('new@test'), 'and asking for a link uses up no sign-in attempts';
   for i in 1..60 loop perform public.reset_refused('y' || i || '@test'); end loop;
-  assert public.reset_refused('admin.a@test') = 'rate_limited' and public.login_refused('z@test') = 'rate_limited', 'fifty in all from one network';
+  assert public.reset_refused('admin.a@test') = 'rate_limited' and not public.login_failed('z@test'), 'fifty in all from one network';
 end $$;
 reset role;
 do $$ begin

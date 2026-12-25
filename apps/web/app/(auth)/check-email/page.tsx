@@ -5,11 +5,15 @@ import { Suspense, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AuthLink, AuthNotice, AuthTitle } from "@/components/auth/AuthParts";
 import { Button } from "@/components/ui";
-import { RESET_PATH, authMessage, type AuthMessage } from "@/lib/auth-rules";
+import { authProblem } from "@/lib/auth-problem";
+import { CONFIRM_PATH, RESET_LINK_PATH, type AuthMessage } from "@/lib/auth-rules";
 import { browserClient } from "@/lib/supabase-browser";
 
 /** Supabase sends one email per address per minute, so the button waits as long. */
 const WAIT_SECONDS = 60;
+/** A local Supabase keeps every email in Mailpit; nothing reaches a real inbox. */
+const LOCAL = /^https?:\/\/(127\.0\.0\.1|localhost)[:/]/.test(`${process.env.NEXT_PUBLIC_SUPABASE_URL}/`);
+const MAILPIT = "http://127.0.0.1:54324";
 
 function CheckEmail() {
   const { t, i18n } = useTranslation("auth");
@@ -30,14 +34,14 @@ function CheckEmail() {
   async function resend() {
     setBusy(true);
     const auth = browserClient().auth;
-    const back = `${window.location.origin}/auth/callback`;
+    const { origin } = window.location;
     const { error } = await (reset
-      ? auth.resetPasswordForEmail(email, { redirectTo: `${back}?next=${encodeURIComponent(RESET_PATH)}` })
-      : auth.resend({ type: "signup", email, options: { emailRedirectTo: back } })
+      ? auth.resetPasswordForEmail(email, { redirectTo: `${origin}${RESET_LINK_PATH}` })
+      : auth.resend({ type: "signup", email, options: { emailRedirectTo: `${origin}${CONFIRM_PATH}` } })
     );
     setBusy(false);
     setSent(!error);
-    setError(error ? authMessage(error) : null);
+    setError(error ? authProblem(error) : null);
     setWait(WAIT_SECONDS);
   }
 
@@ -45,7 +49,14 @@ function CheckEmail() {
   return (
     <div className="space-y-5">
       <AuthTitle title={t("check.title")}>{reset ? t("check.reset") : t("check.signup")}</AuthTitle>
-      {email && <p className="break-all rounded-card border border-line bg-surface px-3 py-2 font-ledger text-sm">{email}</p>}
+      {email && (
+        <div className="rounded-card border border-line bg-surface px-3 py-3">
+          <p className="text-xs text-muted">{t("check.sent_to")}</p>
+          <p className="break-all font-ledger text-lg font-medium text-heading">{email}</p>
+          <p className="mt-1 text-sm">{t("check.wrong")} <AuthLink href={reset ? "/forgot-password" : `/signup?email=${encodeURIComponent(email)}`}>{t("check.change")}</AuthLink></p>
+        </div>
+      )}
+      {LOCAL && <AuthNotice>{t("check.local")} <a href={MAILPIT} className="font-medium underline underline-offset-4">{MAILPIT}</a></AuthNotice>}
       <p className="text-sm text-muted">{t("check.help")}</p>
       {error && <AuthNotice tone="error">{t(`errors.${error}`)}</AuthNotice>}
       {sent && <AuthNotice>{t("check.sent")}</AuthNotice>}
