@@ -285,5 +285,10 @@ export const AdminSecurityQuery = z.object({
 });
 export const SetAccountStatus = z.object({ status: z.enum(ACCOUNT_STATUSES), reason: z.string().trim().min(3).max(500) });
 
+// Factories and their admins (platform admins)
+const PersonEmail = z.string().trim().toLowerCase().pipe(z.email().max(254));
+export const TeamCreateFactory = z.object({ name: z.string().trim().min(1).max(200), city: z.string().trim().max(100).optional(), admin_email: PersonEmail });
+export const TeamAddFactoryAdmin = z.object({ email: PersonEmail });
+
 // Answering an invite of one's own
 export const AnswerInvite = z.object({ accept: z.boolean() });

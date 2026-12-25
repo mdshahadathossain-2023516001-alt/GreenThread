@@ -3,7 +3,8 @@
 //   SUPABASE_ANON_KEY=... node scripts/e2e_accounts.mjs
 // Needs Playwright with Chromium (npm i -g playwright), the web app, `supabase start` with
 // enable_confirmations = true and [auth.mfa.totp] on, the seed's demo users, an order with a published passport (scripts/demo_path.py) and Mailpit. WEB_URL, SUPABASE_URL and
-// MAILPIT_URL override the local defaults. It makes three throwaway accounts per run.
+// MAILPIT_URL override the local defaults. It makes three throwaway accounts per run. With SUPABASE_SERVICE_ROLE_KEY
+// (the local one) it also makes a GreenThread team admin and a throwaway factory, and tests the Factories screen.
 import { createHmac } from "node:crypto";
 import { createRequire } from "node:module";
 
@@ -377,6 +378,66 @@ await officer.getByText("Review and approval").waitFor();
 ok("the compliance officer opens an order from the list", (await main(officer)).toUpperCase().includes(order.po_number.toUpperCase()));
 const orderList = `/factories/${FACTORY}/orders`;
 ok("but creates none, and the energy manager still sees none", (await call(officer, orderList, "POST", { po_number: `PO-NO-${run}`, product: "x", pieces: 1 })).status === 403 && (await call(energy, orderList)).status === 403);
+
+// ---- the GreenThread team creates a factory and picks its admins
+const teamPath = "/admin/factories", closed = await Promise.all([admin, officer, outsider].flatMap((q) => [call(q, teamPath), call(q, teamPath, "POST", { name: "Mine", admin_email: person })]));
+ok("factories are closed to everyone else", closed.every((r) => r.status === 404), closed);
+await admin.goto(`${WEB}/app/admin/factories`);
+ok("a factory admin finds no such page", !(await admin.locator("body").innerText()).includes("New factory"));
+const SERVICE = process.env.SUPABASE_SERVICE_ROLE_KEY;
+if (!SERVICE) console.log("skip  the Factories screen: set SUPABASE_SERVICE_ROLE_KEY");
+else {
+  const teamEmail = `team-${run}@example.test`, team = await signUp(teamEmail, "First-password-1"), mill = `Mill ${run}`;
+  const session = await (await fetch(`${SB}/auth/v1/token?grant_type=password`, { method: "POST", headers: { apikey: KEY, "content-type": "application/json" },
+    body: JSON.stringify({ email: teamEmail, password: "First-password-1" }) })).json();
+  const made = await fetch(`${SB}/rest/v1/platform_admins`, { method: "POST", headers: { apikey: SERVICE, authorization: `Bearer ${SERVICE}`, "content-type": "application/json" }, body: JSON.stringify({ user_id: session.user.id }) });
+  if (!made.ok) throw new Error(`no team admin: ${made.status} ${await made.text()}`);
+  ok("without the two-step code the team admin is refused too", (await call(team, teamPath)).status === 404);
+  await team.goto(`${WEB}/app/admin/factories`);
+  await team.waitForURL(/settings\?need=code/);
+  await team.getByRole("button", { name: "Set up" }).click();
+  const box = team.getByRole("dialog"), key = await box.locator(".font-ledger").innerText();
+  await box.locator("input").fill(totp(key));
+  await box.getByRole("button", { name: "Turn on" }).click();
+  await team.getByRole("button", { name: "Turn off" }).waitFor();
+  await team.goto(`${WEB}/app`);
+  await team.getByRole("button", { name: /Account/ }).click();
+  await team.getByRole("link", { name: "Factories" }).click();
+  await team.waitForURL(/admin\/factories/);
+  const create = async (email) => { await team.getByLabel("Factory name").fill(mill); await team.getByLabel("City").fill("Savar"); await team.getByLabel("Email of its first admin").fill(email); await team.getByRole("button", { name: "Create factory" }).click(); };
+  await create(`nobody-${run}@example.test`);
+  await team.getByText("No account with a confirmed email for this address.").first().waitFor();
+  await create(teamEmail);
+  await team.getByText("You cannot make yourself a factory admin.").first().waitFor();
+  ok("an unknown email and yourself are refused, with the reason", !(await call(team, teamPath)).data.some((f) => f.name === mill));
+  await create(outsiderEmail);
+  const line = team.getByRole("row").filter({ hasText: mill });
+  await line.getByText(outsiderEmail).waitFor();
+  ok("the new factory is in the list; its only admin cannot be removed", await line.getByRole("button", { name: /^Remove/ }).count() === 0);
+  const made1 = (await call(team, teamPath)).data.find((f) => f.name === mill), admins = `${teamPath}/${made1.id}/admins`;
+  const last = await call(team, `${admins}/${made1.admins[0].user_id}`, "DELETE");
+  ok("nor through the API", last.status === 422 && last.code === "last_admin", last);
+  ok("the team admin does not get into the factory", (await call(team, `/factories/${made1.id}/members`)).status === 404);
+  await outsider.goto(`${WEB}/app/f/${made1.id}/settings`);
+  await outsider.getByRole("tab", { name: "Members" }).click();
+  await outsider.getByRole("button", { name: "Invite", exact: true }).waitFor();
+  ok("its admin opens it and can invite people", (await outsider.locator("body").innerText()).includes(mill));
+  await line.getByRole("button", { name: /^Add admin/ }).click();
+  const add = team.getByRole("dialog");
+  await add.getByLabel("Email").fill(person);
+  await add.getByRole("button", { name: "Add admin" }).click();
+  await line.getByText(person).waitFor();
+  const again = await call(team, admins, "POST", { email: person });
+  ok("a second admin is added, once", again.status === 422 && again.code === "already_admin", again);
+  await line.getByRole("button", { name: new RegExp(`^Remove: ${outsiderEmail}`) }).click();
+  await team.getByRole("dialog").getByRole("button", { name: "Remove", exact: true }).click();
+  await line.getByText(outsiderEmail).waitFor({ state: "detached" });
+  ok("the first one is removed and out at once", (await call(outsider, `/factories/${made1.id}/members`)).status === 404);
+  await team.goto(`${WEB}/app/admin/security`);
+  const records = team.getByRole("table");
+  await records.getByText(`by ${teamEmail}`).first().waitFor();
+  ok("each change is recorded with who made it", await records.getByRole("row").filter({ hasText: `by ${teamEmail}` }).count() >= 3);
+}
 
 await browser.close();
 console.log(failed ? `\n${failed} FAILED` : "\nAll passed");

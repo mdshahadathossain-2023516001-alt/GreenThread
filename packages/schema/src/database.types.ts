@@ -2173,6 +2173,7 @@ export type Database = {
       change_member_role: { Args: { p_factory: string; p_user: string; p_role: Database["public"]["Enums"]["member_role"]; p_extra_roles?: Database["public"]["Enums"]["member_role"][] | null; p_valid_until?: string | null }; Returns: Database["public"]["Tables"]["factory_members"]["Row"] };
       check_member_grant: { Args: { p_factory: string; p_role: Database["public"]["Enums"]["member_role"]; p_valid_until: string }; Returns: undefined };
       check_meter_heartbeat: { Args: Record<PropertyKey, never>; Returns: number };
+      check_new_factory_admin: { Args: { p_email: string }; Returns: string };
       check_plausibility: { Args: { p_passport: string }; Returns: Database["public"]["Tables"]["passport_flags"]["Row"][] };
       cleanup_rate_limits: { Args: Record<PropertyKey, never>; Returns: undefined };
       confirmed_user: { Args: { p_email: string }; Returns: string };
@@ -2229,6 +2230,10 @@ export type Database = {
       sign_out_everywhere: { Args: Record<PropertyKey, never>; Returns: undefined };
       source_confidence: { Args: { p_type: string }; Returns: number };
       submit_passport_for_review: { Args: { p_passport: string }; Returns: Database["public"]["Tables"]["passports"]["Row"] };
+      team_add_factory_admin: { Args: { p_factory: string; p_email: string }; Returns: undefined };
+      team_create_factory: { Args: { p_name: string; p_city: string; p_admin_email: string }; Returns: string };
+      team_list_factories: { Args: Record<PropertyKey, never>; Returns: { id: string | null; name: string | null; city: string | null; country: string | null; created_at: string | null; members: number | null; admins: Json | null }[] };
+      team_remove_factory_admin: { Args: { p_factory: string; p_user: string }; Returns: undefined };
     };
     Enums: {
       bill_status: "pending_review" | "approved" | "rejected";
