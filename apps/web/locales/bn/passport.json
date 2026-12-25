@@ -14,7 +14,14 @@
   "energy": "জ্বালানি",
   "kg_co2e": "কেজি CO₂e",
   "period_note": "উৎপাদনকাল {{start}} থেকে {{end}}। মিটারে মাপা {{metered}}, ফাঁক পূরণ করা {{filled}}, বিল থেকে আনুমানিক {{estimated}}। পদ্ধতি {{method}}।",
+  "check_yourself": "নিজে যাচাই করুন",
+  "sha_published": "SHA-256 (প্রকাশিত)",
+  "sha_recomputed": "SHA-256 (এখন পুনর্গণনা করা)",
+  "signature": "স্বাক্ষর (Ed25519, কী {{key}})",
+  "published": "প্রকাশের সময়",
+  "download_note": "স্বাক্ষরিত পেলোড ও পাবলিক কী ডাউনলোড করুন। হ্যাশটি RFC 8785 ক্যানোনিকাল JSON-এ পেলোডের SHA-256; স্বাক্ষরটি সেই হ্যাশের ওপর Ed25519। scripts/verify_passport.py এই সাইটের ওপর নির্ভর না করেই এটি যাচাই করে।",
   "signed_payload": "স্বাক্ষরিত পেলোড",
+  "public_key": "পাবলিক কী",
   "language_toggle": "View in English",
   "reason_hash": "পেলোডটি প্রকাশিত হ্যাশের সঙ্গে মেলে না",
   "reason_signature": "স্বাক্ষরটি গ্রিনথ্রেডের কী অনুযায়ী বৈধ নয়",
@@ -38,5 +45,9 @@
   "by_line": "উৎপাদন লাইন অনুযায়ী নিঃসরণ",
   "line": "লাইন",
   "electricity_kwh": "বিদ্যুৎ (কি.ও.ঘ.)",
-  "shared_loads": "যৌথ লোড"
+  "shared_loads": "যৌথ লোড",
+  "hash_matches": "প্রকাশিত হ্যাশের সঙ্গে মেলে",
+  "hash_differs": "প্রকাশিত হ্যাশের সঙ্গে মেলে না",
+  "how_to_verify": "কীভাবে যাচাই করবেন",
+  "download_json": "স্বাক্ষরিত JSON ডাউনলোড করুন"
 }

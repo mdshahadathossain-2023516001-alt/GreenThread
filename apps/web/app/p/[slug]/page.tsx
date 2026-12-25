@@ -50,8 +50,8 @@ function byLine(rows: BreakdownRow[]) {
 // GET /p/{public_slug}: public passport page, mobile first. Anyone can open it from
 // the QR code; the hash and signature are checked on every render. Public pages stay
 // in English by default (buyers abroad); ?lang=bn shows Bangla. Server-rendered and
-// readable with no script; a small island animates the seal. The hash, signature, factors
-// and source shares stay in the signed payload (/p/{slug}/payload.json).
+// readable with no script; a small island animates the seal. The factors and source
+// shares stay in the signed payload (/p/{slug}/payload.json).
 export default async function PassportPage({ params, searchParams }: Props) {
   const { slug } = await params;
   const lang: Locale = (await searchParams).lang === "bn" ? "bn" : "en";
@@ -68,6 +68,8 @@ export default async function PassportPage({ params, searchParams }: Props) {
   const pct = (x: number | undefined | null, d = 1) => (x == null ? "–" : new Intl.NumberFormat(loc, { style: "percent", maximumFractionDigits: d }).format(x));
   const day = (x: string | null | undefined) =>
     x ? new Intl.DateTimeFormat(loc, { day: "numeric", month: "long", year: "numeric", timeZone: "Asia/Dhaka" }).format(new Date(x)) : "–";
+  const stamp = (x: string | null | undefined) =>
+    x ? new Intl.DateTimeFormat(loc, { day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Dhaka", timeZoneName: "short" }).format(new Date(x)) : "–";
   const typeLabel = (s: SourceType) => t(`source_types.${s}`);
   const tagLabel = (x: Figure) => {
     const pr = prov(x);
@@ -236,6 +238,30 @@ export default async function PassportPage({ params, searchParams }: Props) {
             </div>
           </section>
         )}
+
+        {/* Verification: everything a buyer needs to check it without trusting this site */}
+        <section aria-labelledby="verify" className="space-y-4 border-t border-line pt-8">
+          <h2 id="verify" className={h2}>{t("check_yourself")}</h2>
+          <dl className="grid gap-x-4 gap-y-3 text-sm sm:grid-cols-[max-content_1fr]">
+            <dt className="text-muted">{t("sha_published")}</dt>
+            <dd className="break-all font-ledger text-xs">{p.sha256}</dd>
+            <dt className="text-muted">{t("sha_recomputed")}</dt>
+            <dd className="text-xs"><span className="break-all font-ledger">{v.computedSha256 || "–"}</span>
+              <span className={`mt-1 block font-medium ${v.hashMatches ? "text-link" : "text-on-alert"}`}>{v.hashMatches ? `✓ ${t("hash_matches")}` : `✕ ${t("hash_differs")}`}</span></dd>
+            <dt className="text-muted">{t("signature", { key: p.key_id })}</dt>
+            <dd className="break-all font-ledger text-xs">{p.signature}</dd>
+            <dt className="text-muted">{t("published")}</dt>
+            <dd>{stamp(p.published_at)}</dd>
+          </dl>
+          <div className="flex flex-wrap gap-2">
+            <a href={`/p/${p.public_slug}/payload.json`} className="inline-flex min-h-10 items-center rounded-card bg-brand-700 px-4 text-sm font-medium text-white hover:bg-brand-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">{t("download_json")}</a>
+            <a href="/.well-known/greenthread-key" className="inline-flex min-h-10 items-center rounded-card border border-line bg-surface px-4 text-sm font-medium text-heading-2 hover:border-brand-500 hover:bg-tint-brand focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">{t("public_key")}</a>
+          </div>
+          <div className="rounded-card border border-line bg-surface p-4">
+            <h3 className="text-sm font-semibold">{t("how_to_verify")}</h3>
+            <p className="mt-1 text-sm text-fg-3">{t("download_note")}</p>
+          </div>
+        </section>
       </div>
     </main>
   );
