@@ -17,14 +17,15 @@ type Doc = {
 
 const DOC_TYPES = ["buyer_code", "internal", "standard", "regulation"] as const;
 
-/** The documents the compliance assistant answers from; factory admins add and delete their own. */
+/** The documents the compliance assistant answers from. Only factory admins see this page and
+ *  add or delete their own; the assistant reads the documents for every role. */
 export default function Knowledge() {
   const { t } = useTranslation("knowledge");
   const fmt = useFormat();
   const factory = useFactory();
   const toast = useToast();
   const errorText = useErrorText();
-  const docs = useApi<{ data: Doc[] }>(`/api/v1/factories/${factory.id}/kb/documents`);
+  const docs = useApi<{ data: Doc[] }>(factory.isAdmin ? `/api/v1/factories/${factory.id}/kb/documents` : null);
   const [busy, setBusy] = useState(false);
   const [deleting, setDeleting] = useState<Doc | null>(null);
   const [removing, setRemoving] = useState(false);
@@ -63,44 +64,44 @@ export default function Knowledge() {
     }
   }
 
+  if (!factory.isAdmin) return <EmptyState title={t("no_access")} />;
+
   return (
     <div className="space-y-6">
       <div>
         <h2 className="font-display text-h2 font-medium text-heading">{t("title")}</h2>
         <p className="text-sm text-muted">{t("subtitle")}</p>
       </div>
-      {factory.isAdmin && (
-        <Card title={t("upload_title")}>
-          <form onSubmit={upload} className="grid gap-4 sm:grid-cols-2">
-            <Input className="sm:col-span-2" label={t("doc_title")} name="title" required maxLength={300} />
-            <Select label={t("doc_type")} name="doc_type" defaultValue="buyer_code">
-              {DOC_TYPES.map((d) => <option key={d} value={d}>{t(`types.${d}`)}</option>)}
-            </Select>
-            <Select label={t("language")} name="language" defaultValue="en">
-              <option value="en">{t("common:languages.en")}</option>
-              <option value="bn">{t("common:languages.bn")}</option>
-            </Select>
-            <fieldset className="sm:col-span-2">
-              <legend className="text-sm font-medium text-fg-2">{t("topics")}</legend>
-              <p className="text-xs text-muted">{t("topics_hint")}</p>
-              <div className="mt-2 flex flex-wrap gap-2">
-                {KB_TOPICS.map((k) => (
-                  <label key={k} className="inline-flex cursor-pointer items-center gap-2 rounded-full border border-line bg-surface px-3 py-1 text-sm text-fg-2 has-[:checked]:border-brand-500 has-[:checked]:bg-tint-brand has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-focus">
-                    <input type="checkbox" name="topics" value={k} className="size-3.5 accent-brand-700" /> {t(`topic_names.${k}`)}
-                  </label>
-                ))}
-              </div>
-            </fieldset>
-            <Input label={t("year")} name="year" type="number" min={1900} max={2100} inputMode="numeric" />
-            <Input label={t("file")} name="file" type="file" accept=".pdf,.txt,.md,.html,application/pdf,text/plain,text/markdown,text/html" />
-            <Input className="sm:col-span-2" label={t("or_url")} name="url" type="url" placeholder="https://" />
-            <div className="flex flex-wrap items-center gap-3 sm:col-span-2">
-              <Button type="submit" loading={busy}>{busy ? t("indexing") : t("upload")}</Button>
-              <p className="text-xs text-muted">{t("upload_hint")}</p>
+      <Card title={t("upload_title")}>
+        <form onSubmit={upload} className="grid gap-4 sm:grid-cols-2">
+          <Input className="sm:col-span-2" label={t("doc_title")} name="title" required maxLength={300} />
+          <Select label={t("doc_type")} name="doc_type" defaultValue="buyer_code">
+            {DOC_TYPES.map((d) => <option key={d} value={d}>{t(`types.${d}`)}</option>)}
+          </Select>
+          <Select label={t("language")} name="language" defaultValue="en">
+            <option value="en">{t("common:languages.en")}</option>
+            <option value="bn">{t("common:languages.bn")}</option>
+          </Select>
+          <fieldset className="sm:col-span-2">
+            <legend className="text-sm font-medium text-fg-2">{t("topics")}</legend>
+            <p className="text-xs text-muted">{t("topics_hint")}</p>
+            <div className="mt-2 flex flex-wrap gap-2">
+              {KB_TOPICS.map((k) => (
+                <label key={k} className="inline-flex cursor-pointer items-center gap-2 rounded-full border border-line bg-surface px-3 py-1 text-sm text-fg-2 has-[:checked]:border-brand-500 has-[:checked]:bg-tint-brand has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-focus">
+                  <input type="checkbox" name="topics" value={k} className="size-3.5 accent-brand-700" /> {t(`topic_names.${k}`)}
+                </label>
+              ))}
             </div>
-          </form>
-        </Card>
-      )}
+          </fieldset>
+          <Input label={t("year")} name="year" type="number" min={1900} max={2100} inputMode="numeric" />
+          <Input label={t("file")} name="file" type="file" accept=".pdf,.txt,.md,.html,application/pdf,text/plain,text/markdown,text/html" />
+          <Input className="sm:col-span-2" label={t("or_url")} name="url" type="url" placeholder="https://" />
+          <div className="flex flex-wrap items-center gap-3 sm:col-span-2">
+            <Button type="submit" loading={busy}>{busy ? t("indexing") : t("upload")}</Button>
+            <p className="text-xs text-muted">{t("upload_hint")}</p>
+          </div>
+        </form>
+      </Card>
       <Card title={t("documents")}>
         {docs.error && <LoadError error={docs.error} onRetry={docs.reload} />}
         <DataTable
@@ -108,7 +109,7 @@ export default function Knowledge() {
           loading={docs.loading}
           rows={docs.data?.data ?? []}
           rowKey={(r) => r.id}
-          empty={<EmptyState title={t("empty")} body={factory.isAdmin ? t("empty_admin") : t("empty_viewer")} />}
+          empty={<EmptyState title={t("empty")} body={t("empty_admin")} />}
           columns={[
             { key: "title", header: t("doc_title"), render: (r) => (
               <span className="block max-w-xs whitespace-normal">
@@ -125,7 +126,7 @@ export default function Knowledge() {
               <Badge tone={r.status === "ready" ? "good" : r.status === "failed" ? "alert" : "warn"}>{t(`statuses.${r.status}`)}</Badge>) },
             { key: "chunks", header: t("passages"), numeric: true, render: (r) => fmt.num(r.chunk_count) },
             { key: "date", header: t("added"), render: (r) => fmt.date(r.uploaded_at) },
-            { key: "x", header: "", render: (r) => (factory.isAdmin && !r.shared
+            { key: "x", header: "", render: (r) => (!r.shared
               ? <Button variant="ghost" className="min-h-9 text-on-alert hover:bg-tint-alert" onClick={() => setDeleting(r)}>{t("delete")}</Button> : null) },
           ]}
         />

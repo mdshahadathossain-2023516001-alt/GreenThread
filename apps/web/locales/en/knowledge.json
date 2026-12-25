@@ -1,6 +1,7 @@
 {
   "title": "Knowledge base",
   "subtitle": "Standards, regulations and buyer codes the assistant answers from.",
+  "no_access": "The knowledge base is for factory admins. The assistant still answers from its documents.",
   "upload_title": "Add a document",
   "doc_title": "Title",
   "doc_type": "Type",
@@ -14,7 +15,6 @@
   "documents": "Documents",
   "empty": "No documents yet",
   "empty_admin": "Add your buyers' codes of conduct and reporting requirements.",
-  "empty_viewer": "A factory admin can add buyer codes and internal documents.",
   "scope": "Visible to",
   "shared": "All factories",
   "factory_only": "This factory",

@@ -202,9 +202,13 @@ ok("the change shows in the list", true);
 await p.goto(`${WEB}/app`);
 await p.waitForURL(/\/app\/f\//);
 await p.goto(`${WEB}/app/f/${FACTORY}/settings`);
-await p.getByRole("tab", { name: "Members" }).click();
-await p.getByRole("row").filter({ hasText: "admin@demo.greenthread.test" }).waitFor();
-ok("other members see the list without buttons", await p.getByRole("button", { name: /Change role|Remove/ }).count() === 0 && await p.getByRole("button", { name: "Invite", exact: true }).count() === 0);
+await p.getByRole("tab", { name: "Tariff" }).waitFor();
+const kbLink = (q) => q.locator(`a[href="/app/f/${FACTORY}/knowledge"]`).count();
+ok("only the admin sees Members and the knowledge base", await p.getByRole("tab", { name: "Members" }).count() === 0 && await kbLink(p) === 0
+  && await admin.getByRole("tab", { name: "Members" }).count() === 1 && await kbLink(admin) > 0);
+await p.goto(`${WEB}/app/f/${FACTORY}/knowledge`);
+await p.getByText("The knowledge base is for factory admins.").waitFor();
+ok("the knowledge base address says who it is for", await p.getByRole("table").count() === 0);
 await admin.getByRole("button", { name: `Remove: ${person}` }).click();
 await admin.getByRole("dialog").getByRole("button", { name: "Remove", exact: true }).click();
 await row(person).waitFor({ state: "detached" });

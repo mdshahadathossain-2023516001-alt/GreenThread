@@ -19,7 +19,7 @@ function useTabs() {
     { href: `${base}/uploads`, label: t("nav.uploads"), show: f.canEnergy },
     { href: `${base}/scheduler`, label: t("nav.scheduler"), show: true },
     { href: `${base}/assistant`, label: t("nav.assistant"), show: true },
-    { href: `${base}/knowledge`, label: t("nav.knowledge"), show: true },
+    { href: `${base}/knowledge`, label: t("nav.knowledge"), show: f.isAdmin },
     { href: `${base}/audit`, label: t("nav.audit"), show: f.canAudit },
     { href: `${base}/settings`, label: t("nav.settings"), show: true },
   ].filter((x) => x.show).map((x) => ({ ...x, active: x.href === base ? path === base : path.startsWith(x.href) }));

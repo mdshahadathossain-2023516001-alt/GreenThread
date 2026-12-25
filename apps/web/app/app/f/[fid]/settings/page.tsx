@@ -233,7 +233,7 @@ export default function Settings() {
   const tabs = [
     { id: "tariff", label: t("tabs.tariff"), content: tariffTab },
     { id: "loads", label: t("tabs.loads"), content: loadsTab },
-    { id: "members", label: t("tabs.members"), content: <Members /> },
+    ...(factory.isAdmin ? [{ id: "members", label: t("tabs.members"), content: <Members /> }] : []),
     ...(factory.isAdmin || factory.isCompliance ? [{ id: "ai", label: t("tabs.ai"), content: <AiUsage factoryId={factory.id} /> }] : []),
   ];
 

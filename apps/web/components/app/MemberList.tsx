@@ -18,7 +18,7 @@ type Member = {
 const DAY = { day: "numeric", month: "short", year: "numeric" } as const;
 const locked = (m: Member) => m.role === "factory_admin" || m.extra_roles.includes("factory_admin");
 
-/** Everyone with access to the factory. Factory admins change roles and remove people;
+/** Everyone with access to the factory, shown to factory admins only. They change roles and remove people;
  *  admins themselves are locked, and the database refuses the same things. */
 export function Members() {
   const { t } = useTranslation("settings");
@@ -73,22 +73,20 @@ export function Members() {
                 : m.valid_until ? f.date(`${lastDay(m.valid_until, factory.timezone)}T12:00:00Z`, DAY) : <span className="text-subtle">{t("people.no_end")}</span>) },
               { key: "joined", header: t("people.joined"), render: (m) => f.date(m.joined_at, DAY) },
               { key: "last", header: t("people.last_sign_in"), render: (m) => (m.last_sign_in_at ? f.dateTime(m.last_sign_in_at) : <span className="text-subtle">{t("people.never")}</span>) },
-              ...(factory.isAdmin ? [{ key: "actions", header: "", render: (m: Member) => (locked(m) ? null : (
+              { key: "actions", header: "", render: (m: Member) => (locked(m) ? null : (
                 <div className="flex justify-end gap-1">
                   <Button variant="secondary" className="min-h-9 px-2.5" aria-label={`${t("people.change")}: ${m.email}`} onClick={() => setEditing(m)}>{t("people.change")}</Button>
                   <Button variant="ghost" className="min-h-9 px-2" aria-label={`${t("people.remove")}: ${m.email}`} onClick={() => setRemoving(m)}>{t("people.remove")}</Button>
                 </div>
-              )) }] : []),
+              )) },
             ]}
           />
         )}
       </section>
-      {factory.isAdmin && (
-        <section aria-label={t("members.title")} className="rounded-card border border-line bg-surface p-4 sm:p-5">
-          <h3 className="mb-1 text-base font-semibold text-fg">{t("members.title")}</h3>
-          <InviteMember />
-        </section>
-      )}
+      <section aria-label={t("members.title")} className="rounded-card border border-line bg-surface p-4 sm:p-5">
+        <h3 className="mb-1 text-base font-semibold text-fg">{t("members.title")}</h3>
+        <InviteMember />
+      </section>
       {editing && <RoleDialog key={editing.user_id} member={editing} url={url} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); res.reload(); }} />}
       <ConfirmDialog open={!!removing} onClose={() => setRemoving(null)} destructive busy={busy} title={t("people.remove_title", { name: removing?.name || removing?.email || "" })}
         description={t("people.remove_body", { email: removing?.email ?? "" })} confirmLabel={t("people.remove")} onConfirm={() => removing && remove(removing)} />
