@@ -12,6 +12,7 @@ import { Stepper } from "@/components/ui/Stepper";
 import { SOURCE_TYPES } from "@/lib/figure";
 import { getT } from "@/lib/i18n/server";
 import { CHALLENGE, FACTS, TEAM, demoPassportSlug } from "@/lib/landing";
+import { serverClient } from "@/lib/supabase-server";
 
 // The hero drawing and its animation load as their own chunk, after the page's
 // first paint; the server still renders the finished drawing in place.
@@ -31,7 +32,10 @@ export default async function Home() {
   const { t, locale } = await getT("landing");
   const { t: tc } = await getT("common");
   const { t: to } = await getT("orders");
-  const slug = demoPassportSlug();
+  // The passport link is for signed-in people only. The passport page itself stays
+  // public, because the QR code on a printed passport opens it without an account.
+  const { data: { user } } = await (await serverClient()).auth.getUser();
+  const slug = user ? demoPassportSlug() : null;
   const labels: DiagramLabels = {
     meter: t("scene.meter"), kwh: t("scene.kwh"), line_1: t("scene.line_1"), line_2: t("scene.line_2"), line_3: t("scene.line_3"),
     order: t("scene.order"), passport: t("scene.passport"), peak: t("scene.peak"), label: t("scene.label"),
@@ -41,9 +45,9 @@ export default async function Home() {
   return (
     <I18nProvider locale={locale}>
       <main className="light-only min-h-dvh bg-cotton text-ink-900">
-        {/* Hero: ink surface with the woven grid */}
+        {/* Hero: ink surface with the woven grid, at least one full screen high */}
         <section aria-labelledby="hero-title" className="woven bg-brand-900 text-white">
-          <div className="mx-auto max-w-6xl px-4 sm:px-6">
+          <div className="mx-auto flex min-h-dvh max-w-6xl flex-col px-4 sm:px-6">
             <nav className="flex items-center justify-between py-4">
               <span className="flex items-center gap-2 font-semibold">
                 <span aria-hidden="true" className="inline-block size-5 rounded-full bg-brand-500 ring-2 ring-brand-100" />
@@ -53,7 +57,7 @@ export default async function Home() {
                 {t("hero.cta_signin")}
               </Link>
             </nav>
-            <div className="grid items-center gap-10 pb-16 pt-8 md:grid-cols-2 md:pb-24 md:pt-12">
+            <div className="grid flex-1 content-center items-center gap-10 pb-16 pt-8 md:grid-cols-2 md:pb-24 md:pt-12">
               <div>
                 <p className="ledger text-brand-100">{t("hero.ledger")}</p>
                 <div id="hero-title">

@@ -1,7 +1,7 @@
 // Content settings for the public landing page (app/page.tsx).
 
 /** The published passport behind "See a live passport" (DEMO_PASSPORT_SLUG);
- *  the button is hidden while none is set. */
+ *  the button is hidden while none is set, and from anyone who is not signed in. */
 export function demoPassportSlug(): string | null {
   return process.env.DEMO_PASSPORT_SLUG?.trim() || null;
 }
