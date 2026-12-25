@@ -14,7 +14,6 @@
   "energy": "Energy",
   "kg_co2e": "kg CO₂e",
   "period_note": "Production period {{start}} to {{end}}. Metered {{metered}}, gap-filled {{filled}}, estimated from bills {{estimated}}. Method {{method}}.",
-  "emission_factors": "Emission factors",
   "check_yourself": "Check it yourself",
   "sha_published": "SHA-256 (published)",
   "sha_recomputed": "SHA-256 (recomputed now)",
@@ -26,7 +25,6 @@
   "language_toggle": "বাংলায় দেখুন",
   "reason_hash": "The payload does not match the published hash",
   "reason_signature": "The signature is not valid for GreenThread's key",
-  "where_from": "Where the figures come from",
   "confidence": "Confidence",
   "source_ref": "Source",
   "factor": "Emission factor",
@@ -36,22 +34,14 @@
     "estimated": "Estimated",
     "simulated": "Simulated (demo)"
   },
-  "notes": {
-    "bill_only": "This factory reports from utility bills, not meters. Values come from approved bills; no penalty is applied.",
-    "contains_simulated_data": "Part of this footprint is simulated demonstration data, not measured.",
-    "unverified_emission_factor": "At least one emission factor has not yet been checked against its cited source.",
-    "estimated_emission_factor": "At least one emission factor rests on an assumed fuel property (such as the density of gas or diesel), so the emissions that use it are estimated, not measured."
-  },
   "summary_title": "Summary",
   "summary_note": "Written by AI from the figures on this page. Every number in it was checked against the signed passport; the signed figures are what count.",
   "factory": "Factory",
   "period": "Production period",
   "seal_verified": "Verified",
   "seal_not_verified": "Not verified",
-  "seal_signed_by": "Signed by GreenThread · key {{key}}",
-  "weakest_source": "Least certain source in this footprint",
+  "seal_signed_by": "Signed by GreenThread",
   "source_estimated_confidence": "Estimated · {{pct}}",
-  "share_caption": "Share of this footprint by data source",
   "by_line": "Emissions by production line",
   "line": "Line",
   "electricity_kwh": "Electricity (kWh)",
@@ -59,10 +49,5 @@
   "hash_matches": "Matches the published hash",
   "hash_differs": "Does not match the published hash",
   "how_to_verify": "How to verify",
-  "download_json": "Download signed JSON",
-  "factor_status": {
-    "verified": "verified against its source",
-    "unverified": "not yet checked against its source",
-    "estimated": "estimated: rests on an assumed fuel property"
-  }
+  "download_json": "Download signed JSON"
 }

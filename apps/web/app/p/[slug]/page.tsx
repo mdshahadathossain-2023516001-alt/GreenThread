@@ -1,11 +1,10 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { ProvenanceBar } from "@/components/passport/ProvenanceBar";
 import { VerifiedSeal } from "@/components/passport/VerifiedSeal";
 import { ProvenanceTag } from "@/components/ui/ProvenanceTag";
 import { intlLocale, type Locale } from "@/lib/i18n/config";
 import { getT } from "@/lib/i18n/server";
-import { SOURCE_TYPES, prov, sourceShares, val, weakest, type Figure, type SourceType } from "@/lib/figure";
+import { prov, sourceShares, val, weakest, type Figure, type SourceType } from "@/lib/figure";
 import { checkPassport, getPublicPassport, getPublicPassportText } from "@/lib/public-passport";
 
 export const revalidate = 60;
@@ -26,9 +25,6 @@ type Payload = {
   energy_by_source?: { energy_source: string; unit: string; energy: Figure; kg_co2e: Figure }[];
   breakdown?: BreakdownRow[];
   data_quality?: { score?: number; shares?: Record<string, number>; metered_share?: number; filled_share?: number; estimated_share?: number };
-  warnings?: (string | { code: string; note?: string })[];
-  emission_factors?: { energy_source: string; country: string; kg_co2e_per_unit: number; unit: string; source_name: string;
-                       verified?: boolean; value_status?: "verified" | "unverified" | "estimated" }[];
   method_version?: string;
 };
 
@@ -54,7 +50,8 @@ function byLine(rows: BreakdownRow[]) {
 // GET /p/{public_slug}: public passport page, mobile first. Anyone can open it from
 // the QR code; the hash and signature are checked on every render. Public pages stay
 // in English by default (buyers abroad); ?lang=bn shows Bangla. Server-rendered and
-// readable with no script; two small islands animate the seal and the source bar.
+// readable with no script; a small island animates the seal. The factors and source
+// shares stay in the signed payload (/p/{slug}/payload.json).
 export default async function PassportPage({ params, searchParams }: Props) {
   const { slug } = await params;
   const lang: Locale = (await searchParams).lang === "bn" ? "bn" : "en";
@@ -104,7 +101,6 @@ export default async function PassportPage({ params, searchParams }: Props) {
   };
   const perPiece = pl.emissions?.kg_co2e_per_piece;
   const lines = byLine(pl.breakdown ?? []);
-  const notes = (pl.warnings ?? []).filter((w): w is { code: string } => typeof w === "object" && ["bill_only", "contains_simulated_data", "unverified_emission_factor", "estimated_emission_factor"].includes(w.code));
   const h2 = "text-h3 font-semibold text-fg";
   const th = "px-3 py-2 text-left text-xs font-medium text-muted";
   const td = "px-3 py-2.5 align-top";
@@ -140,7 +136,7 @@ export default async function PassportPage({ params, searchParams }: Props) {
             </div>
             <div className="shrink-0">
               <VerifiedSeal verified={v.verified} title={v.verified ? t("seal_verified") : t("seal_not_verified")}
-                detail={v.verified ? t("seal_signed_by", { key: p.key_id }) : undefined} />
+                detail={v.verified ? t("seal_signed_by") : undefined} />
             </div>
           </div>
         </div>
@@ -170,21 +166,6 @@ export default async function PassportPage({ params, searchParams }: Props) {
               <dd className="mt-1 text-xl font-semibold tabular-nums">{n(pl.data_quality?.score)}<span className="text-sm font-normal text-subtle"> / {n(100)}</span></dd>
             </div>
           </dl>
-        </section>
-
-        {/* Where the figures come from */}
-        <section aria-labelledby="where-from" className="space-y-4">
-          <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <h2 id="where-from" className={h2}>{t("where_from")}</h2>
-            <p className="flex items-center gap-2 text-xs text-muted">{t("weakest_source")}
-              <ProvenanceTag source={weakest(shares)} label={typeLabel(weakest(shares))} /></p>
-          </div>
-          <ProvenanceBar shares={shares} caption={t("share_caption")}
-            labels={Object.fromEntries(SOURCE_TYPES.map((s) => [s, typeLabel(s)])) as Record<SourceType, string>}
-            values={Object.fromEntries(SOURCE_TYPES.map((s) => [s, pct(shares[s])])) as Record<SourceType, string>} />
-          {notes.map((w) => (
-            <p key={w.code} className="rounded-card border border-dashed border-line-strong bg-surface px-4 py-3 text-sm text-fg-3">{t(`notes.${w.code}`)}</p>
-          ))}
         </section>
 
         {summary && v.verified && (
@@ -257,19 +238,6 @@ export default async function PassportPage({ params, searchParams }: Props) {
             </div>
           </section>
         )}
-
-        <section aria-labelledby="factors" className="space-y-3">
-          <h2 id="factors" className={h2}>{t("emission_factors")}</h2>
-          <ul className="space-y-1 text-sm text-fg-3">
-            {(pl.emission_factors ?? []).map((f) => (
-              <li key={f.energy_source + f.country}>
-                <span className="font-medium text-fg">{tc(`sources.${f.energy_source}`)}</span> ({f.country}):{" "}
-                <span className="font-ledger tabular-nums">{n(f.kg_co2e_per_unit, 2)}</span> {tc("units.kg_co2e")}/{tc(`units.${f.unit}`)}
-                {" "}({t(`factor_status.${f.value_status ?? (f.verified ? "verified" : "unverified")}`)}). {f.source_name}
-              </li>
-            ))}
-          </ul>
-        </section>
 
         {/* Verification: everything a buyer needs to check it without trusting this site */}
         <section aria-labelledby="verify" className="space-y-4 border-t border-line pt-8">
