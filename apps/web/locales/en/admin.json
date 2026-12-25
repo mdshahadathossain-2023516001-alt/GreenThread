@@ -53,5 +53,29 @@
     "wrong_limit": "Too many wrong passwords",
     "alert": "{{failures}} failed sign-ins from {{ip}} in the last 24 hours.",
     "alert_detail": "More than 20 came within 15 minutes. Accounts tried: {{accounts}}. Last: {{last}}."
+  },
+  "factories": {
+    "title": "Factories",
+    "subtitle": "Create a factory and choose who runs it. Every change is recorded.",
+    "new": "New factory",
+    "name": "Factory name",
+    "city": "City",
+    "country_hint": "Bangladesh. GreenThread holds emission factors for Bangladesh only.",
+    "admin_email": "Email of its first admin",
+    "email": "Email",
+    "email_hint": "The person must already have a GreenThread account with a confirmed email.",
+    "create": "Create factory",
+    "created": "{{name}} is created. {{email}} is its admin.",
+    "list": "All factories",
+    "none": "No factory yet.",
+    "admins": "Factory admins",
+    "members": "Members",
+    "since": "Created",
+    "add": "Add admin",
+    "added": "{{email}} is now an admin of {{name}}.",
+    "remove": "Remove",
+    "remove_title": "Remove this admin?",
+    "remove_body": "{{email}} loses all access to {{name}}.",
+    "removed": "{{email}} no longer has access to {{name}}."
   }
 }
