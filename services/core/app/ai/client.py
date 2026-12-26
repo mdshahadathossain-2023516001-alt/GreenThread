@@ -233,7 +233,6 @@ class Request:
     # tried) and the time.monotonic() by which everything must be done
     timeout: float | None = None
     deadline: float | None = None
-    used_model: str | None = field(default=None, init=False)       # the model that gave the accepted answer
 
     def params(self, messages: list[dict] | None = None) -> dict:
         """Messages API parameters (also used as a Message Batches request)."""
@@ -380,7 +379,6 @@ def _gemini_call(conn, cl, req: Request, model: str, turns: list[dict], **who) -
         if getattr(e, "code", None) in (401, 403) or "API key" in msg or "API_KEY" in msg:
             raise NotConfigured(f"Gemini refused the request: {msg}") from e
         log_usage(conn, task=req.task, model=model, outcome="error", **who)
-        log.warning("%s on %s failed: %s", req.task, model, msg)
         raise (Busy if is_busy(e) else AIError)(f"the {req.task} call failed: {msg}") from e
     except TRANSPORT_ERRORS as e:
         log_usage(conn, task=req.task, model=model, outcome="error", **who)
@@ -445,7 +443,6 @@ def structured_call(conn, req: Request, *, factory_id: str | None, user_id: str 
                                                          "Return the corrected JSON object only."}]
             continue
         log_usage(conn, task=req.task, model=model, outcome="ok", usage=reply.usage, request_id=reply.request_id, **who)
-        req.used_model = model
         return out
     raise InvalidOutput("unreachable")  # pragma: no cover
 

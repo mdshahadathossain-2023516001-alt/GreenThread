@@ -16,13 +16,13 @@ from langchain_core.language_models.chat_models import BaseChatModel
 from langchain_core.messages import AIMessage, ToolMessage
 from langchain_core.outputs import ChatGeneration, ChatResult
 
-from app.ai import batch, client as ai, models, passport_text, prompts, schemas
+from app.ai import batch, client as ai, models, prompts, schemas
 from app.assistant import agent, store
 from app.ingestion import bills
 
 from .conftest import FACTORY, ROOT
 from .fake_gemini import response, usage
-from .test_ai import bill_reply, good_text, new_bill, passport, usage_rows  # noqa: F401 - passport is a fixture
+from .test_ai import bill_reply, new_bill, usage_rows
 from .test_assistant import ask, done, use_model
 from .test_kb_sections import index, never_called, no_ai_call, scope2_doc  # noqa: F401 - scope2_doc is a fixture
 
@@ -566,51 +566,6 @@ def test_waiting_requests_fall_back_and_bills_do_not(conn, fake_gemini):
     with pytest.raises(ai.Busy):
         ai.structured_call(conn, bill_request(), factory_id=FACTORY, ref="g-slow-bill")
     assert len(fake_gemini.calls) == 1 and fake_gemini.calls[0]["config"].http_options is None, "bills keep the long limit"
-
-
-@pytest.mark.parametrize("error", [timed_out, overloaded])
-def test_passport_text_moves_to_the_other_model_when_the_first_is_busy(conn, fake_gemini, passport, error):  # noqa: F811
-    def script(call):
-        if call["model"] == "gemini-4-hydrogen":
-            raise error()
-        return good_text(passport["payload"])
-
-    fake_gemini.script = script
-    out = passport_text.generate(conn, passport["id"], None)
-    assert out["status"] == "verified" and out["attempts"] == 1
-    assert [c["model"] for c in fake_gemini.calls] == ["gemini-4-hydrogen", "gemini-3.5-flash-lite"]
-    assert all(0 < c["config"].http_options.timeout <= passport_text.CALL_S * 1000 for c in fake_gemini.calls)
-    row = conn.execute("select model from public.passport_texts where id = %s", (out["id"],)).fetchone()
-    assert row["model"] == "gemini-3.5-flash-lite", "the text names the model that wrote it"
-
-
-def test_passport_text_from_the_other_model_is_checked_too(conn, fake_gemini, passport):  # noqa: F811
-    def script(call):
-        if call["model"] == "gemini-4-hydrogen":
-            raise overloaded()
-        return good_text(passport["payload"]) | {"summary_en": "This order emitted 987654.3 kg CO2e, which is very low."}
-
-    fake_gemini.script = script
-    out = passport_text.generate(conn, passport["id"], None)
-    assert out["status"] == "rejected" and "summary_en" not in out
-
-
-def test_passport_text_ends_before_the_web_app_gives_up(conn, fake_gemini, monkeypatch, passport):  # noqa: F811
-    def fails(call):
-        raise overloaded()
-
-    fake_gemini.script = fails
-    with pytest.raises(ai.Busy):
-        passport_text.generate(conn, passport["id"], None)
-    assert len(fake_gemini.calls) == 2, "each model is asked once"
-    monkeypatch.setattr(passport_text, "TEXT_S", 1.0)
-    fake_gemini.calls.clear()
-    with pytest.raises(ai.Busy):
-        passport_text.generate(conn, passport["id"], None)
-    assert fake_gemini.calls == [], "no call is started without time for it"
-    # the web app waits 240 s (apps/web/app/api/v1/passports/[id]/text/route.ts)
-    monkeypatch.undo()
-    assert passport_text.CALL_S * 3 < passport_text.TEXT_S < 240
 
 
 def test_document_search_does_not_sit_out_a_quota(client, user_headers, monkeypatch, fake_gemini):
