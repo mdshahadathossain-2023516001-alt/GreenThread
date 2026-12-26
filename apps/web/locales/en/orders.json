@@ -92,6 +92,22 @@
     "hash": "SHA-256",
     "open_public": "Open the public page"
   },
+  "create": {
+    "open": "New order",
+    "title": "New order",
+    "body": "Check the details before you create it: an order cannot be edited or deleted here yet. Next, you set which production lines it ran on.",
+    "start": "Production start",
+    "end": "Production end",
+    "save": "Create order",
+    "done": "Order created. Next: set its allocations.",
+    "errors": {
+      "required": "Fill this in.",
+      "too_long": "This is too long.",
+      "pieces": "Enter a whole number from 1 to 100,000,000.",
+      "end_before_start": "The end date is before the start date.",
+      "taken": "This factory already has an order with this PO number."
+    }
+  },
   "alloc": {
     "set": "Set allocations",
     "title": "Set this order's allocations",
