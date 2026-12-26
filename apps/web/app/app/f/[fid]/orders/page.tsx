@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useTranslation } from "react-i18next";
 import { useFactory } from "@/components/app/FactoryContext";
+import { NewOrder } from "@/components/app/NewOrder";
 import { OrderPassportCell, OrderPerPieceCell } from "@/components/app/OrderStatusCell";
 import { LoadError } from "@/components/app/Status";
 import { Card, DataTable, EmptyState } from "@/components/ui";
@@ -19,7 +20,10 @@ export default function Orders() {
   if (!factory.canOrders) return <EmptyState title={t("no_access")} />;
   return (
     <div className="space-y-6">
-    <h2 className="font-display text-h2 font-medium text-heading">{t("title")}</h2>
+    <div className="flex flex-wrap items-center justify-between gap-3">
+      <h2 className="font-display text-h2 font-medium text-heading">{t("title")}</h2>
+      <NewOrder />
+    </div>
     <Card>
       {o.error && <LoadError error={o.error} onRetry={o.reload} />}
         <DataTable
